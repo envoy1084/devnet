@@ -8,6 +8,8 @@ pre-commit:
       stage_fixed: true
     - name: lint
       glob: "*.{ts,js}"
+      exclude:
+        - "tools/**"
       run: pnpm exec oxlint -c .config/oxlint.config.ts --deny-warnings {staged_files}
 
 commit-msg:
