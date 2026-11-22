@@ -1,0 +1,39 @@
+packages:
+  - packages/*
+  - tools/*
+  - scripts
+
+# Shared toolchain versions. A dependency used by a single package.json is pinned there instead.
+catalog:
+  "@effect/doctest": "4.1.5"
+  "@effect/platform-node": "4.1.5"
+  "@effect/tsgo": "0.73.2"
+  "@effect/vitest": "4.1.5"
+  "@types/node": "26.6.6"
+  effect: "4.1.5"
+  oxlint: "1.94.0"
+  oxlint-tsgolint: "7.0.2007"
+  typescript: "7.0.2"
+  viem: "2.58.4"
+  vitest: "5.1.1"
+
+# A release must be a day old before it installs, so a compromised version is likely caught first.
+minimumReleaseAge: 1440
+
+# Effect and the Oxc tools ship together and are upgraded as soon as they are released.
+minimumReleaseAgeExclude:
+  - effect
+  - "@effect/*"
+  - oxlint
+  - "@oxlint/*"
+  - oxlint-tsgolint
+  - "@oxlint-tsgolint/*"
+
+# babel-plugin-annotate-pure-calls declares @babel/core ^7 but works with Babel 8 (Effect uses the same pairing).
+peerDependencyRules:
+  allowedVersions:
+    babel-plugin-annotate-pure-calls>@babel/core: "8"
+
+allowBuilds:
+  lefthook: true
+  dprint: true

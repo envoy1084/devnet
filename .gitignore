@@ -1,1 +1,54 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Builds and packed tarballs
+dist/
+build/
+*.tgz
+*.tsbuildinfo
+
+# Tool caches and reports
+.cache/
+.vitest/
+.oxlintcache
+coverage/
+reports/
+*.cpuprofile
+*.heapprofile
+
+# devnet runtime state (fixture dumps, pid files, logs)
+.devnet/
+
+# Foundry and Hardhat
+cache/
+out/
+broadcast/
+artifacts/
+typechain-types/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local research and scratch work (never committed)
 research/
+scratchpad/
+
+# Agent state
+.claude/settings.local.json
+.codex/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editors and operating systems
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

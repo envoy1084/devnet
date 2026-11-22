@@ -1,0 +1,30 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreDependencies": ["@effect/language-service"],
+  "workspaces": {
+    ".": {
+      "entry": [".config/*.ts"],
+      "project": [".config/*.ts"],
+      "ignoreDependencies": [
+        "@arethetypeswrong/cli",
+        "@commitlint/config-conventional",
+        "@devnet-internal/codegen",
+        "babel-plugin-annotate-pure-calls",
+        "publint"
+      ]
+    },
+    "scripts": {
+      "entry": ["*.ts"],
+      "project": ["**/*.ts"]
+    },
+    "packages/devnet": {
+      "entry": ["test/**/*.test.ts", "typetest/**/*.tst.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts", "typetest/**/*.ts"],
+      "ignoreDependencies": ["@effect/platform-node", "viem"]
+    },
+    "tools/*": {
+      "entry": ["src/**/*.ts", "test/**/*.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts"]
+    }
+  }
+}
