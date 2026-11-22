@@ -1,0 +1,83 @@
+{
+  "name": "devnet",
+  "version": "0.0.0",
+  "description": "Local blockchain environments for viem: chains, account abstraction and Tempo, built on Effect.",
+  "keywords": [
+    "anvil",
+    "account-abstraction",
+    "devnet",
+    "effect",
+    "erc-4337",
+    "ethereum",
+    "testing",
+    "viem"
+  ],
+  "homepage": "https://github.com/envoy1084/devnet/tree/main/packages/devnet#readme",
+  "bugs": {
+    "url": "https://github.com/envoy1084/devnet/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/envoy1084/devnet.git",
+    "directory": "packages/devnet"
+  },
+  "license": "Apache-2.0",
+  "author": "Vedant Chainani (https://github.com/envoy1084)",
+  "sideEffects": [],
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./effect": "./src/effect/index.ts",
+    "./effect/internal/*": null,
+    "./effect/index": null,
+    "./effect/*": "./src/effect/*.ts",
+    "./internal/*": null,
+    "./index": null,
+    "./*/index": null
+  },
+  "files": [
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map"
+  ],
+  "scripts": {
+    "codegen": "devnet-codegen codegen",
+    "build": "tsc -b tsconfig.json && pnpm babel",
+    "babel": "babel dist --plugins annotate-pure-calls --out-dir dist --source-maps",
+    "check": "tsc -b tsconfig.json"
+  },
+  "devDependencies": {
+    "@devnet-internal/codegen": "workspace:*",
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "viem": "catalog:"
+  },
+  "peerDependencies": {
+    "@effect/platform-node": "^4.1.5",
+    "effect": "^4.1.5",
+    "viem": ">=2.58.4 <3.0.0"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      "./package.json": "./package.json",
+      ".": "./dist/index.js",
+      "./effect": "./dist/effect/index.js",
+      "./effect/internal/*": null,
+      "./effect/index": null,
+      "./effect/*": "./dist/effect/*.js",
+      "./internal/*": null,
+      "./index": null,
+      "./*/index": null
+    }
+  }
+}
