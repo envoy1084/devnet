@@ -1,0 +1,20 @@
+{
+  "name": "@devnet-internal/oxc",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Effect oxlint rules vendored from @effect/oxc",
+  "license": "MIT",
+  "sideEffects": [],
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    "./oxlint": "./src/oxlint/index.ts"
+  },
+  "dependencies": {
+    "@oxlint/plugins": "1.94.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vitest": "catalog:"
+  }
+}

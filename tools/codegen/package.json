@@ -1,0 +1,27 @@
+{
+  "name": "@devnet-internal/codegen",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Barrel codegen vendored from @effect/utils",
+  "license": "MIT",
+  "sideEffects": [],
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    "./*": "./src/*.ts",
+    "./commands/*": null,
+    "./bin": null
+  },
+  "bin": {
+    "devnet-codegen": "./src/bin.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "effect": "catalog:",
+    "glob": "14.0.6"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:"
+  }
+}

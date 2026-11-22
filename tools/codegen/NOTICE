@@ -1,0 +1,8 @@
+This package is a vendored copy of @effect/utils from the Effect repository:
+
+  https://github.com/Effect-TS/effect/tree/594fa71da417bf94fa6c9be2d3d36c808197e9fe/packages/tools/utils
+
+Copyright (c) 2023 Effectful Technologies Inc, licensed under the MIT License (see LICENSE).
+
+Changes from upstream: renamed the package and binary to @devnet-internal/codegen and
+devnet-codegen, and run the CLI with NodeRuntime.runMain.
