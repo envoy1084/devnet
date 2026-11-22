@@ -26,11 +26,10 @@ class TarballMissing extends Data.TaggedError("TarballMissing")<{ readonly direc
 
 const InstalledPackage = Schema.Struct({ version: Schema.String })
 
-const installedVersion = Effect.fn("installedVersion")(function*(name: string) {
+const installedVersion = Effect.fn("installedVersion")(function*(packageDirectory: string, name: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const root = yield* rootDirectory
-  const contents = yield* fs.readFileString(path.join(root, "node_modules", name, "package.json"))
+  const contents = yield* fs.readFileString(path.join(packageDirectory, "node_modules", name, "package.json"))
   const installed = yield* Schema.decodeEffect(Schema.fromJsonString(InstalledPackage))(contents)
   return [name, installed.version] as const
 })
@@ -58,9 +57,11 @@ const checkPackage = Effect.fn("checkPackage")(function*(directory: string) {
 
   const consumer = path.join(scratch, "consumer")
   yield* fs.makeDirectory(consumer)
-  const peers = yield* Effect.forEach(Record.keys(pkg.peerDependencies ?? {}), installedVersion, {
-    concurrency: "unbounded"
-  })
+  const peers = yield* Effect.forEach(
+    Record.keys(pkg.peerDependencies ?? {}),
+    (name) => installedVersion(packageDirectory, name),
+    { concurrency: "unbounded" }
+  )
   const manifest = yield* encodeJson({
     name: "devnet-consumer",
     private: true,
