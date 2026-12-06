@@ -1,0 +1,287 @@
+/**
+ * Backends run the chain nodes of a devnet.
+ *
+ * A backend starts one node from a `Spec` (binary, arguments, port, readiness check) and hands back a `NodeHandle`
+ * that is valid until the starting scope closes. The process backend runs nodes as local processes; a container
+ * backend runs them in Docker. Every backend shares the same supervision: output captured in `Logs` from the first
+ * byte, readiness raced against the process's exit, crashes reported as `ProcessCrashed`, and the whole process
+ * group stopped when the scope closes.
+ *
+ * @stability unstable
+ * @since 0.0.1
+ */
+import * as Context from "effect/Context"
+import type * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as Inspectable from "effect/Inspectable"
+import * as Layer from "effect/Layer"
+import type * as Option from "effect/Option"
+import * as Predicate from "effect/Predicate"
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
+import type * as Redacted from "effect/Redacted"
+import type * as Scope from "effect/Scope"
+import type * as Stream from "effect/Stream"
+
+import type * as Binary from "./Binary.ts"
+import * as DevnetError from "./DevnetError.ts"
+import * as ProcessLaunch from "./internal/processLaunch.ts"
+import { discoverListening, renderArgv, supervise } from "./internal/supervisor.ts"
+import type * as Logs from "./Logs.ts"
+import * as Ports from "./Ports.ts"
+import type * as Readiness from "./Readiness.ts"
+import * as Redaction from "./Redaction.ts"
+
+const NodeHandleTypeId = "~devnet/effect/Backend/NodeHandle"
+
+/**
+ * The kind of a backend: `"process"` runs local processes, `"container"` runs Docker containers.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Kind = "process" | "container" | (string & {})
+
+/**
+ * How to start one chain node, independent of the backend.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Spec {
+  /** The node software, such as `"anvil"`; a backend only starts engines it supports. */
+  readonly engine: "anvil" | (string & {})
+  /** The process name in logs, errors and pid files. */
+  readonly name: string
+  /** The chain the node serves. */
+  readonly chain: string
+  readonly binary: Binary.Resolved
+  readonly args: ReadonlyArray<string | Redacted.Redacted<string>>
+  readonly env?: Readonly<Record<string, string | Redacted.Redacted<string>>> | undefined
+  readonly cwd?: string | undefined
+  /** `Discover` reads the port from the node's listening line; `Fixed` checks the port is free first. */
+  readonly port: { readonly _tag: "Discover" } | { readonly _tag: "Fixed"; readonly port: number }
+  readonly readiness: Readiness.Readiness
+  /** Secrets to keep out of the node's logs and errors, such as a fork URL. */
+  readonly redaction?: Redaction.Redaction | undefined
+  readonly labels?: Readonly<Record<string, string>> | undefined
+  /** Units of the `ResourceBudget` the node holds while it runs; 1 by default. */
+  readonly cost?: number | undefined
+}
+
+/**
+ * A running chain node, valid until the scope that started it closes.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface NodeHandle extends Inspectable.Inspectable {
+  readonly [NodeHandleTypeId]: typeof NodeHandleTypeId
+  readonly kind: Kind
+  readonly name: string
+  readonly chain: string
+  readonly pid: number | undefined
+  readonly port: number
+  readonly rpcUrl: string
+  readonly wsUrl: string
+  readonly logs: Logs.Logs
+  /** The command line with secrets redacted, for manifests and errors. */
+  readonly argv: ReadonlyArray<string>
+  /** When the node was started, in epoch milliseconds. */
+  readonly startedAt: number
+  /** Completes when the node exits for any reason, including teardown. */
+  readonly exited: Effect.Effect<Readiness.Exited>
+  /** Fails with `ProcessCrashed` when the node exits unexpectedly; never completes otherwise. */
+  readonly crashed: Effect.Effect<never, DevnetError.DevnetError>
+  readonly isRunning: Effect.Effect<boolean>
+  /** Resident memory in bytes; none when the platform cannot tell. */
+  readonly memory: Effect.Effect<Option.Option<number>>
+}
+
+/**
+ * Checks whether a value is a `NodeHandle`.
+ *
+ * @stability unstable
+ * @category guards
+ * @since 0.0.1
+ */
+export const isNodeHandle = (u: unknown): u is NodeHandle => Predicate.hasProperty(u, NodeHandleTypeId)
+
+const NodeHandleProto = {
+  ...Inspectable.BaseProto,
+  [NodeHandleTypeId]: NodeHandleTypeId,
+  toJSON(this: NodeHandle) {
+    return {
+      _id: "NodeHandle",
+      kind: this.kind,
+      name: this.name,
+      chain: this.chain,
+      pid: this.pid,
+      rpcUrl: this.rpcUrl,
+      argv: this.argv
+    }
+  }
+}
+
+/**
+ * What a launch primitive returns: the process's output streams, its exit, and probes. `make` derives the rest.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Raw {
+  readonly pid: number | undefined
+  readonly stdout: Stream.Stream<Uint8Array, unknown>
+  readonly stderr: Stream.Stream<Uint8Array, unknown>
+  /** Completes, never fails, when the process exits for any reason. */
+  readonly exit: Effect.Effect<Readiness.Exited>
+  readonly isRunning: Effect.Effect<boolean>
+  readonly memory: Effect.Effect<Option.Option<number>>
+}
+
+/**
+ * Service that starts chain nodes.
+ *
+ * @see {@link layerProcess} for local processes
+ *
+ * @stability unstable
+ * @category services
+ * @since 0.0.1
+ */
+export class Backend extends Context.Service<Backend, {
+  readonly kind: Kind
+  /** Whether this backend can start nodes of an engine. */
+  readonly supports: (engine: string) => boolean
+  /** Starts a node and waits until it is ready; the node stops when the scope closes. */
+  readonly start: (spec: Spec) => Effect.Effect<NodeHandle, DevnetError.DevnetError, Scope.Scope>
+}>()("devnet/Backend") {}
+
+/**
+ * How long a stopping process gets between `SIGTERM` and `SIGKILL`; 5 seconds by default, enough for anvil to
+ * write its state dump.
+ *
+ * @stability unstable
+ * @category references
+ * @since 0.0.1
+ */
+export const ForceKillAfter: Context.Reference<Duration.Input> = ProcessLaunch.ForceKillAfter
+
+/**
+ * Builds a backend from a launch primitive that starts one node in the current scope.
+ *
+ * **Details**
+ *
+ * `start` holds the node's cost in the `ResourceBudget`, captures its output in `Logs`, checks a fixed port or
+ * discovers the bound port from the listening line, waits for the readiness check while racing the node's exit,
+ * and returns a handle. A failure, a timeout or an interruption closes the scope, which stops the node.
+ *
+ * **Gotchas**
+ *
+ * - Never call `start` inside the acquisition of `Effect.acquireRelease`: acquisitions cannot be interrupted, so a
+ *   timeout could not stop a hung start.
+ * - A handle is valid only inside the scope that started it.
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
+ */
+export const make: (options: {
+  readonly kind: Kind
+  readonly supports: (engine: string) => boolean
+  readonly launch: (spec: Spec) => Effect.Effect<Raw, DevnetError.DevnetError, Scope.Scope>
+}) => Effect.Effect<Backend["Service"], never, HttpClient.HttpClient | Ports.Ports> = Effect.fnUntraced(
+  function*(options) {
+    const httpClient = yield* HttpClient.HttpClient
+    const ports = yield* Ports.Ports
+    const localHost = yield* Ports.LocalHost
+
+    const start = Effect.fnUntraced(function*(spec: Spec) {
+      if (!options.supports(spec.engine)) {
+        return yield* new DevnetError.DevnetError({
+          module: "Backend",
+          method: "start",
+          chain: spec.chain,
+          reason: new DevnetError.Unsupported({ capability: `engine ${spec.engine}`, backend: options.kind })
+        })
+      }
+
+      const fixed = spec.port._tag === "Fixed"
+        ? yield* Effect.mapError(
+          ports.check(spec.port.port),
+          (error) =>
+            new DevnetError.DevnetError({ module: "Backend", method: "start", chain: spec.chain, reason: error.reason })
+        )
+        : undefined
+      const redaction = spec.redaction ?? Redaction.empty
+      const address = (logs: Logs.Logs) =>
+        fixed === undefined
+          ? discoverListening(logs, spec.name)
+          : Effect.succeed<Ports.Listening>({ host: localHost, port: fixed })
+
+      const supervised = yield* supervise({
+        name: spec.name,
+        chain: spec.chain,
+        cost: spec.cost,
+        redaction,
+        launch: options.launch(spec),
+        endpoint: (logs) => Effect.map(address(logs), (listening) => Ports.toUrl(listening)),
+        readiness: spec.readiness
+      }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient))
+      const listening = yield* address(supervised.logs)
+
+      const handle = Object.create(NodeHandleProto)
+      handle.kind = options.kind
+      handle.name = spec.name
+      handle.chain = spec.chain
+      handle.pid = supervised.pid
+      handle.port = listening.port
+      handle.rpcUrl = Ports.toUrl(listening)
+      handle.wsUrl = Ports.toUrl(listening, { scheme: "ws" })
+      handle.logs = supervised.logs
+      handle.argv = renderArgv(spec.binary.path, spec.args, redaction)
+      handle.startedAt = supervised.startedAt
+      handle.exited = supervised.exited
+      handle.crashed = supervised.crashed
+      handle.isRunning = supervised.isRunning
+      handle.memory = supervised.memory
+      return handle as NodeHandle
+    })
+
+    return Backend.of({ kind: options.kind, supports: options.supports, start })
+  }
+)
+
+/**
+ * Provides a `Backend` that runs anvil as local processes, each in its own process group.
+ *
+ * @stability unstable
+ * @category layers
+ * @since 0.0.1
+ */
+export const layerProcess: Layer.Layer<
+  Backend,
+  never,
+  ChildProcessSpawner.ChildProcessSpawner | HttpClient.HttpClient | Ports.Ports
+> = Layer.effect(
+  Backend,
+  Effect.gen(function*() {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    return yield* make({
+      kind: "process",
+      supports: (engine) => engine === "anvil",
+      launch: (spec) =>
+        ProcessLaunch.launch({
+          name: spec.name,
+          chain: spec.chain,
+          command: spec.binary.path,
+          args: spec.args,
+          env: spec.env,
+          cwd: spec.cwd
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+    })
+  })
+)

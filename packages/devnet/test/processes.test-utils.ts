@@ -1,11 +1,22 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
+import * as Backend from "devnet/effect/Backend"
+import * as Binary from "devnet/effect/Binary"
+import * as ProcessLaunch from "devnet/effect/internal/processLaunch"
 import * as Logs from "devnet/effect/Logs"
 import * as Ports from "devnet/effect/Ports"
-import type * as Readiness from "devnet/effect/Readiness"
+import * as Readiness from "devnet/effect/Readiness"
+import * as Digest from "effect/crypto/Digest"
 import * as Effect from "effect/Effect"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import type * as HttpClient from "effect/http/HttpClient"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
+import type * as Redacted from "effect/Redacted"
+import * as Result from "effect/Result"
+import * as SemVer from "effect/SemVer"
+import * as SemVerRange from "effect/SemVerRange"
 import * as Stream from "effect/Stream"
 import * as path from "node:path"
 
@@ -69,3 +80,88 @@ export const fixtureTarget = Effect.fnUntraced(function*(name: string, args: Rea
   }
   return { child, logs, target, url }
 })
+
+/** Node itself as a resolvable binary, so fixture programs run through the same `Binary` and `Backend` code. */
+export const nodeSpec: Binary.Spec = {
+  name: "node",
+  env: "DEVNET_TEST_NODE_BINARY",
+  foundry: false,
+  versionArgs: ["--version"],
+  parseVersion: (output) =>
+    Option.map(Option.getSuccess(SemVer.parse(output.trim().replace(/^v/, ""))), (version) => ({
+      version,
+      text: output.trim(),
+      commit: undefined
+    })),
+  range: Result.getOrThrow(SemVerRange.parse(">=22.0.0")),
+  tested: "99.0.0",
+  hint: "use Node 22 or newer",
+  download: undefined
+}
+
+/**
+ * A backend that runs fixture programs with the process backend's own launch code; `layerProcess` itself only
+ * starts anvil.
+ */
+export const fixtureBackend: Layer.Layer<
+  Backend.Backend,
+  never,
+  ChildProcessSpawner.ChildProcessSpawner | HttpClient.HttpClient | Ports.Ports
+> = Layer.effect(
+  Backend.Backend,
+  Effect.gen(function*() {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    return yield* Backend.make({
+      kind: "process",
+      supports: () => true,
+      launch: (spec) =>
+        ProcessLaunch.launch({
+          name: spec.name,
+          chain: spec.chain,
+          command: spec.binary.path,
+          args: spec.args,
+          env: spec.env,
+          cwd: spec.cwd
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+    })
+  })
+)
+
+/** A backend spec for a fixture program, ready once it prints its listening line. */
+export const fixtureSpec = Effect.fnUntraced(function*(
+  name: string,
+  args: ReadonlyArray<string | Redacted.Redacted<string>> = [],
+  overrides: Partial<Backend.Spec> = {}
+) {
+  const node = yield* Binary.resolve(nodeSpec, { explicit: globalThis.process.execPath })
+  const spec: Backend.Spec = {
+    engine: "node",
+    name,
+    chain: "test",
+    binary: node,
+    args: [fixture(name), ...args],
+    port: { _tag: "Discover" },
+    readiness: Readiness.logLine(/^Listening on /),
+    ...overrides
+  }
+  return spec
+})
+
+/** Whether a process is running, checked once after the event that decides it. */
+export const isAlive = (pid: number): boolean => {
+  try {
+    globalThis.process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Every platform service the process tests need: Node, fetch, digests, ports and binaries. */
+export const liveServices = Layer.provideMerge(
+  Layer.mergeAll(Binary.layer, Ports.layer),
+  Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer, Digest.layerWebCrypto)
+)
+
+/** The anvil installed on this machine. */
+export const installedAnvil = Binary.resolve(Binary.anvil, { explicit: globalThis.process.env["DEVNET_ANVIL_BINARY"] })
