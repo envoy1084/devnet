@@ -101,6 +101,10 @@ export interface SetupModule<
   readonly chains: ReadonlyArray<Chains>
   readonly dependsOn: ReadonlyArray<AnyModuleRef>
   readonly version: string | undefined
+  /** Renames the module, so one module can be enabled twice on a chain. */
+  as<const N extends string>(name: N): SetupModule<N, Data, Api, Deps, Chains, E, R>
+  /** Retargets the module to other chains. */
+  on<const C extends string>(...chains: ReadonlyArray<C>): SetupModule<Name, Data, Api, Deps, C, E, R>
 }
 
 /** @internal */
@@ -231,7 +235,17 @@ export interface ModuleContext<Modules> {
     readonly address: Address
     readonly code: Hex
   }) => Promise<ContractRef<abi>>
+  readonly send: (params: {
+    readonly to: Address
+    readonly data?: Hex | undefined
+    readonly value?: bigint | undefined
+    readonly from?: Account | Address | undefined
+  }) => Promise<Hex>
   readonly mine: (params?: { readonly blocks?: number | undefined }) => Promise<void>
+  readonly clock: {
+    readonly now: () => Promise<bigint>
+    readonly advance: (by: string) => Promise<void>
+  }
   readonly signal: AbortSignal
 }
 
@@ -332,7 +346,9 @@ const makeSetupModule = (
     chains,
     dependsOn,
     version,
-    ...runtime
+    ...runtime,
+    as: (renamed: string) => makeSetupModule(renamed, chains, dependsOn, version, runtime),
+    on: (...retargeted: ReadonlyArray<string>) => makeSetupModule(name, retargeted, dependsOn, version, runtime)
   }) as never
 
 /** @internal */

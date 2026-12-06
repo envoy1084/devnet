@@ -156,7 +156,7 @@ export type AaPromise<O> = O extends AaOptions ?
         readonly calls: ReadonlyArray<{ readonly to: Address; readonly data?: Hex }>
       }) => Promise<Hex>
     }
-    & (O["paymaster"] extends false | undefined ? {} : { readonly paymaster: PaymasterHandle })
+    & (O extends { readonly paymaster: { readonly kind: string } } ? { readonly paymaster: PaymasterHandle } : {})
   : never
 
 export type AaEffect<O> = O extends AaOptions ?
@@ -168,7 +168,7 @@ export type AaEffect<O> = O extends AaOptions ?
         readonly calls: ReadonlyArray<{ readonly to: Address; readonly data?: Hex }>
       }) => Effect.Effect<Hex, DevnetError>
     }
-    & (O["paymaster"] extends false | undefined ? {} : { readonly paymaster: PaymasterHandle })
+    & (O extends { readonly paymaster: { readonly kind: string } } ? { readonly paymaster: PaymasterHandle } : {})
   : never
 
 export interface BundlerServiceId<out Id extends string, out K extends string> {
