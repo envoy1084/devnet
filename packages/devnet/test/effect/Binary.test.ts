@@ -1,18 +1,24 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import { assert, describe, it } from "@effect/vitest"
+import { assert, describe, it, layer } from "@effect/vitest"
 import * as Binary from "devnet/effect/Binary"
 import type * as DevnetError from "devnet/effect/DevnetError"
 import * as ConfigProvider from "effect/ConfigProvider"
+import * as Context from "effect/Context"
+import * as Digest from "effect/crypto/Digest"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Path from "effect/Path"
+import * as ChildProcess from "effect/process/ChildProcess"
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import * as Result from "effect/Result"
 import * as SemVer from "effect/SemVer"
 import * as SemVerRange from "effect/SemVerRange"
+import * as http from "node:http"
 
-import { fixture } from "../processes.test-utils.ts"
+import { fixture, spawnFixture } from "../processes.test-utils.ts"
 
 const anvil1101 = `anvil Version: 1.10.1
 Commit SHA: 7c15a1dd0ca75f2b4d6d7961ac55aacbe5cf6378
@@ -46,7 +52,9 @@ const counter: Binary.Spec = {
 // Runs with only the given environment, so tests never read or change the real one.
 const withEnv = (env: Record<string, string>) => Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env)))
 
-const services = Layer.provideMerge(Binary.layer, NodeServices.layer)
+const platformServices = Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer, Digest.layerWebCrypto)
+
+const services = Layer.provideMerge(Binary.layer, platformServices)
 
 // The anvil installed on this machine, as the real environment resolves it.
 const installedAnvil = Binary.resolve(Binary.anvil)
@@ -230,5 +238,176 @@ describe("Binary", () => {
         assert.strictEqual(yield* runs(directory), 3)
         assert.notStrictEqual(replaced.identity, resolved.identity)
       }).pipe(Effect.scoped, withEnv({}), Effect.provide(services)))
+  })
+
+  describe("download", () => {
+    const platform = `${globalThis.process.platform}-${globalThis.process.arch}`
+
+    // Serves `archive` at /counter.tar.gz and counts the requests, until the scope closes.
+    const serve = (archive: Uint8Array) =>
+      Effect.acquireRelease(
+        Effect.callback<{ readonly url: string; readonly requests: () => number; readonly server: http.Server }>(
+          (resume) => {
+            let requests = 0
+            const server = http.createServer((_request, response) => {
+              requests++
+              response.end(archive)
+            })
+            server.listen({ host: "127.0.0.1", port: 0 }, () => {
+              const { port } = server.address() as { readonly port: number }
+              resume(
+                Effect.succeed({ url: `http://127.0.0.1:${port}/counter.tar.gz`, requests: () => requests, server })
+              )
+            })
+          }
+        ),
+        ({ server }) => Effect.callback<void>((resume) => void server.close(() => resume(Effect.void)))
+      )
+
+    // A release of the counter binary: an archive with `counter.mjs`, served locally, and its download table.
+    const release = Effect.fnUntraced(function*(options?: { readonly sha256?: string | undefined }) {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const staging = yield* fs.makeTempDirectoryScoped()
+      yield* counterIn(staging)
+      const archivePath = path.join(staging, "counter.tar.gz")
+      yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
+        spawner.exitCode(ChildProcess.make("tar", ["-czf", archivePath, "-C", staging, "counter.mjs"]))
+      )
+      const archive = yield* fs.readFile(archivePath)
+      const digest = yield* Digest.Digest.use((service) => service.digestHex(Digest.sha256, archive))
+      const server = yield* serve(archive)
+      const spec: Binary.Spec = {
+        ...counter,
+        download: {
+          version: "1.2.3",
+          assets: { [platform]: { url: server.url, sha256: options?.sha256 ?? digest, entry: "counter.mjs" } }
+        }
+      }
+      return { spec, requests: server.requests }
+    })
+
+    // Resolves with no installed binary, downloads allowed into `cache`, and a Binary layer of its own, as a
+    // separate test worker would have.
+    const resolveFresh = (spec: Binary.Spec, cache: string, empty: string) =>
+      Binary.resolve(spec).pipe(
+        Effect.provide(Binary.layer),
+        Effect.provideService(Binary.CacheDirectory, cache),
+        Effect.provideService(Binary.AllowDownload, true),
+        withEnv({ PATH: empty })
+      )
+
+    it.live("verifies the sha256, installs the binary and reuses the download", () =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const cache = yield* fs.makeTempDirectoryScoped()
+        const empty = yield* fs.makeTempDirectoryScoped()
+        const { requests, spec } = yield* release()
+
+        const first = yield* resolveFresh(spec, cache, empty)
+        const second = yield* resolveFresh(spec, cache, empty)
+
+        assert.strictEqual(first.source, "download")
+        assert.strictEqual(SemVer.format(first.version), "1.2.3")
+        assert.strictEqual(second.path, first.path)
+        assert.strictEqual(requests(), 1)
+      }).pipe(Effect.scoped, Effect.provide(platformServices)))
+
+    it.live("a checksum mismatch fails with BinaryDownloadFailed and leaves no files behind", () =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const cache = yield* fs.makeTempDirectoryScoped()
+        const empty = yield* fs.makeTempDirectoryScoped()
+        const { spec } = yield* release({ sha256: "00".repeat(32) })
+
+        const error = yield* Effect.flip(resolveFresh(spec, cache, empty))
+
+        const reason = error.reason as DevnetError.BinaryDownloadFailed
+        assert.strictEqual(reason._tag, "BinaryDownloadFailed")
+        assert.strictEqual(reason.stage, "Checksum")
+        assert.strictEqual(reason.host, "127.0.0.1:" + new URL(spec.download!.assets[platform]!.url).port)
+        assert.deepStrictEqual(yield* fs.readDirectory(path.join(cache, "counter")), [])
+      }).pipe(Effect.scoped, Effect.provide(platformServices)))
+
+    it.live("two concurrent resolves download once", () =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const cache = yield* fs.makeTempDirectoryScoped()
+        const empty = yield* fs.makeTempDirectoryScoped()
+        const { requests, spec } = yield* release()
+
+        const [first, second] = yield* Effect.all(
+          [resolveFresh(spec, cache, empty), resolveFresh(spec, cache, empty)],
+          {
+            concurrency: 2
+          }
+        )
+
+        assert.strictEqual(first.path, second.path)
+        assert.strictEqual(requests(), 1)
+      }).pipe(Effect.scoped, Effect.provide(platformServices)))
+
+    it.live("a lock left by a process that is no longer running is broken", () =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const cache = yield* fs.makeTempDirectoryScoped()
+        const empty = yield* fs.makeTempDirectoryScoped()
+        const { spec } = yield* release()
+        const finished = yield* Effect.scoped(Effect.tap(spawnFixture("printLines", ["0"]), (child) => child.exitCode))
+        const lock = path.join(cache, "counter", "1.2.3.lock")
+        yield* fs.makeDirectory(lock, { recursive: true })
+        yield* fs.writeFileString(path.join(lock, "owner.json"), JSON.stringify({ pid: finished.pid, createdAt: 0 }))
+
+        const resolved = yield* resolveFresh(spec, cache, empty)
+
+        assert.strictEqual(resolved.source, "download")
+        assert.isFalse(yield* fs.exists(lock))
+      }).pipe(Effect.scoped, Effect.provide(platformServices)))
+
+    it.live("downloads are off unless allowed", () =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const empty = yield* fs.makeTempDirectoryScoped()
+        const { requests, spec } = yield* release()
+
+        const error = yield* Effect.flip(
+          Binary.resolve(spec).pipe(Effect.provide(Binary.layer), withEnv({ PATH: empty }))
+        )
+
+        assert.strictEqual(error.reason._tag, "BinaryNotFound")
+        assert.strictEqual(requests(), 0)
+      }).pipe(Effect.scoped, Effect.provide(platformServices)))
+  })
+
+  // Opt-in release check against GitHub (`DEVNET_DOWNLOAD_E2E=1`): the download of the pinned anvil is the shared
+  // setup, built once before the test, so the test itself only checks what was installed.
+  describe.skipIf(globalThis.process.env["DEVNET_DOWNLOAD_E2E"] !== "1")("pinned release", () => {
+    class PinnedAnvil extends Context.Service<PinnedAnvil, Binary.Resolved>()("test/PinnedAnvil") {}
+
+    const pinned = Layer.effect(
+      PinnedAnvil,
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const cache = yield* fs.makeTempDirectoryScoped()
+        const empty = yield* fs.makeTempDirectoryScoped()
+        return yield* Binary.resolve(Binary.anvil).pipe(
+          Effect.provideService(Binary.CacheDirectory, cache),
+          Effect.provideService(Binary.AllowDownload, true),
+          withEnv({ PATH: empty, HOME: empty })
+        )
+      })
+    ).pipe(Layer.provide(services))
+
+    layer(pinned, { timeout: "2 minutes", excludeTestServices: true })((it) => {
+      it.effect("downloads, verifies and runs the pinned anvil", () =>
+        Effect.gen(function*() {
+          const resolved = yield* PinnedAnvil
+
+          assert.strictEqual(resolved.source, "download")
+          assert.strictEqual(SemVer.format(resolved.version), "1.10.1")
+        }))
+    })
   })
 })

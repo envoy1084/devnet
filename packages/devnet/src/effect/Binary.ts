@@ -15,12 +15,14 @@ import * as Cache from "effect/Cache"
 import * as Clock from "effect/Clock"
 import * as Config from "effect/Config"
 import * as Context from "effect/Context"
+import type * as Digest from "effect/crypto/Digest"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Equal from "effect/Equal"
 import * as Exit from "effect/Exit"
 import * as FileSystem from "effect/FileSystem"
 import * as Hash from "effect/Hash"
+import type * as HttpClient from "effect/http/HttpClient"
 import * as Inspectable from "effect/Inspectable"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -34,6 +36,8 @@ import * as SemVer from "effect/SemVer"
 import * as SemVerRange from "effect/SemVerRange"
 
 import * as DevnetError from "./DevnetError.ts"
+import * as BinaryAssets from "./internal/binaryAssets.ts"
+import * as BinaryDownload from "./internal/binaryDownload.ts"
 import { fromPlatformError } from "./internal/platformError.ts"
 
 const ResolvedTypeId = "~devnet/effect/Binary/Resolved"
@@ -176,11 +180,16 @@ export const anvil: Spec = {
   range: parseRange(">=1.10.1"),
   tested: "1.10.1",
   hint: "install it with: foundryup --install v1.10.1",
-  download: undefined
+  download: BinaryAssets.anvil
 }
 
 /**
- * Rundler, the Alchemy bundler: `DEVNET_RUNDLER_BINARY`, then `PATH`; version 0.11.
+ * Rundler, the Alchemy bundler: `DEVNET_RUNDLER_BINARY`, then `PATH`, else the pinned 0.11.0 download.
+ *
+ * **Gotchas**
+ *
+ * Rundler prints no version, so devnet checks that the binary is Rundler (from its help text) and assumes the
+ * pinned 0.11.0.
  *
  * @stability unstable
  * @category constants
@@ -190,20 +199,19 @@ export const rundler: Spec = {
   name: "rundler",
   env: "DEVNET_RUNDLER_BINARY",
   foundry: false,
-  versionArgs: ["--version"],
-  parseVersion: (output) => {
-    const version = /\b(\d+\.\d+\.\d+(?:-[\w.]+)?)\b/.exec(output)
-    if (version === null) return Option.none()
-    return Option.map(parseSemVer(version[1]!), (parsed) => ({
-      version: parsed,
-      text: versionLine(output),
-      commit: undefined
-    }))
-  },
+  versionArgs: ["--help"],
+  parseVersion: (output) =>
+    /^Usage: rundler\b/m.test(output)
+      ? Option.map(parseSemVer(BinaryAssets.rundler.version), (version) => ({
+        version,
+        text: `rundler ${BinaryAssets.rundler.version} (assumed; rundler prints no version)`,
+        commit: undefined
+      }))
+      : Option.none(),
   range: parseRange(">=0.11.0 <0.12.0"),
   tested: "0.11.0",
   hint: "set DEVNET_RUNDLER_BINARY to a rundler 0.11 binary, or set DEVNET_DOWNLOAD=1 to download it",
-  download: undefined
+  download: BinaryAssets.rundler
 }
 
 /**
@@ -275,13 +283,18 @@ const fail = (method: string, reason: DevnetError.Reason) =>
 export const layer: Layer.Layer<
   Binary,
   never,
-  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
+  | Path.Path
+  | ChildProcessSpawner.ChildProcessSpawner
+  | HttpClient.HttpClient
+  | Digest.Digest
 > = Layer.effect(
   Binary,
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const downloadServices = yield* Effect.context<HttpClient.HttpClient | Digest.Digest>()
     const warned = new Set<string>()
 
     // Keyed by `[path, identity, ...args]` as JSON, so a binary replaced on disk is run again.
@@ -361,6 +374,62 @@ export const layer: Layer.Layer<
       return { found, searched }
     })
 
+    const cacheDirectory = Effect.gen(function*() {
+      const configured = yield* CacheDirectory
+      if (configured !== undefined) return Option.some(configured)
+      const fromEnv = yield* Config.option(Config.String("DEVNET_CACHE_DIR"))
+      if (Option.isSome(fromEnv)) return fromEnv
+      const xdg = yield* Config.option(Config.String("XDG_CACHE_HOME"))
+      if (Option.isSome(xdg)) return Option.some(path.join(xdg.value, "devnet"))
+      return Option.map(yield* Config.option(Config.String("HOME")), (home) => path.join(home, ".cache", "devnet"))
+    })
+
+    const downloadAllowed = Effect.fnUntraced(function*(explicit: boolean | undefined) {
+      if (explicit !== undefined) return explicit
+      const configured = yield* AllowDownload
+      if (configured !== undefined) return configured
+      return Option.getOrElse(yield* Config.option(Config.String("DEVNET_DOWNLOAD")), () => "") === "1"
+    })
+
+    // Returns the downloaded binary's path, or `undefined` when downloads are off or there is no asset for this
+    // platform; both are recorded in `searched`.
+    const downloadIfAllowed = Effect.fnUntraced(function*(
+      spec: Spec,
+      allow: boolean | undefined,
+      searched: Array<string>
+    ) {
+      const configError = (cause: Config.ConfigError) =>
+        new DevnetError.DevnetError({
+          module: "Binary",
+          method: "resolve",
+          reason: new DevnetError.InvalidConfig({ path: "DEVNET_DOWNLOAD", description: cause.message })
+        })
+      if (spec.download === undefined || !(yield* Effect.mapError(downloadAllowed(allow), configError))) {
+        return undefined
+      }
+
+      const platform = `${globalThis.process.platform}-${globalThis.process.arch}`
+      const asset = spec.download.assets[platform]
+      const root = yield* Effect.mapError(cacheDirectory, configError)
+      if (asset === undefined || Option.isNone(root)) {
+        searched.push(asset === undefined ? `download (no ${platform} asset)` : "download (no cache directory)")
+        return undefined
+      }
+
+      searched.push(`download ${spec.download.version}`)
+      return yield* BinaryDownload.download({
+        name: spec.name,
+        version: spec.download.version,
+        asset,
+        directory: path.join(root.value, spec.name, spec.download.version)
+      }).pipe(
+        Effect.provideContext(downloadServices),
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)
+      )
+    })
+
     const resolve = Effect.fnUntraced(function*(spec: Spec, options?: {
       readonly explicit?: string | undefined
       readonly allowDownload?: boolean | undefined
@@ -385,6 +454,13 @@ export const layer: Layer.Layer<
           break
         }
         if (candidate.source === "explicit" || candidate.source === "env") break
+      }
+      if (
+        chosen === undefined &&
+        found.every((candidate) => candidate.source !== "explicit" && candidate.source !== "env")
+      ) {
+        const downloaded = yield* downloadIfAllowed(spec, options?.allowDownload, searched)
+        if (downloaded !== undefined) chosen = { path: downloaded, source: "download" }
       }
       if (chosen === undefined) {
         return yield* fail("resolve", new DevnetError.BinaryNotFound({ binary: spec.name, searched, hint: spec.hint }))
