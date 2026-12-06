@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsc -b tsconfig.packages.json && pnpm --recursive --parallel --filter \"./packages/*\" run build",
     "changeset": "changeset",
-    "check": "pnpm format:check && pnpm lint && pnpm docs:check && pnpm typecheck && pnpm circular && pnpm test && pnpm test:types && pnpm test:docs && pnpm build && pnpm check:dist && pnpm pack:check",
+    "check": "pnpm format:check && pnpm lint && pnpm docs:check && pnpm typecheck && pnpm circular && pnpm test && pnpm test:types && pnpm typeperf && pnpm test:docs && pnpm build && pnpm check:dist && pnpm pack:check",
     "check:dist": "node scripts/bin.ts dist-types",
     "circular": "node scripts/bin.ts circular",
     "clean": "node scripts/bin.ts clean",
@@ -31,7 +31,8 @@
     "test:types": "tstyche",
     "test:watch": "vitest",
     "typecheck": "effect-tsgo tsrs -b tsconfig.json",
-    "typecheck:tsc": "tsc -b tsconfig.json"
+    "typecheck:tsc": "tsc -b tsconfig.json",
+    "typeperf": "node scripts/bin.ts typeperf"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",

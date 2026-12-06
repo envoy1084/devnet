@@ -11,7 +11,11 @@ export class Tools extends Context.Service<
     readonly run: (
       command: string,
       args: ReadonlyArray<string>,
-      options?: { readonly cwd?: string; readonly inherit?: boolean }
+      options?: {
+        readonly cwd?: string
+        readonly inherit?: boolean
+        readonly acceptExitCodes?: ReadonlyArray<number>
+      }
     ) => Effect.Effect<string, ToolFailed>
   }
 >()("scripts/Tools") {
@@ -23,7 +27,11 @@ export class Tools extends Context.Service<
       const run = Effect.fn("Tools.run")(function*(
         command: string,
         args: ReadonlyArray<string>,
-        options: { readonly cwd?: string; readonly inherit?: boolean } = {}
+        options: {
+          readonly cwd?: string
+          readonly inherit?: boolean
+          readonly acceptExitCodes?: ReadonlyArray<number>
+        } = {}
       ) {
         const tool = Arr.join([command, ...args.slice(0, 2)], " ")
         const failed = (output: string) => ToolFailed.make({ tool, output })
@@ -46,7 +54,8 @@ export class Tools extends Context.Service<
         const exitCode = yield* handle.exitCode.pipe(
           Effect.mapError((cause) => failed(String(cause)))
         )
-        if (exitCode !== ChildProcessSpawner.ExitCode(0)) return yield* failed(output)
+        const accepted = options.acceptExitCodes ?? [0]
+        if (!accepted.includes(exitCode)) return yield* failed(output)
         return output
       }, Effect.scoped)
 

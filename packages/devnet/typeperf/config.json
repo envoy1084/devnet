@@ -1,0 +1,47 @@
+{
+  "suites": {
+    "declaration": {
+      "kind": "budget",
+      "checkMillis": { "realistic": 1000, "large": 3000 }
+    },
+    "abis": { "kind": "budget" },
+    "messages": { "kind": "messages" }
+  },
+  "ratios": [
+    {
+      "name": "devnet contract surface over plain viem getContract",
+      "metric": "instantiations",
+      "numerator": "abis/devnetSurface",
+      "denominator": "abis/viemBaseline",
+      "max": 1.3
+    },
+    {
+      "name": "large over realistic declaration",
+      "metric": "instantiations",
+      "numerator": "declaration/large",
+      "denominator": "declaration/realistic",
+      "max": 4
+    },
+    {
+      "name": "error path over large",
+      "metric": "instantiations",
+      "numerator": "declaration/errorPath",
+      "denominator": "declaration/large",
+      "max": 1.2
+    },
+    {
+      "name": "builder over record",
+      "metric": "instantiations",
+      "numerator": "declaration/builder",
+      "denominator": "declaration/realistic",
+      "max": 1.5
+    },
+    {
+      "name": "effect consumption over record",
+      "metric": "instantiations",
+      "numerator": "declaration/effect",
+      "denominator": "declaration/realistic",
+      "max": 1.5
+    }
+  ]
+}

@@ -58,6 +58,7 @@ jobs:
           cache: pnpm
       - run: pnpm typecheck:tsc
       - run: pnpm test:types
+      - run: pnpm typeperf
 
   build:
     name: Build
