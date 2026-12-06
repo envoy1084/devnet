@@ -1,5 +1,5 @@
 ---
-"devnet": minor
+"devnet": patch
 ---
 
 Initial release.

@@ -12,7 +12,7 @@
  * propagate instead of matching exhaustively.
  *
  * @stability unstable
- * @since 0.1.0
+ * @since 0.0.1
  */
 import * as Arr from "effect/Array"
 import * as Data from "effect/Data"
@@ -27,7 +27,7 @@ const TypeId = "~devnet/effect/DevnetError"
  *
  * @stability unstable
  * @category reasons
- * @since 0.1.0
+ * @since 0.0.1
  */
 export class BinaryNotFound extends Data.TaggedError("BinaryNotFound")<{
   readonly binary: string
@@ -37,7 +37,7 @@ export class BinaryNotFound extends Data.TaggedError("BinaryNotFound")<{
   /**
    * Names the binary and every location that was searched.
    *
-   * @since 0.1.0
+   * @since 0.0.1
    */
   override get message() {
     return `${this.binary} not found (searched: ${Arr.join(this.searched, ", ")})`
@@ -51,7 +51,7 @@ export class BinaryNotFound extends Data.TaggedError("BinaryNotFound")<{
  *
  * @stability unstable
  * @category reasons
- * @since 0.1.0
+ * @since 0.0.1
  */
 export class VersionUnsupported extends Data.TaggedError("VersionUnsupported")<{
   readonly binary: string
@@ -61,7 +61,7 @@ export class VersionUnsupported extends Data.TaggedError("VersionUnsupported")<{
   /**
    * Names the binary, the version found and the supported range.
    *
-   * @since 0.1.0
+   * @since 0.0.1
    */
   override get message() {
     return `${this.binary} ${this.version} is not supported (requires ${this.required})`
@@ -75,7 +75,7 @@ export class VersionUnsupported extends Data.TaggedError("VersionUnsupported")<{
  *
  * @stability unstable
  * @category reasons
- * @since 0.1.0
+ * @since 0.0.1
  */
 export class StartupTimeout extends Data.TaggedError("StartupTimeout")<{
   readonly process: string
@@ -86,7 +86,7 @@ export class StartupTimeout extends Data.TaggedError("StartupTimeout")<{
   /**
    * Names the process, the timeout and the readiness check that never passed.
    *
-   * @since 0.1.0
+   * @since 0.0.1
    */
   override get message() {
     return `${this.process} not ready after ${this.timeoutMillis}ms (waiting for ${this.check})`
@@ -100,7 +100,7 @@ export class StartupTimeout extends Data.TaggedError("StartupTimeout")<{
  *
  * @stability unstable
  * @category reasons
- * @since 0.1.0
+ * @since 0.0.1
  */
 export class ProcessCrashed extends Data.TaggedError("ProcessCrashed")<{
   readonly process: string
@@ -113,7 +113,7 @@ export class ProcessCrashed extends Data.TaggedError("ProcessCrashed")<{
   /**
    * Names the process, how it exited and in which phase.
    *
-   * @since 0.1.0
+   * @since 0.0.1
    */
   override get message() {
     const pid = this.pid === undefined ? "" : ` (pid ${this.pid})`
@@ -130,7 +130,7 @@ export class ProcessCrashed extends Data.TaggedError("ProcessCrashed")<{
  *
  * @stability unstable
  * @category reasons
- * @since 0.1.0
+ * @since 0.0.1
  */
 export class Unsupported extends Data.TaggedError("Unsupported")<{
   readonly capability: string
@@ -140,7 +140,7 @@ export class Unsupported extends Data.TaggedError("Unsupported")<{
   /**
    * Names the capability and, when known, the engine or backend lacking it.
    *
-   * @since 0.1.0
+   * @since 0.0.1
    */
   override get message() {
     const target = this.engine ?? this.backend
@@ -157,7 +157,7 @@ export class Unsupported extends Data.TaggedError("Unsupported")<{
  *
  * @stability unstable
  * @category reasons
- * @since 0.1.0
+ * @since 0.0.1
  */
 export class Disposed extends Data.TaggedError("Disposed")<{
   readonly devnet: string
@@ -165,7 +165,7 @@ export class Disposed extends Data.TaggedError("Disposed")<{
   /**
    * Names the devnet that was already stopped.
    *
-   * @since 0.1.0
+   * @since 0.0.1
    */
   override get message() {
     return `devnet "${this.devnet}" is disposed`
@@ -181,7 +181,7 @@ export class Disposed extends Data.TaggedError("Disposed")<{
  *
  * @stability unstable
  * @category models
- * @since 0.1.0
+ * @since 0.0.1
  */
 export type Reason =
   | BinaryNotFound
@@ -229,7 +229,7 @@ export type Reason =
  *
  * @stability unstable
  * @category errors
- * @since 0.1.0
+ * @since 0.0.1
  */
 export class DevnetError extends Data.TaggedError("DevnetError")<{
   readonly module: string
@@ -250,14 +250,14 @@ export class DevnetError extends Data.TaggedError("DevnetError")<{
   /**
    * Marks this value as a devnet error for runtime guards.
    *
-   * @since 0.1.0
+   * @since 0.0.1
    */
   readonly [TypeId]: typeof TypeId = TypeId
 
   /**
    * The reason's message, prefixed with the chain when one is recorded.
    *
-   * @since 0.1.0
+   * @since 0.0.1
    */
   override get message() {
     return this.chain === undefined ? this.reason.message : `[${this.chain}] ${this.reason.message}`
@@ -289,6 +289,6 @@ export class DevnetError extends Data.TaggedError("DevnetError")<{
  *
  * @stability unstable
  * @category guards
- * @since 0.1.0
+ * @since 0.0.1
  */
 export const isDevnetError = (u: unknown): u is DevnetError => Predicate.hasProperty(u, TypeId)
