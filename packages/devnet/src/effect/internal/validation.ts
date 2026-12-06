@@ -54,14 +54,14 @@ type MissingCapabilities<Chains extends ChainRecord, M, N extends string> = Modu
   : never
   : never
 
-type CountNamed<A extends ReadonlyArray<unknown>, N extends string, Acc extends ReadonlyArray<0> = []> = A extends
-  readonly [infer H, ...infer T] ? CountNamed<T, N, NameOf<H> extends N ? [...Acc, 0] : Acc>
-  : Acc["length"]
+/** The elements of `A` before index `I`, so order-dependent rules flag only the later module. */
+type Prefix<A extends ReadonlyArray<unknown>, I, Acc extends ReadonlyArray<unknown> = []> = `${Acc["length"]}` extends I
+  ? Acc
+  : A extends readonly [infer H, ...infer T] ? Prefix<T, I, [...Acc, H]>
+  : Acc
 
-type DuplicateName<A extends ReadonlyArray<unknown>, Existing, N extends string> = N extends NameOf<Existing>
-  ? `devnet: module name "${N}" is used twice`
-  : CountNamed<A, N> extends 0 | 1 ? never
-  : `devnet: module name "${N}" is used twice`
+type DuplicateName<Earlier, N extends string> = N extends NameOf<Earlier> ? `devnet: module name "${N}" is used twice`
+  : never
 
 type ReservedName<N extends string> = N extends ReservedModuleName
   ? `devnet: module name "${N}" collides with a chain handle member`
@@ -69,31 +69,31 @@ type ReservedName<N extends string> = N extends ReservedModuleName
 
 type ContractLabels<M> = DataOf<M> extends { readonly contracts: infer C } ? keyof C & string : never
 
-type LabelClash<All, M, N extends string> = All extends AnySetupModule ? NameOf<All> extends N ? never
-  : Extract<ModuleChainsOf<All>, ModuleChainsOf<M>> extends infer C extends string ? [C] extends [never] ? never
-    : Extract<ContractLabels<All>, ContractLabels<M>> extends infer L extends string ? [L] extends [never] ? never
-      : `devnet: contract label "${L}" on chain "${C}" is exported by "${N}" and "${NameOf<All>}"`
+type LabelClash<Earlier, M, N extends string> = Earlier extends AnySetupModule ? NameOf<Earlier> extends N ? never
+  : Extract<ModuleChainsOf<Earlier>, ModuleChainsOf<M>> extends infer C extends string ? [C] extends [never] ? never
+    : Extract<ContractLabels<Earlier>, ContractLabels<M>> extends infer L extends string ? [L] extends [never] ? never
+      : `devnet: contract label "${L}" on chain "${C}" is exported by "${NameOf<Earlier>}" and "${N}"`
     : never
   : never
   : never
 
-type ModuleProblem<Chains extends ChainRecord, All, A extends ReadonlyArray<unknown>, Existing, M> = NameOf<M> extends
-  infer N extends string ?
+type ModuleProblem<Chains extends ChainRecord, All, Earlier, M> = NameOf<M> extends infer N extends string ?
     | ReservedName<N>
-    | DuplicateName<A, Existing, N>
+    | DuplicateName<Earlier, N>
     | UnknownChains<Chains, M, N>
     | MissingDependencies<All, M, N>
     | MissingCapabilities<Chains, M, N>
-    | LabelClash<All, M, N>
+    | LabelClash<Earlier, M, N>
   : never
 
 /**
  * Checks a tuple of modules against the declared chains and every enabled module. An invalid module is
  * replaced by `{ name: DevnetTypeError<message> }`, so the diagnostic names the module and the rule.
+ * Duplicate names and contract labels are reported on the later module only.
  *
  * @internal
  */
 export type CheckModules<Chains extends ChainRecord, All, A extends ReadonlyArray<unknown>, Existing = never> = {
-  readonly [I in keyof A]: [ModuleProblem<Chains, All, A, Existing, A[I]>] extends [never] ? A[I]
-    : { readonly name: DevnetTypeError<ModuleProblem<Chains, All, A, Existing, A[I]>> }
+  readonly [I in keyof A]: [ModuleProblem<Chains, All, Existing | Prefix<A, I>[number], A[I]>] extends [never] ? A[I]
+    : { readonly name: DevnetTypeError<ModuleProblem<Chains, All, Existing | Prefix<A, I>[number], A[I]>> }
 }
