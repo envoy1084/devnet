@@ -9,6 +9,12 @@
  * @stability unstable
  * @since 0.0.1
  */
+export * as Binary from "./Binary.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as DevnetError from "./DevnetError.ts"
 
 /**

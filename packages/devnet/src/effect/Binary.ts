@@ -1,0 +1,486 @@
+/**
+ * Finding and checking the binaries a devnet runs.
+ *
+ * anvil comes from Foundry (`foundryup --install v1.10.1`), Rundler from its releases. `resolve` looks for a binary
+ * in a fixed order (an explicit path, an environment variable, Foundry's install directory, `PATH`), runs it once
+ * to read its version, and rejects versions outside the supported range with the command that installs a good one.
+ * Results are cached by the binary's identity on disk, so replacing a binary is noticed, and failures are never
+ * cached.
+ *
+ * @stability unstable
+ * @since 0.0.1
+ */
+import * as Arr from "effect/Array"
+import * as Cache from "effect/Cache"
+import * as Clock from "effect/Clock"
+import * as Config from "effect/Config"
+import * as Context from "effect/Context"
+import * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import * as Equal from "effect/Equal"
+import * as Exit from "effect/Exit"
+import * as FileSystem from "effect/FileSystem"
+import * as Hash from "effect/Hash"
+import * as Inspectable from "effect/Inspectable"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import * as Path from "effect/Path"
+import * as Pipeable from "effect/Pipeable"
+import * as Predicate from "effect/Predicate"
+import * as ChildProcess from "effect/process/ChildProcess"
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
+import * as Result from "effect/Result"
+import * as SemVer from "effect/SemVer"
+import * as SemVerRange from "effect/SemVerRange"
+
+import * as DevnetError from "./DevnetError.ts"
+import { fromPlatformError } from "./internal/platformError.ts"
+
+const ResolvedTypeId = "~devnet/effect/Binary/Resolved"
+
+/**
+ * Where a binary was found: an explicit path, its environment variable, Foundry's install directory, `PATH`, or a
+ * download.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Source = "explicit" | "env" | "foundry" | "path" | "download"
+
+/**
+ * A pinned release to download when no binary is installed, by platform (`darwin-arm64`, `linux-x64`, …).
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Download {
+  readonly version: string
+  readonly assets: Readonly<
+    Record<string, {
+      readonly url: string
+      readonly sha256: string
+      /** The path of the binary inside the archive. */
+      readonly entry: string
+    }>
+  >
+}
+
+/**
+ * How to find, check and install one binary.
+ *
+ * @see {@link anvil} and {@link rundler} for the binaries devnet runs
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Spec {
+  readonly name: string
+  /** The environment variable that points at the binary, such as `DEVNET_ANVIL_BINARY`. */
+  readonly env: string
+  /** Whether to search Foundry's install directory (`$FOUNDRY_DIR/bin`, then `~/.foundry/bin`). */
+  readonly foundry: boolean
+  readonly versionArgs: ReadonlyArray<string>
+  readonly parseVersion: (output: string) => Option.Option<{
+    readonly version: SemVer.SemVer
+    readonly text: string
+    readonly commit: string | undefined
+  }>
+  readonly range: SemVerRange.SemVerRange
+  /** The newest version devnet is tested with; newer versions work with a warning. */
+  readonly tested: string
+  /** How to install a supported version, appended to errors. */
+  readonly hint: string
+  readonly download: Download | undefined
+}
+
+/**
+ * A binary that was found and whose version is supported.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Resolved extends Equal.Equal, Pipeable.Pipeable, Inspectable.Inspectable {
+  readonly [ResolvedTypeId]: typeof ResolvedTypeId
+  readonly name: string
+  /** The absolute path, with symbolic links resolved. */
+  readonly path: string
+  readonly version: SemVer.SemVer
+  /** The first line the binary printed for its version, for manifests and errors. */
+  readonly versionText: string
+  /** The commit the binary was built from, when it says. */
+  readonly commit: string | undefined
+  readonly source: Source
+  /** `path:mtime:size`: two values are equal when they name the same file in the same state. */
+  readonly identity: string
+}
+
+/**
+ * Checks whether a value is a `Resolved` binary.
+ *
+ * @stability unstable
+ * @category guards
+ * @since 0.0.1
+ */
+export const isResolved = (u: unknown): u is Resolved => Predicate.hasProperty(u, ResolvedTypeId)
+
+const ResolvedProto = {
+  ...Pipeable.Prototype,
+  ...Inspectable.BaseProto,
+  [ResolvedTypeId]: ResolvedTypeId,
+  toJSON(this: Resolved) {
+    return {
+      _id: "Binary.Resolved",
+      name: this.name,
+      path: this.path,
+      version: SemVer.format(this.version),
+      commit: this.commit,
+      source: this.source
+    }
+  },
+  [Hash.symbol](this: Resolved): number {
+    return Hash.string(this.identity)
+  },
+  [Equal.symbol](this: Resolved, that: unknown): boolean {
+    return isResolved(that) && this.identity === that.identity
+  }
+}
+
+const versionLine = (output: string) => output.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
+
+const parseSemVer = (input: string) => Option.getSuccess(SemVer.parse(input))
+
+const parseRange = (input: string) => Result.getOrThrow(SemVerRange.parse(input))
+
+/**
+ * anvil, from Foundry: `DEVNET_ANVIL_BINARY`, Foundry's install directory, then `PATH`; version 1.10.1 or newer.
+ *
+ * @stability unstable
+ * @category constants
+ * @since 0.0.1
+ */
+export const anvil: Spec = {
+  name: "anvil",
+  env: "DEVNET_ANVIL_BINARY",
+  foundry: true,
+  versionArgs: ["--version"],
+  parseVersion: (output) => {
+    const version = /^anvil Version: (\d+\.\d+\.\d+(?:-[\w.]+)?)/m.exec(output)
+    if (version === null) return Option.none()
+    const commit = /^Commit SHA: ([0-9a-f]+)/m.exec(output)?.[1]
+    return Option.map(parseSemVer(version[1]!), (parsed) => ({ version: parsed, text: versionLine(output), commit }))
+  },
+  range: parseRange(">=1.10.1"),
+  tested: "1.10.1",
+  hint: "install it with: foundryup --install v1.10.1",
+  download: undefined
+}
+
+/**
+ * Rundler, the Alchemy bundler: `DEVNET_RUNDLER_BINARY`, then `PATH`; version 0.11.
+ *
+ * @stability unstable
+ * @category constants
+ * @since 0.0.1
+ */
+export const rundler: Spec = {
+  name: "rundler",
+  env: "DEVNET_RUNDLER_BINARY",
+  foundry: false,
+  versionArgs: ["--version"],
+  parseVersion: (output) => {
+    const version = /\b(\d+\.\d+\.\d+(?:-[\w.]+)?)\b/.exec(output)
+    if (version === null) return Option.none()
+    return Option.map(parseSemVer(version[1]!), (parsed) => ({
+      version: parsed,
+      text: versionLine(output),
+      commit: undefined
+    }))
+  },
+  range: parseRange(">=0.11.0 <0.12.0"),
+  tested: "0.11.0",
+  hint: "set DEVNET_RUNDLER_BINARY to a rundler 0.11 binary, or set DEVNET_DOWNLOAD=1 to download it",
+  download: undefined
+}
+
+/**
+ * Whether `resolve` may download a missing binary. `undefined` reads `DEVNET_DOWNLOAD` (`"1"` allows it).
+ *
+ * @stability unstable
+ * @category references
+ * @since 0.0.1
+ */
+export const AllowDownload: Context.Reference<boolean | undefined> = Context.Reference<boolean | undefined>(
+  "devnet/Binary/AllowDownload",
+  { defaultValue: () => undefined }
+)
+
+/**
+ * Where downloaded binaries are kept. `undefined` reads `DEVNET_CACHE_DIR`, then `$XDG_CACHE_HOME/devnet`, then
+ * `~/.cache/devnet`.
+ *
+ * @stability unstable
+ * @category references
+ * @since 0.0.1
+ */
+export const CacheDirectory: Context.Reference<string | undefined> = Context.Reference<string | undefined>(
+  "devnet/Binary/CacheDirectory",
+  { defaultValue: () => undefined }
+)
+
+/**
+ * Service that finds binaries, checks their versions and runs them for their output.
+ *
+ * @see {@link layer} for the implementation
+ *
+ * @stability unstable
+ * @category services
+ * @since 0.0.1
+ */
+export class Binary extends Context.Service<Binary, {
+  /**
+   * Finds a binary and checks its version.
+   *
+   * Fails with `BinaryNotFound` listing every place searched, or `VersionUnsupported`, both with the spec's
+   * install hint.
+   */
+  readonly resolve: (spec: Spec, options?: {
+    readonly explicit?: string | undefined
+    readonly allowDownload?: boolean | undefined
+  }) => Effect.Effect<Resolved, DevnetError.DevnetError>
+  /** Runs a binary once per identity and arguments and returns its standard output; failures are not cached. */
+  readonly capture: (binary: Resolved, args: ReadonlyArray<string>) => Effect.Effect<string, DevnetError.DevnetError>
+}>()("devnet/Binary") {}
+
+const probeTimeout = Duration.seconds(5)
+
+interface Candidate {
+  readonly path: string
+  readonly source: Source
+}
+
+const fail = (method: string, reason: DevnetError.Reason) =>
+  Effect.fail(new DevnetError.DevnetError({ module: "Binary", method, reason }))
+
+/**
+ * Provides `Binary` with the file system, path and process services of the platform.
+ *
+ * @stability unstable
+ * @category layers
+ * @since 0.0.1
+ */
+export const layer: Layer.Layer<
+  Binary,
+  never,
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+> = Layer.effect(
+  Binary,
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const warned = new Set<string>()
+
+    // Keyed by `[path, identity, ...args]` as JSON, so a binary replaced on disk is run again.
+    const outputs = yield* Cache.makeWith(
+      (key: string) => {
+        const [file, , ...args] = JSON.parse(key) as ReadonlyArray<string>
+        return spawner.string(ChildProcess.make(file!, args, { forceKillAfter: "1 second" })).pipe(
+          Effect.timeoutOrElse({
+            duration: probeTimeout,
+            orElse: () =>
+              fail(
+                "capture",
+                new DevnetError.OperationTimeout({
+                  operation: `${path.basename(file!)} ${args.join(" ")}`.trim(),
+                  timeoutMillis: Duration.toMillis(probeTimeout)
+                })
+              )
+          }),
+          Effect.catchTag("PlatformError", (error) =>
+            Effect.fail(fromPlatformError(error, {
+              module: "Binary",
+              method: "capture",
+              binary: path.basename(file!),
+              path: file
+            }))),
+          Effect.provideService(Clock.Clock, Clock.Clock.defaultValue())
+        )
+      },
+      { capacity: 64, timeToLive: (exit) => Exit.isFailure(exit) ? Duration.zero : Duration.infinity }
+    )
+
+    const identityOf = Effect.fnUntraced(function*(file: string) {
+      const info = yield* fs.stat(file)
+      const mtime = Option.match(info.mtime, { onNone: () => 0, onSome: (date) => date.getTime() })
+      return `${file}:${mtime}:${info.size}`
+    })
+
+    const run = (file: string, identity: string, args: ReadonlyArray<string>) =>
+      Cache.get(outputs, JSON.stringify([file, identity, ...args]))
+
+    const capture = (binary: Resolved, args: ReadonlyArray<string>) => run(binary.path, binary.identity, args)
+
+    const executableName = (name: string) => globalThis.process.platform === "win32" ? `${name}.exe` : name
+
+    const candidates = Effect.fnUntraced(function*(spec: Spec, explicit: string | undefined) {
+      const name = executableName(spec.name)
+      const env = yield* Config.option(Config.String(spec.env))
+      const foundryDir = yield* Config.option(Config.String("FOUNDRY_DIR"))
+      const home = yield* Config.option(Config.String("HOME"))
+      const pathVariable = yield* Config.withDefault(Config.String("PATH"), "")
+
+      const found: Array<Candidate> = []
+      const searched: Array<string> = []
+      if (explicit !== undefined) {
+        found.push({ path: explicit, source: "explicit" })
+        searched.push(explicit)
+      }
+      if (Option.isSome(env)) {
+        found.push({ path: env.value, source: "env" })
+        searched.push(`${spec.env}=${env.value}`)
+      }
+      if (spec.foundry) {
+        const dirs = Arr.getSomes([
+          Option.map(foundryDir, (dir) => path.join(dir, "bin")),
+          Option.map(home, (dir) => path.join(dir, ".foundry", "bin"))
+        ])
+        for (const dir of dirs) {
+          found.push({ path: path.join(dir, name), source: "foundry" })
+          searched.push(path.join(dir, name))
+        }
+      }
+      const delimiter = globalThis.process.platform === "win32" ? ";" : ":"
+      for (const dir of pathVariable.split(delimiter).filter((dir) => dir !== "")) {
+        found.push({ path: path.join(dir, name), source: "path" })
+      }
+      searched.push("PATH")
+      return { found, searched }
+    })
+
+    const resolve = Effect.fnUntraced(function*(spec: Spec, options?: {
+      readonly explicit?: string | undefined
+      readonly allowDownload?: boolean | undefined
+    }) {
+      const { found, searched } = yield* Effect.mapError(
+        candidates(spec, options?.explicit),
+        (cause) =>
+          new DevnetError.DevnetError({
+            module: "Binary",
+            method: "resolve",
+            reason: new DevnetError.InvalidConfig({ path: spec.env, description: cause.message })
+          })
+      )
+
+      // The first candidate that exists wins; an explicit path or an environment variable that names a missing
+      // file is an error rather than a reason to keep looking.
+      let chosen: Candidate | undefined
+      for (const candidate of found) {
+        const exists = yield* Effect.orElseSucceed(fs.exists(candidate.path), () => false)
+        if (exists) {
+          chosen = candidate
+          break
+        }
+        if (candidate.source === "explicit" || candidate.source === "env") break
+      }
+      if (chosen === undefined) {
+        return yield* fail("resolve", new DevnetError.BinaryNotFound({ binary: spec.name, searched, hint: spec.hint }))
+      }
+
+      const real = yield* Effect.orElseSucceed(fs.realPath(chosen.path), () => chosen.path)
+      const identity = yield* Effect.mapError(
+        identityOf(real),
+        (error) => fromPlatformError(error, { module: "Binary", method: "resolve", binary: spec.name, path: real })
+      )
+      const output = yield* Effect.mapError(
+        run(real, identity, spec.versionArgs),
+        (error) =>
+          error.reason._tag === "BinaryNotFound"
+            ? new DevnetError.DevnetError({
+              module: "Binary",
+              method: "resolve",
+              reason: new DevnetError.BinaryNotFound({
+                binary: spec.name,
+                searched: [real],
+                hint: error.reason.hint === undefined ? spec.hint : `${error.reason.hint}; ${spec.hint}`,
+                cause: error
+              })
+            })
+            : error
+      )
+
+      const parsed = spec.parseVersion(output)
+      if (Option.isNone(parsed)) {
+        return yield* fail(
+          "resolve",
+          new DevnetError.VersionUnsupported({
+            binary: spec.name,
+            version: versionLine(output) || "unknown",
+            required: SemVerRange.format(spec.range),
+            hint: spec.hint
+          })
+        )
+      }
+
+      const { commit, text, version } = parsed.value
+      if (!SemVerRange.matches(spec.range, version, { includePrerelease: true })) {
+        return yield* fail(
+          "resolve",
+          new DevnetError.VersionUnsupported({
+            binary: spec.name,
+            version: SemVer.format(version),
+            required: SemVerRange.format(spec.range),
+            hint: spec.hint
+          })
+        )
+      }
+      if (SemVer.Order(version, parseSemVer(spec.tested).pipe(Option.getOrThrow)) > 0 && !warned.has(identity)) {
+        warned.add(identity)
+        yield* Effect.logWarning(`${spec.name} ${SemVer.format(version)} is newer than the tested ${spec.tested}`)
+      }
+
+      const resolved = Object.create(ResolvedProto)
+      resolved.name = spec.name
+      resolved.path = real
+      resolved.version = version
+      resolved.versionText = text
+      resolved.commit = commit
+      resolved.source = chosen.source
+      resolved.identity = identity
+      return resolved as Resolved
+    })
+
+    return Binary.of({ resolve, capture })
+  })
+)
+
+/**
+ * Finds a binary and checks its version with the `Binary` service.
+ *
+ * @stability unstable
+ * @category accessors
+ * @since 0.0.1
+ */
+export const resolve = (spec: Spec, options?: {
+  readonly explicit?: string | undefined
+  readonly allowDownload?: boolean | undefined
+}): Effect.Effect<Resolved, DevnetError.DevnetError, Binary> => Binary.use((binary) => binary.resolve(spec, options))
+
+/**
+ * Runs a resolved binary for its output with the `Binary` service, once per identity and arguments.
+ *
+ * **When to use**
+ *
+ * Use to read output that only changes with the binary, such as anvil's `--markdown-help`.
+ *
+ * @stability unstable
+ * @category accessors
+ * @since 0.0.1
+ */
+export const capture = (
+  binary: Resolved,
+  args: ReadonlyArray<string>
+): Effect.Effect<string, DevnetError.DevnetError, Binary> => Binary.use((service) => service.capture(binary, args))
