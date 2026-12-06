@@ -10,18 +10,36 @@
  * @stability unstable
  * @since 0.0.1
  */
+import * as Context from "effect/Context"
+import type * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import * as FileSystem from "effect/FileSystem"
+import type * as HttpClient from "effect/http/HttpClient"
+import * as Inspectable from "effect/Inspectable"
+import * as Path from "effect/Path"
+import * as Pipeable from "effect/Pipeable"
+import * as Predicate from "effect/Predicate"
 import type * as Redacted from "effect/Redacted"
 import * as Result from "effect/Result"
+import type * as Scope from "effect/Scope"
+import * as zlib from "node:zlib"
+import type { Address, Hex } from "viem"
 
 import type { AnvilOptions } from "./AnvilOptions.ts"
-import type * as Binary from "./Binary.ts"
-import type * as DevnetError from "./DevnetError.ts"
+import * as Backend from "./Backend.ts"
+import * as Binary from "./Binary.ts"
+import * as DevnetError from "./DevnetError.ts"
 import type * as Family from "./Family.ts"
 import type * as Hardfork from "./Hardfork.ts"
 import * as AnvilArgs from "./internal/anvilArgs.ts"
-import type * as Redaction from "./Redaction.ts"
+import { fromHelp } from "./internal/anvilCapabilities.ts"
+import * as AnvilNode from "./internal/anvilNode.ts"
+import * as Readiness from "./Readiness.ts"
+import * as Redaction from "./Redaction.ts"
 import type * as Source from "./Source.ts"
 import { Millis } from "./Units.ts"
+
+const InstanceTypeId = "~devnet/effect/Anvil/Instance"
 
 /**
  * One chain to start with anvil.
@@ -138,3 +156,310 @@ export const toArgs = (config: Config, capabilities: Capabilities): Result.Resul
     port: built.port,
     hardfork: built.hardfork
   }))
+
+/**
+ * What `anvil_nodeInfo` reports about a running node.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface NodeInfo {
+  /** As anvil prints it, such as `"Bpo2"` or `"Karst"`. */
+  readonly hardFork: string
+  readonly network: string
+  readonly chainId: number
+  readonly baseFee: bigint
+  readonly gasLimit: bigint
+  readonly forkUrlHost: string | undefined
+  readonly forkBlockNumber: bigint | undefined
+}
+
+/**
+ * A running anvil, valid until the scope that started it closes.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Instance extends Pipeable.Pipeable, Inspectable.Inspectable {
+  readonly [InstanceTypeId]: typeof InstanceTypeId
+  readonly chain: string
+  readonly family: Family.Family.Any
+  readonly hardfork: Hardfork.Resolved
+  readonly chainId: number
+  readonly rpcUrl: string
+  readonly wsUrl: string
+  readonly port: number
+  /** The dev accounts and their keys, from anvil's accounts file. */
+  readonly accounts: ReadonlyArray<{ readonly address: Address; readonly privateKey: Redacted.Redacted<Hex> }>
+  readonly nodeInfo: NodeInfo
+  readonly capabilities: Capabilities
+  readonly node: Backend.NodeHandle
+  /** The command line with secrets redacted, for manifests and errors. */
+  readonly argv: ReadonlyArray<string>
+  readonly caveats: ReadonlyArray<Family.Caveat>
+}
+
+/**
+ * Checks whether a value is an `Instance`.
+ *
+ * @stability unstable
+ * @category guards
+ * @since 0.0.1
+ */
+export const isInstance = (u: unknown): u is Instance => Predicate.hasProperty(u, InstanceTypeId)
+
+const InstanceProto = {
+  ...Pipeable.Prototype,
+  ...Inspectable.BaseProto,
+  [InstanceTypeId]: InstanceTypeId,
+  toJSON(this: Instance) {
+    return {
+      _id: "Anvil.Instance",
+      chain: this.chain,
+      family: this.family.name,
+      hardfork: this.hardfork.flag,
+      chainId: this.chainId,
+      rpcUrl: this.rpcUrl,
+      argv: this.argv
+    }
+  }
+}
+
+/**
+ * How long `start` waits for a fresh anvil to become ready.
+ *
+ * @stability unstable
+ * @category references
+ * @since 0.0.1
+ */
+export const StartupTimeout: Context.Reference<Duration.Input> = Context.Reference<Duration.Input>(
+  "devnet/Anvil/StartupTimeout",
+  { defaultValue: () => "15 seconds" }
+)
+
+/**
+ * How long `start` waits for a forking anvil, which first reads the upstream chain, to become ready.
+ *
+ * @stability unstable
+ * @category references
+ * @since 0.0.1
+ */
+export const ForkStartupTimeout: Context.Reference<Duration.Input> = Context.Reference<Duration.Input>(
+  "devnet/Anvil/ForkStartupTimeout",
+  { defaultValue: () => "90 seconds" }
+)
+
+const warnedUntested = new Set<string>()
+
+/**
+ * Reads what a binary supports from its `--markdown-help`, once per binary identity.
+ *
+ * **Details**
+ *
+ * A version other than the one devnet's flag table was written for logs a warning once; its hidden flags are then
+ * treated as absent.
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
+ */
+export const probe: (binary: Binary.Resolved) => Effect.Effect<Capabilities, DevnetError.DevnetError, Binary.Binary> =
+  Effect.fnUntraced(function*(binary) {
+    const help = yield* Binary.capture(binary, ["--markdown-help"])
+    const capabilities = yield* Result.match(fromHelp(binary, help), {
+      onFailure: Effect.fail,
+      onSuccess: Effect.succeed
+    })
+    if (!capabilities.tested && !warnedUntested.has(binary.identity)) {
+      warnedUntested.add(binary.identity)
+      yield* Effect.logWarning(`devnet: anvil ${capabilities.version} is not the tested 1.10.1; hidden flags are off`)
+    }
+    return capabilities
+  })
+
+const prepare = Effect.fnUntraced(function*(config: Config, args: Args) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  yield* fs.makeDirectory(config.directory, { recursive: true })
+  for (const file of args.files) {
+    yield* fs.makeDirectory(path.dirname(file.path), { recursive: true })
+    yield* fs.writeFileString(file.path, file.contents)
+  }
+  for (const { from, to } of args.decompress) {
+    const compressed = yield* fs.readFile(from)
+    yield* fs.writeFile(to, zlib.gunzipSync(compressed))
+  }
+})
+
+/**
+ * Prepares a chain's instance directory (genesis files, decompressed states) and returns the backend spec that
+ * starts its anvil.
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
+ */
+export const toSpec: (
+  config: Config,
+  capabilities: Capabilities
+) => Effect.Effect<
+  { readonly spec: Backend.Spec; readonly args: Args },
+  DevnetError.DevnetError,
+  FileSystem.FileSystem | Path.Path
+> = Effect.fnUntraced(function*(config, capabilities) {
+  const args = yield* Result.match(toArgs(config, capabilities), { onFailure: Effect.fail, onSuccess: Effect.succeed })
+  yield* Effect.mapError(prepare(config, args), (cause) =>
+    new DevnetError.DevnetError({
+      module: "Anvil",
+      method: "start",
+      chain: config.chain,
+      reason: new DevnetError.InvalidConfig({ path: "source", description: cause.message })
+    }))
+
+  const chainId = config.chainId === undefined ? undefined : `0x${config.chainId.toString(16)}`
+  const spec: Backend.Spec = {
+    engine: "anvil",
+    name: "anvil",
+    chain: config.chain,
+    binary: capabilities.binary,
+    args: args.args,
+    env: args.env,
+    // With a Foundry profile, fork URL aliases come from the project's foundry.toml.
+    cwd: config.options.server?.profile === undefined ? config.directory : globalThis.process.cwd(),
+    port: args.port,
+    readiness: Readiness.all(
+      Readiness.logLine(/^Listening on /),
+      Readiness.rpc({ expect: (result) => chainId === undefined || result === chainId })
+    ),
+    redaction: args.redaction,
+    cost: 1
+  }
+  return { spec, args }
+})
+
+// anvil's own messages for a fork upstream it cannot reach, and for a taken port.
+const forkUnreachable =
+  /failed to fetch network chain ID|error sending request|connection refused|Connection refused|could not connect/i
+const portTaken = /address already in use/i
+
+const classify = (config: Config, error: DevnetError.DevnetError): DevnetError.DevnetError => {
+  if (error.reason._tag !== "ProcessCrashed") return error
+  const output = error.reason.outputTail.join("\n")
+  const wrap = (reason: DevnetError.Reason) =>
+    new DevnetError.DevnetError({ module: "Anvil", method: "start", chain: config.chain, reason })
+  if (config.source._tag === "Fork" && forkUnreachable.test(output)) {
+    const host = URL.parse(Redaction.url(config.source.urls[0]!))?.host ?? "<redacted url>"
+    return wrap(new DevnetError.ForkUnavailable({ host, cause: error }))
+  }
+  if (portTaken.test(output)) {
+    return wrap(
+      new DevnetError.PortUnavailable({ host: "127.0.0.1", port: config.options.server?.port ?? 0, cause: error })
+    )
+  }
+  return error
+}
+
+const loggedCaveats = new Set<string>()
+
+/**
+ * Starts anvil for a chain and waits until it runs what was asked for.
+ *
+ * **Details**
+ *
+ * - Resolves and probes the binary, prepares the instance directory and starts anvil through the `Backend`.
+ * - Waits up to `StartupTimeout` (`ForkStartupTimeout` for forks) for the listening line and `eth_chainId`.
+ * - Sets the block timestamp interval, checks `anvil_nodeInfo` against the hardfork, network and chain id, and
+ *   reads the dev accounts.
+ * - A fork upstream that cannot be reached fails with `ForkUnavailable` naming only its host.
+ *
+ * **Example** (A fresh OP Stack chain)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Anvil, Family, Source } from "devnet/effect"
+ *
+ * const program = Effect.gen(function*() {
+ *   const anvil = yield* Anvil.start({
+ *     chain: "op",
+ *     family: Family.opStack,
+ *     hardfork: "mainnet",
+ *     chainId: 901,
+ *     source: Source.empty(),
+ *     options: {},
+ *     timestampInterval: 2,
+ *     directory: "/tmp/devnet/op"
+ *   })
+ *   return anvil.rpcUrl
+ * })
+ * ```
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
+ */
+export const start: (config: Config, options?: { readonly binary?: string | undefined }) => Effect.Effect<
+  Instance,
+  DevnetError.DevnetError,
+  Backend.Backend | Binary.Binary | FileSystem.FileSystem | Path.Path | HttpClient.HttpClient | Scope.Scope
+> = Effect.fn("Anvil.start")(function*(config, options) {
+  const binary = yield* Binary.resolve(Binary.anvil, { explicit: options?.binary })
+  const capabilities = yield* probe(binary)
+  const { args, spec } = yield* toSpec(config, capabilities)
+  const backend = yield* Backend.Backend
+  const timeout = config.source._tag === "Fork" ? yield* ForkStartupTimeout : yield* StartupTimeout
+
+  const node = yield* backend.start(spec).pipe(
+    Effect.provideService(Readiness.Timeout, timeout),
+    Effect.mapError((error) => classify(config, error))
+  )
+
+  if (config.timestampInterval !== "wall-clock") {
+    yield* AnvilNode.call(config.chain, node.rpcUrl, "anvil_setBlockTimestampInterval", [config.timestampInterval])
+  }
+  const info = yield* AnvilNode.nodeInfo(config.chain, node.rpcUrl)
+  yield* Result.match(
+    AnvilNode.verifyNodeInfo(config.chain, {
+      hardfork: args.hardfork,
+      network: config.family.network,
+      chainId: config.chainId
+    }, info),
+    { onFailure: Effect.fail, onSuccess: Effect.succeed }
+  )
+  const fs = yield* FileSystem.FileSystem
+  const configOut = config.options.server?.configOut ?? `${config.directory.replace(/\/+$/, "")}/anvil.json`
+  const contents = yield* Effect.mapError(fs.readFileString(configOut), (cause) =>
+    new DevnetError.DevnetError({
+      module: "Anvil",
+      method: "start",
+      chain: config.chain,
+      reason: new DevnetError.ReadinessFailed({ process: "anvil", check: "config-out", description: cause.message })
+    }))
+  const accounts = yield* Result.match(AnvilNode.accounts(config.chain, contents), {
+    onFailure: Effect.fail,
+    onSuccess: Effect.succeed
+  })
+
+  for (const caveat of config.family.caveats) {
+    if (loggedCaveats.has(caveat.id)) continue
+    loggedCaveats.add(caveat.id)
+    yield* Effect.logInfo(`devnet: ${config.family.name} caveat ${caveat.id}: ${caveat.description}`)
+  }
+
+  const instance = Object.create(InstanceProto)
+  instance.chain = config.chain
+  instance.family = config.family
+  instance.hardfork = args.hardfork
+  instance.chainId = info.chainId
+  instance.rpcUrl = node.rpcUrl
+  instance.wsUrl = node.wsUrl
+  instance.port = node.port
+  instance.accounts = accounts
+  instance.nodeInfo = info
+  instance.capabilities = capabilities
+  instance.node = node
+  instance.argv = node.argv
+  instance.caveats = config.family.caveats
+  return instance as Instance
+})
