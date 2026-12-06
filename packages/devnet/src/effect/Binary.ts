@@ -15,14 +15,14 @@ import * as Cache from "effect/Cache"
 import * as Clock from "effect/Clock"
 import * as Config from "effect/Config"
 import * as Context from "effect/Context"
-import type * as Digest from "effect/crypto/Digest"
+import * as Digest from "effect/crypto/Digest"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Equal from "effect/Equal"
 import * as Exit from "effect/Exit"
 import * as FileSystem from "effect/FileSystem"
 import * as Hash from "effect/Hash"
-import type * as HttpClient from "effect/http/HttpClient"
+import * as HttpClient from "effect/http/HttpClient"
 import * as Inspectable from "effect/Inspectable"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -294,7 +294,9 @@ export const layer: Layer.Layer<
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const downloadServices = yield* Effect.context<HttpClient.HttpClient | Digest.Digest>()
+    // Captured one by one: providing a captured context would also replace the caller's scope.
+    const httpClient = yield* HttpClient.HttpClient
+    const digest = yield* Digest.Digest
     const warned = new Set<string>()
 
     // Keyed by `[path, identity, ...args]` as JSON, so a binary replaced on disk is run again.
@@ -423,7 +425,8 @@ export const layer: Layer.Layer<
         asset,
         directory: path.join(root.value, spec.name, spec.download.version)
       }).pipe(
-        Effect.provideContext(downloadServices),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.provideService(Digest.Digest, digest),
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.provideService(Path.Path, path),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)
