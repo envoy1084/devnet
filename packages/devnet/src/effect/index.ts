@@ -33,6 +33,12 @@ export * as DevnetError from "./DevnetError.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as Hardfork from "./Hardfork.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Logs from "./Logs.ts"
 
 /**
