@@ -82,6 +82,13 @@ describe("Redaction", () => {
   })
 
   describe("fromHeaders", () => {
+    it("collects the long parts of header values, such as a bearer token", () => {
+      const redaction = Redaction.fromHeaders({ Authorization: "Bearer t0k3n-0123456789" })
+
+      assert.strictEqual(Redaction.text(redaction, "token t0k3n-0123456789 expired"), "token <redacted> expired")
+      assert.notInclude([...redaction.secrets], "Bearer")
+    })
+
     it("collects header values and header lines", () => {
       const redaction = Redaction.fromHeaders({ Authorization: Redacted.make("Bearer t0k3n") })
 

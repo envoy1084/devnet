@@ -158,14 +158,22 @@ export const fromUrl = (input: string | Redacted.Redacted<string>): Redaction =>
 }
 
 /**
- * Creates a `Redaction` from request headers: every value, and every `Name: value` line.
+ * Creates a `Redaction` from request headers: every value, every `Name: value` line, and every part of a value of
+ * at least eight characters, such as the token of `Bearer <token>`.
  *
  * @stability unstable
  * @category constructors
  * @since 0.0.1
  */
 export const fromHeaders = (headers: Readonly<Record<string, string | Redacted.Redacted<string>>>): Redaction =>
-  make(Object.entries(headers).flatMap(([name, value]) => [reveal(value), `${name}: ${reveal(value)}`]))
+  make(
+    Object.entries(headers).flatMap(([name, value]) => {
+      const raw = reveal(value)
+      // `Bearer <token>`: the token alone can appear in output too.
+      const parts = raw.split(/\s+/).filter((part) => part.length >= minimumPartLength)
+      return [raw, `${name}: ${raw}`, ...parts]
+    })
+  )
 
 const placeholder = "<redacted>"
 
