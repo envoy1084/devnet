@@ -163,6 +163,11 @@ export type AaEffect<O> = O extends AaOptions ?
     & {
       readonly entryPoints: { readonly [V in O["entryPoints"][number]]: Instance<EntryPointAbis[V]> }
       readonly bundler: BundlerService<BundlerKindOf<O>, O["entryPoints"][number]>
+      readonly accounts: {
+        readonly [A in NonNullable<O["accounts"]>[number] as AccountKey<A>]: (
+          owner: Account
+        ) => Effect.Effect<Address, DevnetError>
+      }
       readonly sendUserOperation: (params: {
         readonly account: Address
         readonly calls: ReadonlyArray<{ readonly to: Address; readonly data?: Hex }>

@@ -201,20 +201,41 @@ export type Requirements<D> = SetupRequirementsOf<ModulesOf<D>>
 /** @internal */
 export type SetupErrors<D> = SetupErrorOf<ModulesOf<D>>
 
-type MemberParity<E, P> = P extends (...args: infer A) => Promise<infer X>
-  ? E extends (...args: A) => Effect.Effect<X, DevnetError, never> ? true : false
-  : [E] extends [P] ? [P] extends [E] ? true : false
-  : false
+type Differs<Path extends string> = DevnetTypeError<`parity: member "${Path}" differs`>
+
+type ParityMembers<E, P, Prefix extends string> = {
+  [K in Exclude<keyof P, "use"> & string]: K extends keyof E ? MemberParity<E[K], P[K], `${Prefix}${K}`>
+    : DevnetTypeError<`parity: member "${Prefix}${K}" is missing`>
+}[Exclude<keyof P, "use"> & string]
+
+type MemberParity<E, P, Path extends string> = Same<E, P> extends true ? never : Mirrored<E, P, Path>
+
+type Same<A, B> = [A] extends [B] ? [B] extends [A] ? true : false : false
 
 /**
- * `true` when the Effect surface `E` mirrors the Promise surface `P`: identical data members, and each
- * Promise verb matched by an Effect verb with the same parameters and success type. `use` is excluded
- * because it is generic and checked by its own tests.
+ * The Effect mirror of a Promise verb resolving to `X`: the same success type, compared exactly so that
+ * `void` does not absorb it, `DevnetError`, and no requirements.
+ */
+type MirrorsEffect<E, X> = E extends Effect.Effect<infer Y, infer Err, infer R>
+  ? Same<Y, X> extends true ? Same<Err, DevnetError> extends true ? [R] extends [never] ? true : false : false : false
+  : false
+
+type Mirrored<E, P, Path extends string> = P extends (...args: infer A) => Promise<infer X>
+  ? E extends (...args: infer B) => infer Y ? Same<A, B> extends true ? MirrorsEffect<Y, X> extends true ? never
+      : Differs<Path>
+    : Differs<Path>
+  : A extends readonly [] ? MirrorsEffect<E, X> extends true ? never : Differs<Path>
+  : Differs<Path>
+  : P extends (...args: ReadonlyArray<never>) => unknown ? Differs<Path>
+  : P extends object ? E extends object ? ParityMembers<E, P, `${Path}.`> : Differs<Path>
+  : Differs<Path>
+
+/**
+ * `true` when the Effect surface `E` mirrors the Promise surface `P`, recursively: identical data members,
+ * and each Promise verb matched by an Effect verb with the same parameters and success type, or, for a
+ * verb without parameters, by an `Effect` field. `use` is excluded because it is generic and checked by
+ * its own tests. Otherwise a union of `DevnetTypeError`s naming each member path that differs.
  *
  * @internal
  */
-export type Parity<E, P> = {
-  [K in Exclude<keyof P, "use">]: K extends keyof E ? MemberParity<E[K], P[K]> extends true ? never
-    : DevnetTypeError<`parity: member "${K & string}" differs`>
-    : DevnetTypeError<`parity: member "${K & string}" is missing`>
-}[Exclude<keyof P, "use">] extends infer R ? [R] extends [never] ? true : R : never
+export type Parity<E, P> = [ParityMembers<E, P, "">] extends [never] ? true : ParityMembers<E, P, "">
