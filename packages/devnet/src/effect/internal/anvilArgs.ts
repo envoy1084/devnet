@@ -34,8 +34,12 @@ const text = (value: number | bigint | string) => String(value)
 /** The genesis timestamp of fresh chains: 2026-01-01T00:00:00Z. */
 export const genesisTimestamp = BigInt(1_767_225_600)
 
-/** The coalescing window of devnet's default mining mode. */
-export const coalescingWindow = 20
+/**
+ * The coalescing window of devnet's default mining mode. Measured on anvil 1.10.1 (Apple Silicon, four loaded
+ * instances): a 30-transaction burst always lands in one block from 10 ms (40 of 40 runs), but splits at 5 ms; each
+ * mined block waits up to the window, so 100 sequential writes take about 1.4 s at 10 ms against 2.5 s at 20 ms.
+ */
+export const coalescingWindow = 10
 
 /** Joins two option groups, the second winning field by field. */
 const group = <A extends object>(low: A | undefined, high: A | undefined): A | undefined =>
