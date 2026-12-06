@@ -1,3 +1,5 @@
+# Pull requests, pushes to main, the merge queue and manual runs. Each job runs one stage of
+# `pnpm check`, so a failure names the stage; tests also run on the oldest supported Node.
 name: CI
 
 on:
@@ -7,7 +9,8 @@ on:
   merge_group:
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -16,86 +19,98 @@ concurrency:
 jobs:
   static:
     name: Static
+    # GitHub does not run workflows on PRs the workflow token opens: the version PR is checked by
+    # dispatching CI on its branch, and again by the release before publishing.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.user.login != 'github-actions[bot]' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      github.head_ref != 'changeset-release/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - run: pnpm format:check
       - run: pnpm lint
-      - run: pnpm knip
-      - name: Check generated barrels are current
+      - run: pnpm circular
+      - run: pnpm docs:check
+      - name: Require generated barrels to be committed
         run: |
           pnpm codegen
-          git diff --exit-code
+          git diff --exit-code -- packages
 
   types:
     name: Types
+    needs: static
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm check
-      - run: pnpm check-tsc
-      - run: pnpm test-types
+        with:
+          cache: pnpm
+      - run: pnpm typecheck:tsc
+      - run: pnpm test:types
+
+  build:
+    name: Build
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - run: pnpm build
+      - run: pnpm check:dist
+      - run: pnpm pack:check
 
   test:
-    name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
-    runs-on: ${{ matrix.os }}
+    name: Test (Node ${{ matrix.node || 'from .node-version' }})
+    needs: static
+    runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        node: ["22", "26"]
+        # Empty uses .node-version; 22.19.0 is the oldest Node the packages support (`engines`).
+        node: ["", "22.19.0"]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
+          cache: pnpm
           node-version: ${{ matrix.node }}
-          anvil: "true"
-      - run: pnpm test --run
-      - run: pnpm doctest --run
-
-  package:
-    name: Package
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: foundry-rs/foundry-toolchain@v1
         with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: pnpm build
-      - run: pnpm check-dist-types
-      - run: pnpm pack-check
+          version: v1.10.1
+      - run: pnpm test
+      - run: pnpm test:docs
 
   zizmor:
     name: Workflow audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: zizmorcore/zizmor-action@bd12b495c90993a4301c73398142281a61499af3 # v0.9.0
+      # Annotations instead of code scanning: SARIF uploads would need `security-events: write`.
+      - uses: zizmorcore/zizmor-action@v0.8.1
         with:
+          version: 1.32.0
           config: .github/zizmor.yml
           advanced-security: false
           annotations: true

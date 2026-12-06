@@ -7,14 +7,9 @@
  * @stability unstable
  * @since 0.1.0
  */
-export {
-  BinaryNotFound,
-  DevnetError,
-  Disposed,
-  isDevnetError,
-  ProcessCrashed,
-  type Reason,
-  StartupTimeout,
-  Unsupported,
-  VersionUnsupported
-} from "./effect/DevnetError.ts"
+
+/**
+ * @stability unstable
+ * @since 0.1.0
+ */
+export * from "./effect/DevnetError.ts"

@@ -1,101 +1,142 @@
 # devnet repository guide
 
-devnet is a pnpm workspace written in TypeScript 7 with Effect v4. It follows the layout and
-conventions of the Effect repository itself. Read this file before changing anything, then load the
-skills listed under [Skills](#skills) that match the task.
+devnet is a pnpm workspace written in TypeScript 7 with Effect v4, laid out like the Effect
+repository. Read this file before changing anything, then load the skills under [Skills](#skills)
+that match the task.
 
 ## Workspace map
 
-- `packages/devnet`: the published `devnet` package. Promise API at `src/index.ts`, Effect modules
-  in `src/effect/` (barrel `src/effect/index.ts`), private code in `src/**/internal/`.
-- `tools/codegen`: barrel codegen vendored from `@effect/utils` (see its `NOTICE`).
-- `tools/oxc`: Effect oxlint rules vendored from `@effect/oxc` (see its `NOTICE`).
-- `scripts/`: repository scripts, written as TypeScript in pure Effect and run with `node`.
-- `.config/`: TypeScript, dprint, oxlint, Vitest, tstyche, commitlint, knip and lefthook config.
-- `research/`, `scratchpad/`: local working files, never committed.
+- `packages/devnet`: `devnet`, local blockchain environments for viem: chains, account abstraction
+  and Tempo, built on Effect. The package root (`src/index.ts`) is the Promise API; the Effect API
+  lives in `src/effect/` (`devnet/effect`, a generated `@barrel`), one module per file.
+- `packages/*`: publishable packages, each with its own public boundary.
+- `apps/*`: runnable applications (private).
+- `scripts/`: the repository's tooling, one Effect CLI (`node scripts/bin.ts <command>`).
+- `scratchpad/`: ad hoc probes: `scratchpad/<name>.ts`, run with `node`, deleted afterwards (git
+  ignores everything there but its skeleton).
+- `.changeset/`: pending release notes.
+
+Dependencies point inward: apps depend on packages, packages never depend on apps.
 
 ## Commands
 
-| Command                                                  | Use                                                                                          |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `pnpm lint` / `pnpm lint-fix`                            | oxlint and dprint                                                                            |
-| `pnpm check`                                             | type-check with the Effect language service (`check-tsc` is the plain compiler CI also runs) |
-| `pnpm test --run <files>`                                | Vitest, targeted; never bare `pnpm test` (watch mode)                                        |
-| `pnpm doctest --run`                                     | run TSDoc `import.meta.vitest` examples                                                      |
-| `pnpm test-types`                                        | tstyche type tests                                                                           |
-| `pnpm codegen`                                           | regenerate `// @barrel` sections; never edit them by hand                                    |
-| `pnpm build`, `pnpm check-dist-types`, `pnpm pack-check` | build and verify the published package                                                       |
-| `pnpm knip`                                              | unused files, exports and dependencies                                                       |
-| `pnpm install-anvil`                                     | install the pinned anvil 1.10.0 into `.devnet/bin` (sha256-checked)                          |
+| Command           | What it does                                                        |
+| ----------------- | ------------------------------------------------------------------- |
+| `pnpm check`      | Everything CI runs, in order. Run it before every push.             |
+| `pnpm typecheck`  | Type-check everything with tsrs (TypeScript 7 + Effect diagnostics) |
+| `pnpm lint`       | oxlint with Effect's rules (`lint:fix` applies fixes)               |
+| `pnpm format`     | Format with dprint (`format:check` only checks)                     |
+| `pnpm test`       | Run every Vitest project once (`test:watch` for watch mode)         |
+| `pnpm build`      | `tsc -b`, then each package's build                                 |
+| `pnpm circular`   | Fail on import cycles between modules                               |
+| `pnpm test:types` | Type tests (`packages/*/typetest/*.tst.ts`) with tstyche            |
+| `pnpm test:docs`  | Run the `ts import.meta.vitest` examples in TSDoc                   |
+| `pnpm docs:check` | Check TSDoc against the documentation rules                         |
+| `pnpm codegen`    | Regenerate the `@barrel` sections of `index.ts`                     |
+| `pnpm check:dist` | Type-check the built declarations like a consumer                   |
+| `pnpm pack:check` | Pack each package and check it with publint and attw                |
+| `pnpm changeset`  | Record a change to a published package                              |
 
-Validate by change type:
+`pnpm typecheck:tsc` runs the official `tsc` and is for CI. Agents use `pnpm typecheck`.
 
-| Change                      | Run                                                              |
-| --------------------------- | ---------------------------------------------------------------- |
-| runtime source or tests     | `pnpm lint-fix`, targeted `pnpm test --run <file>`, `pnpm check` |
-| types or type tests         | targeted `pnpm test-types`, `pnpm check`                         |
-| TSDoc examples              | `pnpm doctest --run`, `pnpm lint`                                |
-| package exports or manifest | `pnpm build`, `pnpm check-dist-types`, `pnpm pack-check`         |
-| docs only                   | `pnpm lint-fix`                                                  |
+## Validation
 
-Report every check you could not run.
+Use the narrowest validation that covers the change, then `pnpm check` before pushing:
+
+| Change                         | Validation                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------------- |
+| Source or tests                | `pnpm lint:fix`, `pnpm format`, `pnpm test <file>`, `pnpm typecheck`         |
+| Public API                     | Also `pnpm docs:check`, and `pnpm codegen` when a module is added or removed |
+| Type-level behaviour           | `pnpm test:types <file>`, `pnpm typecheck`                                   |
+| TSDoc examples                 | `pnpm test:docs <file>`, `pnpm docs:check`                                   |
+| Exports, `package.json`, build | `pnpm build`, `pnpm check:dist`, `pnpm pack:check`                           |
+| Docs only                      | `pnpm format`                                                                |
+
+Report every command you could not run.
 
 ## Tooling
 
-`tsc` is TypeScript 7 (tsgo) patched with the Effect language service by `effect-tsgo patch`
-(`prepare`), so `pnpm check` reports Effect diagnostics. Lint is type-aware and runs the
-`@effect/tsgo` presets, Effect's own rules (`effect/no-import-from-barrel-package`,
-`effect/no-js-extension-imports`, `effect/no-bigint-literals`) and landmines. Fix what they report;
-silence one only when the flagged pattern is the point, for the next line only, with
-`// @effect-diagnostics-next-line <rule>:off` or `// oxlint-disable-next-line <rule>`.
+Configuration lives at the root: `dprint.json`, `.oxlintrc.json`, `tsconfig.base.json` (compiler
+options and the Effect language service), `tsconfig.packages.json` and `tsconfig.tests.json`
+(project references), `vitest.config.ts`, `lefthook.yml`, `commitlint.config.ts`.
 
-The build is Effect's: `tsc -b` per package, then Babel's `annotate-pure-calls`; `dist/` mirrors
-`src/` one file per module. `exports` points at `src` (so tests and the workspace run from source)
-and `publishConfig.exports` at `dist` with the same keys. `changeset-publish` enables
-`stripInternal`, so every internal export must carry `/** @internal */`.
+TypeScript is TypeScript 7 (tsgo), patched with the Effect language service by `pnpm install`
+(`effect-tsgo patch`), so `pnpm typecheck` reports Effect diagnostics. Fix what they flag; silence
+one only when the flagged pattern is the point, for the next line only
+(`// @effect-diagnostics-next-line <rule>:off`). oxlint runs Effect's own rules
+(`@effect-kit/oxc`): import modules (`effect/Effect`), not barrels; relative imports end in `.ts`;
+`Array<T>`, not `T[]`. Never disable a rule file-wide.
 
-Scripts in `scripts/` are TypeScript written in pure Effect (`Effect.gen`, `FileSystem`, `Path`,
-`ChildProcess`, `NodeRuntime.runMain`); no Promises or Node built-ins.
+Packages export their source during development (`"./*": "./src/*.ts"`) and their build when
+published (`publishConfig.exports` → `dist`), so tests and type checks never need a build. Builds
+are `tsc -b` plus Babel's pure-call annotations, so bundlers tree-shake them like Effect.
+
+## Repository scripts
+
+Every repository script is a command of the Effect CLI in `scripts/`: `scripts/commands/<name>.ts`,
+registered in `scripts/cli.ts` and run as `node scripts/bin.ts <name>` (root `package.json` scripts
+call it). No JavaScript under `scripts/`: `pnpm lint` fails on `.js`/`.mjs`/`.cjs` files there.
+
+- Keep commands thin: flags and wiring in the command, logic in exported functions that
+  `scripts/test/<name>.test.ts` tests with real temporary folders (`FileSystem.makeTempDirectoryScoped`).
+- Fail with the CLI's errors (`CheckFailed` for problems found, `ToolFailed` for a tool that failed);
+  `scripts/bin.ts` reports them and sets the exit code. Run other tools through the `Tools` service.
+- Config files (`vitest.config.ts`, `commitlint.config.ts`) are plain TypeScript: their tools load
+  them.
 
 ## Dependencies
 
-- Pin every dependency exactly (`.npmrc` sets `save-exact`) and use the latest release unless
-  something blocks it; say why when it does.
-- The published package declares `effect`, `@effect/platform-node` and `viem` as ranged peers.
-- The pnpm catalog holds the shared toolchain. A release must be a day old before it installs
-  (`minimumReleaseAge`); Effect and the Oxc tools are excluded and stay on their latest release.
-- `@effect/tsgo` and `typescript` (and `oxlint-tsgolint`) move together: `effect-tsgo patch` fails
-  on versions it does not support.
+- Root and development dependencies are exact versions; published packages declare ranges
+  (`^4.1.5`) for `dependencies` and `peerDependencies`. `effect` is a peer of every library.
+- The pnpm catalog holds versions more than one package.json uses.
+- New releases must be a day old before they install (`minimumReleaseAge`), except `effect`,
+  `@effect/*` and `@effect-kit/*`. Dependency install scripts are denied unless listed in
+  `allowBuilds`.
 
 ## Code guidelines
 
-Load the `effect-conventions` skill before writing or reviewing code. In short:
+Load the `effect-conventions` skill before writing or reviewing code.
 
-- One public concept per PascalCase module in `src/effect/`; internals in `internal/camelCase.ts`
-  tagged `/** @internal */`. Import Effect per module (`effect/Effect`), never the `effect` barrel,
-  in library source. Relative imports end in `.ts`.
-- Every module starts with a TSDoc block (`@stability`, `@since`) and every export has TSDoc
-  ending in `@stability`, `@category`, `@since`, with ` ```ts import.meta.vitest ` examples.
-- Expected failures are reasons of the single `DevnetError`; fail with `return yield* error`.
-  The reason union is open: never promise exhaustive matching.
-- Write `BigInt(1)`, not `1n`.
-- No prose comments outside TSDoc in tests, scripts and config (landmines `no-comments`).
+- Name things for what they are in the domain, consistently: one name per concept.
+- Use what exists before writing a helper: Effect (`Array`, `String`, `Option`, `Schema`,
+  `Predicate`, …), then the workspace's own modules. Never create catch-all `utils` or `helpers`.
+- Inline one-off logic; extract only substantial or reused logic into a specifically named module.
+- Every export of a published package has TSDoc with `@since`, `@category` and `@stability`, and
+  examples as `**Example** (Title)` sections with a `ts import.meta.vitest` fence.
+- Comments explain why, not what.
 
 ## Tests
 
-Tests live in each package's `test/` folder and run through `@effect/vitest`; type tests live in
-`typetest/` and run with tstyche. Tests run against real binaries (anvil, Alto, Docker): no test
-doubles, no fixed sleeps, no retries or raised timeouts (landmines). Use `it.live` (or
-`excludeTestServices`) for anything that waits on a real process, since `TestClock` does not
-advance on its own.
+Tests live in each package's `test/` folder and use `@effect/vitest` (`it.effect`, `assert`), never
+`vitest` directly. Write the tests a behaviour needs: the documented contract, its failure cases and
+regressions; leave what the type checker proves to `typetest/`. The landmines testing rules are
+enforced: no test doubles (use real implementations, test layers, MSW for the network), no fixed
+sleeps (`TestClock`, or await a signal), no polling races, and no retries or raised timeouts.
 
 ## Commits and pull requests
 
-Commits and PR titles follow Conventional Commits with kebab-case scopes; commitlint enforces it on
-commit and the `PR title` workflow on pull requests. Add a changeset for every user-visible change
-to `devnet`.
+Conventional Commits with kebab-case scopes (`feat(core): add retries`); commitlint checks commits
+and the `PR title` workflow checks PR titles, because PRs are squash-merged.
+Add a changeset for every change a consumer of a published package can observe.
+
+## devnet specifics
+
+- Tests run against real binaries: anvil 1.10.1 (`foundryup --install v1.10.1`; CI installs it with
+  `foundry-rs/foundry-toolchain`), later Alto, Rundler and Docker. No test doubles: start the real
+  process, use `it.live` (or `excludeTestServices`) when waiting on it, since `TestClock` never
+  advances on its own.
+- Every failure of the devnet lifecycle is a reason of the single `DevnetError`; its reason union is
+  open, so never promise exhaustive matching.
+- Errors from viem calls pass through unchanged; devnet never wraps viem.
+- Publish builds strip `@internal` declarations (`pnpm release:build` runs
+  `node scripts/bin.ts release strip-internal`), so internal exports must carry `/** @internal */`
+  and public signatures must never mention them.
+- Plans, research and progress notes live in `research/` (never committed).
 
 ## Skills
+
+Installed globally (`npx skills add envoy1084/skills`); repository-specific skills go in
+`.agents/skills/`.
 
 | Skill                 | Load it when                                               |
 | --------------------- | ---------------------------------------------------------- |
@@ -106,6 +147,6 @@ to `devnet`.
 
 ## Learning more about Effect
 
-Before writing Effect code, read `node_modules/effect/AGENTS.md` completely and follow its links.
-For anything it does not cover, search `node_modules/effect/src`. Never rely on Effect v3
-knowledge.
+Before writing Effect code, read `node_modules/effect/AGENTS.md` completely and follow its links
+when needed. For anything it does not cover, search `node_modules/effect/src`. Never rely on
+Effect v3 knowledge.

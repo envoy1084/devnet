@@ -1,10 +1,15 @@
+# The PR title becomes the squash commit: Conventional Commits with the types and scope format
+# commitlint accepts (commitlint.config.ts). pull_request_target runs this workflow from the base
+# branch for forks too; it never checks out or runs PR code.
 name: PR title
 
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers] only the title is read; nothing is checked out or run
+  # Only the title is read: nothing is checked out, installed or run.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
     types: [opened, edited, synchronize, reopened, ready_for_review]
 
-permissions: {}
+permissions:
+  pull-requests: read # the PR title
 
 concurrency:
   group: pr-title-${{ github.event.pull_request.number }}
@@ -14,10 +19,8 @@ jobs:
   title:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      pull-requests: read
     steps:
-      - uses: amannn/action-semantic-pull-request@c5e23b7e584519ee15caa684cf60d056aa9f035f # v6.1.3
+      - uses: amannn/action-semantic-pull-request@v6
         env:
           GITHUB_TOKEN: ${{ github.token }}
         with:
@@ -33,6 +36,7 @@ jobs:
             revert
             style
             test
+          # commitlint: kebab-case scopes, no trailing full stop.
           scopes: |
             [a-z0-9]+(-[a-z0-9]+)*
           subjectPattern: ^.*[^.]$

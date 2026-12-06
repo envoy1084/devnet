@@ -1,0 +1,76 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
+  "extends": [
+    "./node_modules/@effect-kit/oxc/oxlintrc.json"
+  ],
+  "jsPlugins": [
+    "@effect-kit/oxc/oxlint",
+    {
+      "name": "landmines",
+      "specifier": "@interfere/landmines"
+    }
+  ],
+  "ignorePatterns": [
+    "**/dist",
+    "**/build",
+    "**/coverage",
+    "**/.data",
+    "tmp/**",
+    "research/**",
+    "**/.next/**",
+    "**/.output/**",
+    "**/routeTree.gen.ts"
+  ],
+  "rules": {
+    "effect/no-import-from-barrel-package": [
+      "error",
+      {
+        "checkPatterns": [
+          "^effect$",
+          "^effect/(.+/)?[a-z][a-z0-9]*$",
+          "^@effect/[^/]+$",
+          "^@effect/[^/]+/(.+/)?[a-z][a-z0-9]*$",
+          "^devnet$",
+          "^devnet/effect$"
+        ],
+        "checkRelativeIndexImports": true
+      }
+    ],
+    "landmines/no-fixed-sleep": "error",
+    "landmines/no-flake-masking": "error",
+    "landmines/no-test-doubles": "error",
+    "landmines/no-unsignaled-poll": "error",
+    "landmines/strict-msw": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/{test,typetest,scripts,scratchpad}/**",
+        "**/vitest.*.ts"
+      ],
+      "rules": {
+        "effect/no-bigint-literals": "off",
+        "eslint/no-console": "off",
+        "effect/no-import-from-barrel-package": "off"
+      }
+    },
+    {
+      "files": [
+        "**/test/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "vitest",
+                "message": "Import from @effect/vitest instead."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

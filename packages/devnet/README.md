@@ -17,12 +17,14 @@ import from `devnet/effect`.
 pnpm add -D devnet effect @effect/platform-node viem
 ```
 
+`effect`, `@effect/platform-node` and `viem` are peer dependencies: install them next to `devnet`.
+
 ## Usage
 
 Every devnet failure is a `DevnetError` with a tagged `reason`:
 
 ```ts
-import { DevnetError, isDevnetError } from "devnet"
+import { isDevnetError } from "devnet"
 
 try {
   // start a devnet (coming soon)
@@ -37,7 +39,7 @@ With Effect, handle the reasons you care about and let the rest propagate:
 
 ```ts
 import { DevnetError } from "devnet/effect"
-import { Effect } from "effect"
+import * as Effect from "effect/Effect"
 
 const program = Effect.fail(
   new DevnetError.DevnetError({

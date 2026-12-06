@@ -1,15 +1,15 @@
 name: Workspace setup
-description: Install pnpm, Node, the frozen workspace dependencies and, optionally, Bun and the pinned anvil
+description: Install Node (from .node-version unless overridden), pnpm from packageManager, and the frozen workspace dependencies
 
 inputs:
   node-version:
-    description: Override the Node version in .node-version
+    description: Node version to use instead of .node-version (for a minimum-version test)
     default: ""
-  bun-version:
-    description: Install this Bun version (empty skips Bun)
+  cache:
+    description: Dependency cache to enable (pnpm or empty)
     default: ""
-  anvil:
-    description: Install the pinned anvil release (true or false)
+  ignore-scripts:
+    description: Disable dependency lifecycle scripts (true for jobs that only version or publish)
     default: "false"
 
 runs:
@@ -18,36 +18,35 @@ runs:
     - name: Validate setup inputs
       shell: bash
       env:
-        SETUP_ANVIL: ${{ inputs.anvil }}
+        SETUP_CACHE: ${{ inputs.cache }}
+        SETUP_IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
       run: |
-        case "$SETUP_ANVIL" in true|false) ;; *) echo 'anvil must be true or false' >&2; exit 1 ;; esac
+        case "$SETUP_IGNORE_SCRIPTS" in true|false) ;; *) echo 'ignore-scripts must be true or false' >&2; exit 1 ;; esac
+        case "$SETUP_CACHE" in pnpm|'') ;; *) echo 'cache must be pnpm or empty' >&2; exit 1 ;; esac
 
-    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - uses: pnpm/action-setup@v6
 
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@v7
+      if: inputs.node-version == ''
       with:
-        node-version: ${{ inputs.node-version }}
-        node-version-file: ${{ inputs.node-version == '' && '.node-version' || '' }}
-        cache: pnpm
+        node-version-file: .node-version
+        cache: ${{ inputs.cache }}
         package-manager-cache: false
 
-    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      if: ${{ inputs.bun-version != '' }}
+    - uses: actions/setup-node@v7
+      if: inputs.node-version != ''
       with:
-        bun-version: ${{ inputs.bun-version }}
+        node-version: ${{ inputs.node-version }}
+        cache: ${{ inputs.cache }}
+        package-manager-cache: false
 
     - name: Install dependencies
       shell: bash
-      run: pnpm install --frozen-lockfile
-
-    - name: Cache anvil
-      if: ${{ inputs.anvil == 'true' }}
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: .devnet/bin
-        key: anvil-1.10.0-${{ runner.os }}-${{ runner.arch }}
-
-    - name: Install anvil
-      if: ${{ inputs.anvil == 'true' }}
-      shell: bash
-      run: pnpm install-anvil
+      env:
+        SETUP_IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
+      run: |
+        install_args=(--frozen-lockfile)
+        if [ "$SETUP_IGNORE_SCRIPTS" = true ]; then
+          install_args+=(--ignore-scripts)
+        fi
+        pnpm install "${install_args[@]}"

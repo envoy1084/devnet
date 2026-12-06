@@ -6,13 +6,22 @@ body:
     attributes:
       value: |
         Security issues go through [private reporting](https://github.com/envoy1084/devnet/security/advisories/new), not here.
-        Redact RPC URLs with API keys, tokens and private keys.
+        Redact API keys, tokens and credentials.
+  - type: dropdown
+    id: packages
+    attributes:
+      label: Packages
+      multiple: true
+      options:
+        - "devnet"
+    validations:
+      required: true
   - type: input
     id: versions
     attributes:
       label: Versions
-      description: The devnet, anvil, viem and Effect versions, Node.js and your OS.
-      placeholder: "devnet 0.1.0, anvil 1.10.0, viem 2.58.4, effect 4.1.5, Node.js 26.13.1, macOS"
+      description: The devnet version or commit, Node.js and your OS.
+      placeholder: "0.1.0, Node.js 26.13.1, macOS"
     validations:
       required: true
   - type: textarea
@@ -27,6 +36,6 @@ body:
     id: behavior
     attributes:
       label: Expected and actual behavior
-      description: What you expected, what happened instead, and the error (`_tag`, `reason._tag` and message) if any.
+      description: What you expected, what happened instead, and the error (`_tag` and message) if any.
     validations:
       required: true

@@ -2,10 +2,7 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "include": [],
   "references": [
-    { "path": ".config/tsconfig.packages.json" },
-    { "path": ".config/tsconfig.tests.json" },
-    { "path": "scripts" },
-    { "path": "tools/codegen" },
-    { "path": "tools/oxc" }
+    { "path": "tsconfig.packages.json" },
+    { "path": "tsconfig.tests.json" }
   ]
 }

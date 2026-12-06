@@ -1,39 +1,32 @@
 packages:
+  - apps/*
   - packages/*
-  - tools/*
+  - scratchpad
   - scripts
 
-# Shared toolchain versions. A dependency used by a single package.json is pinned there instead.
+# Versions referenced by more than one package.json. A dependency only one package uses is pinned
+# in that package.json instead.
 catalog:
-  "@effect/doctest": "4.1.5"
-  "@effect/platform-node": "4.1.5"
-  "@effect/tsgo": "0.73.2"
-  "@effect/vitest": "4.1.5"
-  "@types/node": "26.6.6"
-  effect: "4.1.5"
-  oxlint: "1.94.0"
-  oxlint-tsgolint: "7.0.2007"
-  typescript: "7.0.2"
-  viem: "2.58.4"
-  vitest: "5.1.1"
+  "@types/node": 26.6.11
+  effect: 4.2.0
+
+engineStrict: true
+# Exact versions when adding dependencies; published libraries write their ranges by hand.
+savePrefix: ""
+# Scripts refuse to run on an install that no longer matches the lockfile.
+verifyDepsBeforeRun: error
 
 # A release must be a day old before it installs, so a compromised version is likely caught first.
 minimumReleaseAge: 1440
-
-# Effect and the Oxc tools ship together and are upgraded as soon as they are released.
+# Effect ships the language service, test helpers and runtime together, and @effect-kit republishes
+# Effect's repository tools with provenance: take their releases at once.
 minimumReleaseAgeExclude:
   - effect
   - "@effect/*"
-  - oxlint
-  - "@oxlint/*"
-  - oxlint-tsgolint
-  - "@oxlint-tsgolint/*"
+  - "@effect-kit/*"
 
-# babel-plugin-annotate-pure-calls declares @babel/core ^7 but works with Babel 8 (Effect uses the same pairing).
-peerDependencyRules:
-  allowedVersions:
-    babel-plugin-annotate-pure-calls>@babel/core: "8"
-
+# Dependency install scripts are denied unless listed as true.
 allowBuilds:
+  dprint: false
+  esbuild: false
   lefthook: true
-  dprint: true
