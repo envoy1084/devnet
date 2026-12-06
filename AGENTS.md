@@ -101,17 +101,83 @@ Load the `effect-conventions` skill before writing or reviewing code.
 - Use what exists before writing a helper: Effect (`Array`, `String`, `Option`, `Schema`,
   `Predicate`, …), then the workspace's own modules. Never create catch-all `utils` or `helpers`.
 - Inline one-off logic; extract only substantial or reused logic into a specifically named module.
-- Every export of a published package has TSDoc with `@since`, `@category` and `@stability`, and
-  examples as `**Example** (Title)` sections with a `ts import.meta.vitest` fence.
+- Separate logical blocks with a blank line (setup, validation, execution, result); dprint does not.
+- Public functions declare their signatures explicitly, as Effect does
+  (`export const make: <A>(a: A) => X<A> = …`). Preserve existing public APIs when cleaning up.
 - Comments explain why, not what.
+
+### Effect code
+
+- One public concept per PascalCase module in `src/effect/` (`Logs.ts`, main type `Logs.Logs`);
+  implementation details in `src/effect/internal/camelCase.ts`, every export there `/** @internal */`.
+- Import Effect per module (`import * as Effect from "effect/Effect"`), never the `effect` barrel, in
+  library source; type-only imports are `import type`; relative imports end in `.ts`.
+- Data types are an `interface` plus a prototype object built with `Object.create`, never classes:
+  a private string TypeId (`"~devnet/effect/Logs"`), `Pipeable.Prototype`, `Inspectable.BaseProto`
+  (`toJSON` returns `{ _id: "Logs", … }`), `Equal`/`Hash` where equality means something, and an
+  `isX` guard built on `Predicate.hasProperty`.
+- Binary operations are `dual`: data-last overload first, then data-first with `self` first.
+- Options are one inline `readonly` object with `?: T | undefined` fields.
+- Constructors are `make`, `empty`, `fromX`; guards `isX`; unchecked variants end in `Unsafe`;
+  layers are module-level `layer` / `layerX`; defaults that callers may override are
+  `Context.Reference`s keyed `"devnet/<Module>/<Name>"`; services are `Context.Service` keyed
+  `"devnet/<Module>"`, built with `X.of({ … })`.
+- Reusable effectful functions are `Effect.fnUntraced(function*() { … })` inside the library and
+  `Effect.fn("Module.method")` at boundaries that deserve a span; never `(…) => Effect.gen(…)`.
+  Fail with `return yield* error`.
+- Expected failures are reasons of `DevnetError` (see [devnet specifics](#devnet-specifics));
+  defects are bugs. Never swallow an error into a default value. Errors and logs never carry
+  secrets: pass URLs and free text through `Redaction` first.
+- Time comes from `Clock`, configuration from `Config` (never `process.env`), resources from
+  `Scope`. Library code never runs effects (`runPromise`, `runSync`) except at the Promise API
+  boundary.
+- `BigInt(…)`, not `1n`, in library source (`effect/no-bigint-literals`).
+
+### TSDoc
+
+Every module file starts with a module block (`@stability`, `@since`), and every export of a
+published package has TSDoc:
+
+- One practical description paragraph; functions start with a present-tense verb (`Creates`,
+  `Returns`, `Checks`).
+- Optional sections, in this order and each at most once: `**When to use**` (starts with `Use to`
+  or `Use when`), `**Details**` (behaviour the signature does not show), `**Gotchas**` (edge
+  cases and failure modes).
+- Examples as `**Example** (Title)` sections with exactly one `` ```ts import.meta.vitest `` fence and
+  `// =>` assertions, run by `pnpm test:docs`; examples that need processes or the network use a
+  plain `` ```ts `` fence. Never `@example`.
+- Tags in this order: `@see {@link X} for …`, `@stability unstable` (0.x), one `@category` from
+  Effect's list (`models`, `constructors`, `combinators`, `guards`, `getters`, `services`,
+  `layers`, `references`, `errors`, `reasons`, `utilities`, …), `@since 0.0.1`.
+- Members of interfaces and service shapes may have TSDoc, never `@category`.
 
 ## Tests
 
-Tests live in each package's `test/` folder and use `@effect/vitest` (`it.effect`, `assert`), never
-`vitest` directly. Write the tests a behaviour needs: the documented contract, its failure cases and
-regressions; leave what the type checker proves to `typetest/`. The landmines testing rules are
-enforced: no test doubles (use real implementations, test layers, MSW for the network), no fixed
-sleeps (`TestClock`, or await a signal), no polling races, and no retries or raised timeouts.
+Tests live in each package's `test/` folder, mirroring `src/` (`src/effect/Logs.ts` →
+`test/effect/Logs.test.ts`), import the package by name (`devnet/effect/Logs`), and use
+`@effect/vitest` (`it`, `it.effect`, `it.live`, `assert`), never `vitest` directly. Write the tests a
+behaviour needs: the documented contract, its failure cases and regressions; leave what the type
+checker proves to `typetest/`. The landmines rules are enforced: no test doubles (use real
+implementations, test layers, MSW for the network), no fixed sleeps (`TestClock`, or await a
+signal), no polling races, no retries.
+
+- One `describe("Module", …)` per file, nested `describe` per function; test names are lowercase
+  sentences stating the behaviour (`"keeps the last capacity lines"`).
+- File names: `*.test.ts`; shared helpers `*.test-utils.ts`; data and programs the tests run
+  `test/fixtures/*.fixture.ts` (never collected as tests).
+- Internal modules are reached through the `tsconfig.tests.json` path aliases
+  (`devnet/effect/internal/ringBuffer`), and only when no public function carries the behaviour yet.
+- Failures: `const error = yield* Effect.flip(program)`, then assert on `error.reason._tag` and its
+  fields.
+- Every test has Vitest's default 5 s, and `landmines/no-flake-masking` forbids raising it: a test
+  that needs longer belongs in smaller tests or a hook. A timeout appears in a test only when its
+  expiry is the behaviour under test.
+- **Processes.** Tests that start a process (anvil, a fixture program run with `process.execPath`)
+  spawn it inside the test's scope with `forceKillAfter`, use `it.live` (or `it.effect` with
+  `Effect.provideService(Clock.Clock, …)` when the point is that the code ignores `TestClock`), and
+  wait on a log line, a request counter or the exit status. The devnet project's global setup
+  (`test/setup/strayProcesses.ts`) fails the run, and kills them, when a fixture or an orphaned
+  anvil outlives the tests: never leave a process running.
 
 Type tests live in `packages/*/typetest/*.tst.ts` and run with tstyche, which uses TypeScript 6.0.3
 rather than tsgo. Assert structure and rejections there (`toBe`, `not.toBeCallableWith`); assert the

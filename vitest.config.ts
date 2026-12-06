@@ -31,7 +31,7 @@ export default defineConfig({
     passWithNoTests: true,
     projects: [
       project("scripts", "scripts"),
-      project("devnet", "packages/devnet")
+      project("devnet", "packages/devnet", { test: { globalSetup: ["test/setup/strayProcesses.ts"] } })
     ]
   }
 })
