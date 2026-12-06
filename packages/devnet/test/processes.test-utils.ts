@@ -26,3 +26,6 @@ export const spawn = (command: string, args: ReadonlyArray<string>) =>
 
 /** Node's process services for tests that start real processes. */
 export const provideNode = <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.provide(self, NodeServices.layer)
+
+/** The anvil the tests run: `DEVNET_ANVIL_BINARY`, else the one on `PATH`. */
+export const anvilBinary: string = globalThis.process.env["DEVNET_ANVIL_BINARY"] ?? "anvil"
