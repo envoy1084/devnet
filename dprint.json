@@ -21,6 +21,7 @@
     "**/.data",
     "pnpm-lock.yaml",
     "LLMS.md",
+    "scripts/test/fixtures/*.md",
     "tmp/**",
     "research/**",
     "**/.next",

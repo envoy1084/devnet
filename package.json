@@ -7,6 +7,7 @@
   "type": "module",
   "packageManager": "pnpm@12.26.0",
   "scripts": {
+    "anvil-flags": "node scripts/bin.ts anvil-flags",
     "build": "tsc -b tsconfig.packages.json && pnpm --recursive --parallel --filter \"./packages/*\" run build",
     "changeset": "changeset",
     "check": "pnpm format:check && pnpm lint && pnpm docs:check && pnpm typecheck && pnpm circular && pnpm test && pnpm test:types && pnpm typeperf && pnpm test:docs && pnpm build && pnpm check:dist && pnpm pack:check",
