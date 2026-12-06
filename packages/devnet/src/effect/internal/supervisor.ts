@@ -99,7 +99,8 @@ export const supervise: (options: {
   readonly cost: number | undefined
   readonly redaction: Redaction.Redaction | undefined
   readonly launch: Effect.Effect<Raw, DevnetError.DevnetError, Scope.Scope>
-  readonly onLaunched?: ((raw: Raw, logs: Logs.Logs) => Effect.Effect<void, never, Scope.Scope>) | undefined
+  /** Runs after the launch; the effect it returns runs after the process is stopped, such as removing a pid file. */
+  readonly onLaunched?: ((raw: Raw) => Effect.Effect<Effect.Effect<void>>) | undefined
   readonly endpoint: (logs: Logs.Logs, name: string) => Effect.Effect<string, DevnetError.DevnetError>
   readonly readiness: Readiness.Readiness
 }) => Effect.Effect<Supervised, DevnetError.DevnetError, Scope.Scope | HttpClient.HttpClient> = Effect.fnUntraced(
@@ -111,8 +112,11 @@ export const supervise: (options: {
     yield* Scope.provide(starting)(budget.startSlot)
 
     const logs = yield* Logs.make({ source: options.name, chain: options.chain, redaction: options.redaction })
+    // Registered before the launch, so it runs after the launch's own finalizer has stopped the process.
+    let afterStop: Effect.Effect<void> = Effect.void
+    yield* Effect.addFinalizer(() => Effect.suspend(() => afterStop))
     const raw = yield* options.launch
-    if (options.onLaunched !== undefined) yield* options.onLaunched(raw, logs)
+    if (options.onLaunched !== undefined) afterStop = yield* options.onLaunched(raw)
 
     let stopping = false
     yield* Effect.addFinalizer(() => Effect.sync(() => (stopping = true)))

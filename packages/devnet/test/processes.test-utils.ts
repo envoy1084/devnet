@@ -7,10 +7,12 @@ import * as Ports from "devnet/effect/Ports"
 import * as Readiness from "devnet/effect/Readiness"
 import * as Digest from "effect/crypto/Digest"
 import * as Effect from "effect/Effect"
+import type * as FileSystem from "effect/FileSystem"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import type * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import type * as Path from "effect/Path"
 import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import type * as Redacted from "effect/Redacted"
@@ -27,10 +29,18 @@ export const fixture = (name: string): string => path.join(import.meta.dirname, 
  * Spawns a fixture program with this Node binary, owned by the current scope: closing the scope signals its process
  * group and kills it one second later if it is still running.
  */
-export const spawnFixture = (name: string, args: ReadonlyArray<string> = []) =>
+export const spawnFixture = (
+  name: string,
+  args: ReadonlyArray<string> = [],
+  env?: Readonly<Record<string, string>> | undefined
+) =>
   ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
     spawner.spawn(
-      ChildProcess.make(globalThis.process.execPath, [fixture(name), ...args], { forceKillAfter: "1 second" })
+      ChildProcess.make(globalThis.process.execPath, [fixture(name), ...args], {
+        forceKillAfter: "1 second",
+        extendEnv: true,
+        env: env === undefined ? undefined : { ...env }
+      })
     )
   )
 
@@ -106,7 +116,7 @@ export const nodeSpec: Binary.Spec = {
 export const fixtureBackend: Layer.Layer<
   Backend.Backend,
   never,
-  ChildProcessSpawner.ChildProcessSpawner | HttpClient.HttpClient | Ports.Ports
+  ChildProcessSpawner.ChildProcessSpawner | HttpClient.HttpClient | Ports.Ports | FileSystem.FileSystem | Path.Path
 > = Layer.effect(
   Backend.Backend,
   Effect.gen(function*() {

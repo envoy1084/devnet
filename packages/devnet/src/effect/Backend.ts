@@ -13,10 +13,12 @@
 import * as Context from "effect/Context"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as FileSystem from "effect/FileSystem"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Inspectable from "effect/Inspectable"
 import * as Layer from "effect/Layer"
 import type * as Option from "effect/Option"
+import * as Path from "effect/Path"
 import * as Predicate from "effect/Predicate"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import type * as Redacted from "effect/Redacted"
@@ -26,6 +28,8 @@ import type * as Stream from "effect/Stream"
 import type * as Binary from "./Binary.ts"
 import * as DevnetError from "./DevnetError.ts"
 import * as ProcessLaunch from "./internal/processLaunch.ts"
+import * as ProcessRegistry from "./internal/processRegistry.ts"
+import * as Session from "./internal/session.ts"
 import { discoverListening, renderArgv, supervise } from "./internal/supervisor.ts"
 import type * as Logs from "./Logs.ts"
 import * as Ports from "./Ports.ts"
@@ -171,6 +175,74 @@ export class Backend extends Context.Service<Backend, {
 export const ForceKillAfter: Context.Reference<Duration.Input> = ProcessLaunch.ForceKillAfter
 
 /**
+ * Where pid files are written. `undefined` reads `DEVNET_STATE_DIR`, else `<tmpdir>/devnet-<uid>`.
+ *
+ * @stability unstable
+ * @category references
+ * @since 0.0.1
+ */
+export const StateDirectory: Context.Reference<string | undefined> = Session.StateDirectory
+
+/**
+ * Whether `layerProcess` sweeps orphaned processes when it is built; `true` by default.
+ *
+ * @stability unstable
+ * @category references
+ * @since 0.0.1
+ */
+export const SweepOnStart: Context.Reference<boolean> = Session.SweepOnStart
+
+/**
+ * What `sweep` did: processes killed, pid files removed because their process was already gone, and processes
+ * left alone with the reason.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface SweepReport {
+  readonly killed: ReadonlyArray<{ readonly pid: number; readonly name: string; readonly session: string }>
+  readonly removed: ReadonlyArray<string>
+  readonly skipped: ReadonlyArray<{
+    readonly pid: number
+    readonly reason: "OwnerAlive" | "CommandMismatch" | "UnsupportedPlatform"
+  }>
+}
+
+/**
+ * Stops processes whose owning program died without stopping them, such as after a `SIGKILL`, and removes their
+ * pid files.
+ *
+ * **Details**
+ *
+ * Every started process has a pid file in `StateDirectory`. A process is swept only when its owner is gone and its
+ * command line still starts with the recorded binary, which guards against a reused pid. It gets `SIGTERM`, then
+ * `SIGKILL` after `ForceKillAfter`. `dryRun` reports without killing or removing anything.
+ *
+ * **Gotchas**
+ *
+ * On Windows processes are reported as skipped and their pid files are kept.
+ *
+ * @stability unstable
+ * @category utilities
+ * @since 0.0.1
+ */
+export const sweep = (options?: { readonly dryRun?: boolean | undefined }): Effect.Effect<
+  SweepReport,
+  DevnetError.DevnetError,
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+> =>
+  ProcessRegistry.sweep(options).pipe(
+    Effect.mapError((cause) =>
+      new DevnetError.DevnetError({
+        module: "Backend",
+        method: "sweep",
+        reason: new DevnetError.InvalidConfig({ path: "DEVNET_STATE_DIR", description: cause.message })
+      })
+    )
+  )
+
+/**
  * Builds a backend from a launch primitive that starts one node in the current scope.
  *
  * **Details**
@@ -193,9 +265,15 @@ export const make: (options: {
   readonly kind: Kind
   readonly supports: (engine: string) => boolean
   readonly launch: (spec: Spec) => Effect.Effect<Raw, DevnetError.DevnetError, Scope.Scope>
-}) => Effect.Effect<Backend["Service"], never, HttpClient.HttpClient | Ports.Ports> = Effect.fnUntraced(
+}) => Effect.Effect<
+  Backend["Service"],
+  never,
+  HttpClient.HttpClient | Ports.Ports | FileSystem.FileSystem | Path.Path
+> = Effect.fnUntraced(
   function*(options) {
     const httpClient = yield* HttpClient.HttpClient
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
     const ports = yield* Ports.Ports
     const localHost = yield* Ports.LocalHost
 
@@ -222,12 +300,32 @@ export const make: (options: {
           ? discoverListening(logs, spec.name)
           : Effect.succeed<Ports.Listening>({ host: localHost, port: fixed })
 
+      const argv = renderArgv(spec.binary.path, spec.args, redaction)
+      const stateDirectory = yield* Session.StateDirectory
+
       const supervised = yield* supervise({
         name: spec.name,
         chain: spec.chain,
         cost: spec.cost,
         redaction,
         launch: options.launch(spec),
+        onLaunched: (raw) =>
+          raw.pid === undefined ? Effect.succeed(Effect.void) : ProcessRegistry.register({
+            name: spec.name,
+            chain: spec.chain,
+            pid: raw.pid,
+            binary: spec.binary.path,
+            argv,
+            labels: spec.labels
+          }).pipe(
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.provideService(Path.Path, path),
+            Effect.provideService(Session.StateDirectory, stateDirectory),
+            // Without a pid file only `sweep` loses track of the process; the start itself is fine.
+            Effect.catchCause((cause) =>
+              Effect.as(Effect.logWarning(`devnet: could not write the pid file of ${spec.name}`, cause), Effect.void)
+            )
+          ),
         endpoint: (logs) => Effect.map(address(logs), (listening) => Ports.toUrl(listening)),
         readiness: spec.readiness
       }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient))
@@ -242,7 +340,7 @@ export const make: (options: {
       handle.rpcUrl = Ports.toUrl(listening)
       handle.wsUrl = Ports.toUrl(listening, { scheme: "ws" })
       handle.logs = supervised.logs
-      handle.argv = renderArgv(spec.binary.path, spec.args, redaction)
+      handle.argv = argv
       handle.startedAt = supervised.startedAt
       handle.exited = supervised.exited
       handle.crashed = supervised.crashed
@@ -258,6 +356,11 @@ export const make: (options: {
 /**
  * Provides a `Backend` that runs anvil as local processes, each in its own process group.
  *
+ * **Details**
+ *
+ * Building the layer sweeps processes orphaned by an earlier run in the background, unless `SweepOnStart` is
+ * `false`.
+ *
  * @stability unstable
  * @category layers
  * @since 0.0.1
@@ -265,11 +368,20 @@ export const make: (options: {
 export const layerProcess: Layer.Layer<
   Backend,
   never,
-  ChildProcessSpawner.ChildProcessSpawner | HttpClient.HttpClient | Ports.Ports
+  ChildProcessSpawner.ChildProcessSpawner | HttpClient.HttpClient | Ports.Ports | FileSystem.FileSystem | Path.Path
 > = Layer.effect(
   Backend,
   Effect.gen(function*() {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    if (yield* SweepOnStart) {
+      // In the background: a startup sweep must not delay the first chain.
+      yield* Effect.forkScoped(
+        sweep().pipe(
+          Effect.tap((report) => Effect.logDebug("devnet: startup sweep", report)),
+          Effect.catchCause((cause) => Effect.logWarning("devnet: startup sweep failed", cause))
+        )
+      )
+    }
     return yield* make({
       kind: "process",
       supports: (engine) => engine === "anvil",
