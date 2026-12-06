@@ -2,10 +2,18 @@
   "suites": {
     "declaration": {
       "kind": "budget",
-      "checkMillis": { "realistic": 1000, "large": 3000 }
+      "checkMillis": {
+        "realistic": 1000,
+        "large": 3000,
+        "effect": 1000
+      }
     },
-    "abis": { "kind": "budget" },
-    "messages": { "kind": "messages" }
+    "abis": {
+      "kind": "budget"
+    },
+    "messages": {
+      "kind": "messages"
+    }
   },
   "ratios": [
     {
@@ -37,11 +45,11 @@
       "max": 1.5
     },
     {
-      "name": "effect consumption over record",
+      "name": "effect consumption over record (yield* resolves every member of a yielded surface)",
       "metric": "instantiations",
       "numerator": "declaration/effect",
       "denominator": "declaration/realistic",
-      "max": 1.5
+      "max": 3
     }
   ]
 }

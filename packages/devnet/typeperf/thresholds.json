@@ -1,1 +1,34 @@
-{}
+{
+  "declaration/builder": {
+    "types": 20452,
+    "instantiations": 77118
+  },
+  "declaration/effect": {
+    "types": 50597,
+    "instantiations": 193319
+  },
+  "declaration/errorPath": {
+    "types": 17239,
+    "instantiations": 84042
+  },
+  "declaration/large": {
+    "types": 16718,
+    "instantiations": 81133
+  },
+  "declaration/realistic": {
+    "types": 20334,
+    "instantiations": 77025
+  },
+  "declaration/small": {
+    "types": 5430,
+    "instantiations": 17416
+  },
+  "abis/devnetSurface": {
+    "types": 21893,
+    "instantiations": 67301
+  },
+  "abis/viemBaseline": {
+    "types": 19475,
+    "instantiations": 56659
+  }
+}
