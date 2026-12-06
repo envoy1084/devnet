@@ -42,6 +42,67 @@ devnet looks for anvil in this order and uses the first one it finds:
 An older anvil fails with the command that installs a supported one. Rundler follows the same rules
 with `DEVNET_RUNDLER_BINARY`.
 
+## Anvil options
+
+Every option of anvil 1.10.1 is typed in `AnvilOptions`, grouped by what it controls, with units that
+cannot be mixed up (`Units.Seconds`, `Units.Millis`, `Units.Ether`, `Units.Wei`):
+
+| Group           | Options                                                                                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `server`        | `port`, `host`, `cors`, `noRequestSizeLimit`, `ipc`, `cachePath`, `configOut`, `threads`, `profile`                                                                            |
+| `accounts`      | `count`, `balance`, `mnemonic` (phrase, random or seed), `derivationPath`, `fund`, `autoImpersonate`                                                                           |
+| `chain`         | `id`, `hardfork`, `genesis`, `genesisTimestamp`, `genesisNumber`, `slotsInAnEpoch`                                                                                             |
+| `mining`        | `coalesce` (default), `auto`, `manual` or `interval`, plus `order` and `maxTransactions`                                                                                       |
+| `fork`          | set through `Source.fork`                                                                                                                                                      |
+| `state`         | `path` or `load`/`dump`, `interval`, `preserveHistorical`, `pruneHistory` or `maxPersistedStates`, `transactionBlockKeeper`                                                    |
+| `evm`           | `gasLimit`, `txGasLimit`, `gasPrice`, `baseFee`, `disableMinPriorityFee`, `codeSizeLimit`, `memoryLimit`, `stepsTracing`, `disableCreate2Deployer`, `disablePoolBalanceChecks` |
+| `tempo`, `base` | the network-specific options                                                                                                                                                   |
+| `logging`       | `verbosity`, `quiet`, `format`, `color`, `printTraces`, `disableConsoleLog`                                                                                                    |
+
+Combinations anvil rejects do not type-check (two mnemonic sources, a fork block and a fork
+transaction) or fail before anvil starts with an `InvalidConfig` error naming the option.
+
+devnet's defaults keep tests deterministic, and each can be overridden:
+
+- `--port 0` (anvil picks a free port, which devnet reads back), `--host 127.0.0.1`, `--threads 1`;
+- an explicit hardfork (anvil's own default changes between releases);
+- genesis at 2026-01-01T00:00:00Z and a fixed block interval, so block `n` is at genesis plus `n`
+  intervals;
+- automine with a 20 ms coalescing window, so transactions sent together usually share a block (under
+  heavy load they can span two; tests that assert exact blocks use `mining: { mode: "manual" }`);
+- a zero base fee (except on Tempo), no request-size limit, no colour.
+
+`extraArgs` passes anything else to anvil. A flag devnet already emits is rejected in every spelling
+(`--port`, `-p`, `-p0`, `--port=1`, aliases), because anvil rejects repeated flags; set the option
+instead. `pnpm anvil-flags` checks devnet's flag table against `anvil --markdown-help`.
+
+## Families and hardforks
+
+A chain's family decides anvil's network and the hardforks it accepts:
+
+| Family     | anvil                              | `"mainnet"` hardfork |
+| ---------- | ---------------------------------- | -------------------- |
+| `ethereum` | default network                    | `bpo2`               |
+| `opStack`  | `--network optimism`               | `karst`              |
+| `base`     | `--network base` (release builds)  | `denim`              |
+| `tempo`    | `--network tempo`                  | `T13`                |
+| `monad`    | `--network monad` (release builds) | `MonadTen`           |
+| `celo`     | `--celo`                           | `bpo2`               |
+
+Hardforks are typed per family (`prague` is not an OP Stack hardfork), accept aliases (`pectra`,
+`fusaka`), and `"mainnet"` resolves to the fork the network's main chain runs, from a table versioned
+with anvil. `latest` is rejected. Presets (`Family.presets.unichain`, `linea`, …) pin a real chain's id
+and hardfork; pins marked `preset/unsourced` are estimates.
+
+## Sources
+
+A chain starts from `Source.empty()`, a genesis (`Source.genesis({ path })` or `({ json })`), a saved
+state (`Source.state(path)`; `.json.gz` files are decompressed first, since anvil reads plain JSON
+only), or a fork (`Source.fork({ url, blockNumber })`, with `state` to load a dump on top). Fork URLs
+and headers stay `Redacted` and are removed from anvil's logs and devnet's errors. anvil reads the chain
+id from the first fork URL only, so that one must be reachable; anvil has no environment form for fork
+URLs, so they appear on its command line.
+
 ## Processes and cleanup
 
 Every process devnet starts (anvil, bundlers, helper servers) runs in its own process group and is

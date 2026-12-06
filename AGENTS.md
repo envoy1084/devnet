@@ -220,6 +220,10 @@ Add a changeset for every change a consumer of a published package can observe.
   at layer build (`Effect.provideContext`) inside a method: it replaces the caller's `Scope`, and the
   process then lives as long as the layer; provide the individual services instead.
 - Bun works with Node's platform services (manual smoke); Windows is best effort and not in CI.
+- Bumping anvil: update `src/effect/internal/anvilFlags.ts` until `pnpm anvil-flags` passes
+  (`node scripts/bin.ts anvil-flags --draft` prints entries for new flags), add a table to
+  `src/effect/internal/hardforkTables.ts`, update the CI pin and `Binary.anvil`, recapture the help
+  fixtures, and run the conformance suite (`test/effect/Anvil.conformance.test.ts`).
 - Publish builds strip `@internal` declarations (`pnpm release:build` runs
   `node scripts/bin.ts release strip-internal`), so internal exports must carry `/** @internal */`
   and public signatures must never mention them.
