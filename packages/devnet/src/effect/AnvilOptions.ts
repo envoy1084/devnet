@@ -123,6 +123,9 @@ interface MiningCommon {
  * How blocks are mined. `coalesce` (automine that groups transactions arriving within `window`) is devnet's
  * default; `auto` mines one block per transaction, `manual` only on request, `interval` on a timer.
  *
+ * Coalescing is best-effort: a burst sent at once usually lands in one block, but under heavy load it can span two.
+ * A test that asserts exact block contents uses `manual` and mines when it is ready.
+ *
  * @stability unstable
  * @category models
  * @since 0.0.1

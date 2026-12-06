@@ -159,7 +159,7 @@ describe("Anvil.toArgs", () => {
       "--timestamp",
       "1767225600",
       "--transaction-coalescing-window",
-      "10",
+      "20",
       "--block-base-fee-per-gas",
       "0",
       "--color",
@@ -387,7 +387,7 @@ describe("Anvil.toArgs", () => {
 
   it("exposes devnet's defaults", () => {
     assert.strictEqual(Anvil.defaults.genesisTimestamp, BigInt(1_767_225_600))
-    assert.strictEqual(Anvil.defaults.coalescingWindow, 10)
+    assert.strictEqual(Anvil.defaults.coalescingWindow, 20)
     assert.strictEqual(Anvil.defaults.threads, 1)
     assert.strictEqual(Anvil.defaults.host, "127.0.0.1")
   })

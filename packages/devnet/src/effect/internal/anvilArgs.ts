@@ -35,11 +35,13 @@ const text = (value: number | bigint | string) => String(value)
 export const genesisTimestamp = BigInt(1_767_225_600)
 
 /**
- * The coalescing window of devnet's default mining mode. Measured on anvil 1.10.1 (Apple Silicon, four loaded
- * instances): a 30-transaction burst always lands in one block from 10 ms (40 of 40 runs), but splits at 5 ms; each
- * mined block waits up to the window, so 100 sequential writes take about 1.4 s at 10 ms against 2.5 s at 20 ms.
+ * The coalescing window of devnet's default mining mode. Measured on anvil 1.10.1: without a window a
+ * 30-transaction burst spreads over 5 to 9 blocks; with one it almost always lands in one. It is best-effort: on a
+ * saturated machine a burst can still arrive over more than the window (seen at 10 ms in a third of full test runs,
+ * at 20 ms in a fifth), so a test that needs an exact block mines manually. Each mined block waits up to the window
+ * (100 sequential writes: about 2.5 s at 20 ms).
  */
-export const coalescingWindow = 10
+export const coalescingWindow = 20
 
 /** Joins two option groups, the second winning field by field. */
 const group = <A extends object>(low: A | undefined, high: A | undefined): A | undefined =>
