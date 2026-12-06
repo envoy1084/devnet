@@ -40,3 +40,9 @@ export * as Readiness from "./Readiness.ts"
  * @since 0.0.1
  */
 export * as Redaction from "./Redaction.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
+export * as ResourceBudget from "./ResourceBudget.ts"
