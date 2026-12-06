@@ -211,8 +211,15 @@ Add a changeset for every change a consumer of a published package can observe.
   sha256-pinned download only with `DEVNET_DOWNLOAD=1` (into `DEVNET_CACHE_DIR`). Read environment
   variables through `Config`, so tests supply them with `ConfigProvider.fromUnknown` instead of
   changing `process.env`. `DEVNET_DOWNLOAD_E2E=1` runs the real download check against GitHub.
-- Processes are spawned inside a scope with `forceKillAfter`, so closing the scope kills the process
-  group. Wait for readiness with `Readiness.run`, never in an `acquireRelease` acquisition.
+- Processes: start chain nodes with `Backend` and helper processes with `Sidecar`; both run through
+  one supervisor (`src/effect/internal/supervisor.ts`) whose step order is the design (budget, logs,
+  launch, "stopping" mark, pumps, exit watcher, readiness, handle). Each process is its own process
+  group, stopped with `SIGTERM` then `SIGKILL` after `Backend.ForceKillAfter`; readiness runs outside
+  any `acquireRelease` acquisition so interruption kills a half-started process. Pid files go to
+  `DEVNET_STATE_DIR`; `Backend.sweep` stops orphans of dead owners. Never provide a context captured
+  at layer build (`Effect.provideContext`) inside a method: it replaces the caller's `Scope`, and the
+  process then lives as long as the layer; provide the individual services instead.
+- Bun works with Node's platform services (manual smoke); Windows is best effort and not in CI.
 - Publish builds strip `@internal` declarations (`pnpm release:build` runs
   `node scripts/bin.ts release strip-internal`), so internal exports must carry `/** @internal */`
   and public signatures must never mention them.

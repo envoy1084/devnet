@@ -42,6 +42,28 @@ devnet looks for anvil in this order and uses the first one it finds:
 An older anvil fails with the command that installs a supported one. Rundler follows the same rules
 with `DEVNET_RUNDLER_BINARY`.
 
+## Processes and cleanup
+
+Every process devnet starts (anvil, bundlers, helper servers) runs in its own process group and is
+owned by an Effect scope. When the scope closes, because a test finished, failed, timed out or was
+interrupted, devnet sends the group `SIGTERM` and `SIGKILL` after `ForceKillAfter` (5 seconds by
+default), so a half-started chain is never left running.
+
+- **Ctrl-C.** Run Effect programs with `NodeRuntime.runMain` from `@effect/platform-node`: `SIGINT`
+  and `SIGTERM` interrupt the program, its scopes close and every devnet process stops before it
+  exits.
+- **Hard kills.** If the owning program dies without running finalizers (`SIGKILL`, `process.exit`),
+  its processes keep running. Each one has a pid file in `DEVNET_STATE_DIR` (default
+  `<tmpdir>/devnet-<uid>`), and `Backend.sweep()` stops the processes whose owner is gone. The
+  process backend sweeps automatically when it starts.
+- **Crashes.** A process that dies on its own is reported as a `ProcessCrashed` error with its exit
+  code or signal and its last 50 output lines; stopping a devnet is never reported as a crash.
+- **Load.** `ResourceBudget.layer(ResourceBudget.fromCores())` limits how many processes run and start
+  at once, so a test run on a small CI runner queues its chains instead of timing out.
+- **Prewarm.** `Backend.prewarm(spec, { size })` starts chains ahead of time and hands them out ready.
+
+Windows support is best effort: processes are stopped with `taskkill /T`, and `sweep` only reports.
+
 ## Errors
 
 Every devnet failure is a `DevnetError` with a tagged `reason`, such as `BinaryNotFound`,
