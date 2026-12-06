@@ -15,4 +15,10 @@ export * as DevnetError from "./DevnetError.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as Logs from "./Logs.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Redaction from "./Redaction.ts"
