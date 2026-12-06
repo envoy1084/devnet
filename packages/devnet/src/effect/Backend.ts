@@ -11,8 +11,10 @@
  * @since 0.0.1
  */
 import * as Context from "effect/Context"
+import * as Deferred from "effect/Deferred"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 import * as FileSystem from "effect/FileSystem"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Inspectable from "effect/Inspectable"
@@ -21,8 +23,9 @@ import type * as Option from "effect/Option"
 import * as Path from "effect/Path"
 import * as Predicate from "effect/Predicate"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
+import * as Queue from "effect/Queue"
 import type * as Redacted from "effect/Redacted"
-import type * as Scope from "effect/Scope"
+import * as Scope from "effect/Scope"
 import type * as Stream from "effect/Stream"
 
 import type * as Binary from "./Binary.ts"
@@ -387,3 +390,107 @@ export const layerProcess: Layer.Layer<
     })
   })
 )
+
+/**
+ * A pool of ready nodes started ahead of use.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Warm {
+  /**
+   * Takes a ready node, waiting while none is ready. The node then belongs to the caller's scope. A start that
+   * failed in the background fails here, so a failure is never lost.
+   */
+  readonly take: Effect.Effect<NodeHandle, DevnetError.DevnetError, Scope.Scope>
+  /** How many started nodes wait to be taken; a failed start counts until it is taken. */
+  readonly ready: Effect.Effect<number>
+  /** Completes when every start of the first batch has finished, ready or failed. */
+  readonly filled: Effect.Effect<void>
+}
+
+interface Warmed {
+  readonly scope: Scope.Closeable
+  readonly exit: Exit.Exit<NodeHandle, DevnetError.DevnetError>
+}
+
+/**
+ * Starts `size` nodes of a spec in the background and hands them out ready, so a test gets a fresh chain without
+ * waiting for its start.
+ *
+ * **Details**
+ *
+ * Starts run concurrently within the `ResourceBudget`. With `refill` (the default), every `take` starts a
+ * replacement. Closing the pool's scope stops the nodes nobody took; taken nodes live until their taker's scope
+ * closes.
+ *
+ * **Gotchas**
+ *
+ * Ready nodes hold their cost in the budget while they wait, so a pool larger than the budget fills only as nodes
+ * are taken and released.
+ *
+ * **Example** (A fresh anvil per test)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Backend } from "devnet/effect"
+ *
+ * declare const spec: Backend.Spec
+ *
+ * const program = Effect.gen(function*() {
+ *   const pool = yield* Backend.prewarm(spec, { size: 4 })
+ *   const node = yield* Effect.scoped(pool.take)
+ *   return node.rpcUrl
+ * })
+ * ```
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
+ */
+export const prewarm: (spec: Spec, options: {
+  readonly size: number
+  readonly refill?: boolean | undefined
+}) => Effect.Effect<Warm, never, Backend | Scope.Scope> = Effect.fnUntraced(function*(spec, options) {
+  const backend = yield* Backend
+  const pool = yield* Effect.scope
+  const queue = yield* Queue.unbounded<Warmed>()
+  const filled = yield* Deferred.make<void>()
+
+  // Registered before any start is forked, so it runs after the starts were interrupted: nodes nobody took stop.
+  yield* Effect.addFinalizer(() =>
+    Effect.flatMap(
+      // `clear` drains without waiting; `takeAll` would wait for an entry when the pool is empty.
+      Queue.clear(queue),
+      (left) => Effect.forEach(left, (warmed) => Scope.close(warmed.scope, Exit.void), { discard: true })
+    )
+  )
+
+  const startOne = Effect.gen(function*() {
+    const scope = yield* Scope.make()
+    const exit = yield* Effect.exit(Scope.provide(scope)(backend.start(spec))).pipe(
+      Effect.onInterrupt(() => Scope.close(scope, Exit.void))
+    )
+    if (Exit.isFailure(exit)) yield* Scope.close(scope, exit)
+    yield* Queue.offer(queue, { scope, exit })
+  })
+
+  yield* Effect.forkIn(
+    Effect.andThen(
+      Effect.all(Array.from({ length: options.size }, () => startOne), { concurrency: "unbounded", discard: true }),
+      Deferred.succeed(filled, undefined)
+    ),
+    pool
+  )
+
+  const take = Effect.gen(function*() {
+    const warmed = yield* Queue.take(queue)
+    if (options.refill !== false) yield* Effect.forkIn(startOne, pool)
+    if (Exit.isFailure(warmed.exit)) return yield* warmed.exit
+    yield* Effect.addFinalizer(() => Scope.close(warmed.scope, Exit.void))
+    return warmed.exit.value
+  })
+
+  return { take, ready: Queue.size(queue), filled: Deferred.await(filled) }
+})
