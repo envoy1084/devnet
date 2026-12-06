@@ -9,6 +9,12 @@
  * @stability unstable
  * @since 0.0.1
  */
+export * as Anvil from "./Anvil.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as AnvilOptions from "./AnvilOptions.ts"
 
 /**
