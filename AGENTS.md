@@ -113,6 +113,15 @@ regressions; leave what the type checker proves to `typetest/`. The landmines te
 enforced: no test doubles (use real implementations, test layers, MSW for the network), no fixed
 sleeps (`TestClock`, or await a signal), no polling races, and no retries or raised timeouts.
 
+Type tests live in `packages/*/typetest/*.tst.ts` and run with tstyche, which uses TypeScript 6.0.3
+rather than tsgo. Assert structure and rejections there (`toBe`, `not.toBeCallableWith`); assert the
+exact diagnostic text users see with `pnpm typeperf`, which compiles
+`packages/devnet/typeperf/suites/messages/*.ts` on tsgo and matches each `// devnet-expect: <text>`
+marker against an error on the next line. `pnpm typeperf` also enforces compile budgets
+(instantiations and types per fixture, check time, ratios) from `packages/devnet/typeperf/config.json`
+and `thresholds.json`; run `pnpm typeperf --update` only for an intended increase, and justify it in
+the commit body.
+
 ## Commits and pull requests
 
 Conventional Commits with kebab-case scopes (`feat(core): add retries`); commitlint checks commits
