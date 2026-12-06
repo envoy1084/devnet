@@ -71,6 +71,15 @@
           }
         ]
       }
+    },
+    {
+      "files": [
+        "packages/devnet/src/effect/internal/{chainConfig,declaration,moduleTypes,reserved,surface,typeError,validation}.ts",
+        "packages/devnet/src/viem/internal/clientFor.ts"
+      ],
+      "rules": {
+        "effect/no-unused-internal": "off"
+      }
     }
   ]
 }

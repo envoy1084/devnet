@@ -1,0 +1,220 @@
+import type * as Effect from "effect/Effect"
+import type * as Types from "effect/Types"
+import type { Account, Address } from "viem"
+
+import type { ClientFor, DevnetTransport, ViemChainFor } from "../../viem/internal/clientFor.ts"
+import type { DevnetError } from "../DevnetError.ts"
+import type { ChainConfig, FamilyName, OpFamily } from "./chainConfig.ts"
+import type { Devnet } from "./declaration.ts"
+import type {
+  AnyModule,
+  AnyProcessModule,
+  AnySetupModule,
+  ApiOf,
+  ApplyContribution,
+  ContributionOf,
+  DataOf,
+  Effectify,
+  ModuleChainsOf,
+  NameOf,
+  OptionsOf,
+  Promisify,
+  Rehydrate,
+  SetupErrorOf,
+  SetupRequirementsOf
+} from "./moduleTypes.ts"
+import type { DevnetTypeError } from "./typeError.ts"
+
+/** @internal */
+export type IdOf<D> = D extends Devnet<infer Id, any, any> ? Id : never
+
+/** @internal */
+export type ChainsOf<D> = D extends Devnet<string, infer C, any> ? C : never
+
+/** @internal */
+export type ModulesOf<D> = D extends Devnet<string, any, infer M> ? M : never
+
+/** @internal */
+export type ChainNames<D> = keyof ChainsOf<D> & string
+
+/** @internal */
+export type FamilyOf<D, K extends string> = ChainsOf<D>[K] extends ChainConfig<infer F> ? F : FamilyName
+
+/** @internal */
+export type ChainIdOf<D, K extends string> = ChainsOf<D>[K] extends ChainConfig<FamilyName, infer Id> ? Id : number
+
+type ParentsOfOpChains<Cs> = {
+  [J in keyof Cs]: Cs[J] extends ChainConfig<OpFamily, number, infer P extends string> ? P : never
+}[keyof Cs]
+
+/** @internal */
+export type IsParent<D, K extends string> = K extends ParentsOfOpChains<ChainsOf<D>> ? true : false
+
+/** @internal */
+export type ViemChainOf<D, K extends string> = ViemChainFor<FamilyOf<D, K>, ChainIdOf<D, K>>
+
+/** @internal */
+export type ClientOf<D, K extends string> = ClientFor<FamilyOf<D, K>, IsParent<D, K>, ViemChainOf<D, K>>
+
+/** @internal */
+export type ModulesOn<D, K extends string> = ModulesOf<D> extends infer M
+  ? M extends AnyModule ? K extends ModuleChainsOf<M> ? M : never : never
+  : never
+
+/** @internal */
+export type SetupModulesOn<D, K extends string> = Extract<ModulesOn<D, K>, { readonly _tag: "SetupModule" }>
+
+/** @internal */
+export type ProcessModulesOn<D, K extends string> = Extract<ModulesOn<D, K>, { readonly _tag: "ProcessModule" }>
+
+type ContractEntries<M> = M extends AnySetupModule
+  ? DataOf<M> extends { readonly contracts: infer C } ?
+    { [L in keyof C & string]: readonly [L, C[L]] }[keyof C & string]
+  : never
+  : never
+
+/**
+ * Every `ContractRef` under a module's `data.contracts` on chain `K`, keyed by label and rehydrated.
+ *
+ * @internal
+ */
+export type ContractsOf<D, K extends string> = {
+  readonly [E in ContractEntries<SetupModulesOn<D, K>> as E[0]]: Rehydrate<E[1]>
+}
+
+/** @internal */
+export type Mode = "promise" | "effect"
+
+type SetupSurface<D, K extends string, M extends Mode> = {
+  readonly [S in SetupModulesOn<D, K> as NameOf<S>]:
+    & Rehydrate<DataOf<S>>
+    & (M extends "promise" ? Promisify<ApiOf<S>> : Effectify<ApiOf<S>>)
+}
+
+type ProcessSurface<D, K extends string, M extends Mode> = Types.UnionToIntersection<
+  ProcessModulesOn<D, K> extends infer P
+    ? P extends AnyProcessModule ? ApplyContribution<ContributionOf<P>, IdOf<D>, K, FamilyOf<D, K>, OptionsOf<P>>[M]
+    : never
+    : never
+>
+
+/** @internal */
+export type ChainSurface<D, K extends string, M extends Mode = "promise"> =
+  & SetupSurface<D, K, M>
+  & ProcessSurface<D, K, M>
+
+/** @internal */
+export interface ChainHandle<D, K extends string> {
+  readonly name: K
+  readonly chainId: ChainIdOf<D, K>
+  readonly family: FamilyOf<D, K>
+  readonly client: ClientOf<D, K>
+  readonly chain: ViemChainOf<D, K>
+  readonly transport: DevnetTransport
+  readonly rpcUrl: string
+  readonly wsUrl: string
+  readonly contracts: ContractsOf<D, K>
+  readonly use: <A>(
+    f: (client: ClientOf<D, K>, signal: AbortSignal) => PromiseLike<A>,
+    options?: { readonly signal?: AbortSignal | undefined }
+  ) => Promise<A>
+  readonly mine: (params?: { readonly blocks?: number | undefined }) => Promise<void>
+  readonly setBalance: (params: { readonly address: Address; readonly value: bigint }) => Promise<void>
+}
+
+/** @internal */
+export interface ChainService<D, K extends string> {
+  readonly name: K
+  readonly chainId: ChainIdOf<D, K>
+  readonly family: FamilyOf<D, K>
+  readonly client: ClientOf<D, K>
+  readonly chain: ViemChainOf<D, K>
+  readonly transport: DevnetTransport
+  readonly rpcUrl: string
+  readonly wsUrl: string
+  readonly contracts: ContractsOf<D, K>
+  readonly use: <A>(f: (client: ClientOf<D, K>, signal: AbortSignal) => PromiseLike<A>) => Effect.Effect<A, DevnetError>
+  readonly mine: (params?: { readonly blocks?: number | undefined }) => Effect.Effect<void, DevnetError>
+  readonly setBalance: (
+    params: { readonly address: Address; readonly value: bigint }
+  ) => Effect.Effect<void, DevnetError>
+}
+
+/** @internal */
+export type PromiseChain<D, K extends string> = ChainHandle<D, K> & ChainSurface<D, K, "promise">
+
+/** @internal */
+export type EffectChain<D, K extends string> = ChainService<D, K> & ChainSurface<D, K, "effect">
+
+/** @internal */
+export interface Snapshot {
+  readonly id: string
+}
+
+/** @internal */
+export interface CoreMembers {
+  readonly accounts: ReadonlyArray<Account>
+  readonly snapshot: () => Promise<Snapshot>
+  readonly revert: (snapshot: Snapshot) => Promise<void>
+  readonly reset: () => Promise<void>
+  readonly isolate: () => Promise<AsyncDisposable>
+  readonly clock: {
+    readonly now: (chain?: string) => Promise<bigint>
+    readonly advance: (by: string) => Promise<void>
+  }
+  readonly stop: () => Promise<void>
+  readonly [Symbol.asyncDispose]: () => Promise<void>
+}
+
+/**
+ * The Promise handle of a started devnet: chains at the top level and in `chains`, plus devnet members.
+ *
+ * @internal
+ */
+export type DevnetHandle<D> =
+  & { readonly [K in ChainNames<D>]: PromiseChain<D, K> }
+  & { readonly chains: { readonly [K in ChainNames<D>]: PromiseChain<D, K> } }
+  & CoreMembers
+
+/** @internal */
+export interface ChainServiceId<out Id extends string, out K extends string> {
+  readonly "~devnet/Chain/Service": { readonly devnet: Id; readonly chain: K }
+}
+
+/** @internal */
+export interface ModuleServiceId<out Id extends string, out K extends string, out M extends string> {
+  readonly "~devnet/Module/Service": { readonly devnet: Id; readonly chain: K; readonly module: M }
+}
+
+/** @internal */
+export type ModuleNamesOn<D, K extends string> = NameOf<SetupModulesOn<D, K>>
+
+/** @internal */
+export type EffectModuleOutput<D, K extends string, M extends string> = Extract<
+  SetupModulesOn<D, K>,
+  { readonly name: M }
+> extends infer S ? Rehydrate<DataOf<S>> & Effectify<ApiOf<S>> : never
+
+/** @internal */
+export type Requirements<D> = SetupRequirementsOf<ModulesOf<D>>
+
+/** @internal */
+export type SetupErrors<D> = SetupErrorOf<ModulesOf<D>>
+
+type MemberParity<E, P> = P extends (...args: infer A) => Promise<infer X>
+  ? E extends (...args: A) => Effect.Effect<X, DevnetError, never> ? true : false
+  : [E] extends [P] ? [P] extends [E] ? true : false
+  : false
+
+/**
+ * `true` when the Effect surface `E` mirrors the Promise surface `P`: identical data members, and each
+ * Promise verb matched by an Effect verb with the same parameters and success type. `use` is excluded
+ * because it is generic and checked by its own tests.
+ *
+ * @internal
+ */
+export type Parity<E, P> = {
+  [K in Exclude<keyof P, "use">]: K extends keyof E ? MemberParity<E[K], P[K]> extends true ? never
+    : DevnetTypeError<`parity: member "${K & string}" differs`>
+    : DevnetTypeError<`parity: member "${K & string}" is missing`>
+}[Exclude<keyof P, "use">] extends infer R ? [R] extends [never] ? true : R : never
