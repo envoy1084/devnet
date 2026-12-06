@@ -209,3 +209,33 @@ export const sweep: (options?: { readonly dryRun?: boolean | undefined }) => Eff
 
   return { killed, removed, skipped }
 })
+
+/**
+ * The supervisor's `onLaunched` hook that writes a pid file with services captured by a layer, and removes it after
+ * the process stops. A pid file that cannot be written only costs `sweep` its record, so the failure is logged.
+ *
+ * @internal
+ */
+export const pidFileHook = (
+  services: {
+    readonly fs: FileSystem.FileSystem
+    readonly path: Path.Path
+    readonly stateDirectory: string | undefined
+  },
+  info: {
+    readonly name: string
+    readonly chain: string | undefined
+    readonly binary: string
+    readonly argv: ReadonlyArray<string>
+    readonly labels: Readonly<globalThis.Record<string, string>> | undefined
+  }
+) =>
+(raw: { readonly pid: number | undefined }): Effect.Effect<Effect.Effect<void>> =>
+  raw.pid === undefined ? Effect.succeed(Effect.void) : register({ ...info, pid: raw.pid }).pipe(
+    Effect.provideService(FileSystem.FileSystem, services.fs),
+    Effect.provideService(Path.Path, services.path),
+    Effect.provideService(Session.StateDirectory, services.stateDirectory),
+    Effect.catchCause((cause) =>
+      Effect.as(Effect.logWarning(`devnet: could not write the pid file of ${info.name}`, cause), Effect.void)
+    )
+  )

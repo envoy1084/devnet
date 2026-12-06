@@ -52,3 +52,9 @@ export * as Redaction from "./Redaction.ts"
  * @since 0.0.1
  */
 export * as ResourceBudget from "./ResourceBudget.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
+export * as Sidecar from "./Sidecar.ts"

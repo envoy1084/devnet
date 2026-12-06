@@ -309,23 +309,13 @@ export const make: (options: {
         cost: spec.cost,
         redaction,
         launch: options.launch(spec),
-        onLaunched: (raw) =>
-          raw.pid === undefined ? Effect.succeed(Effect.void) : ProcessRegistry.register({
-            name: spec.name,
-            chain: spec.chain,
-            pid: raw.pid,
-            binary: spec.binary.path,
-            argv,
-            labels: spec.labels
-          }).pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.provideService(Path.Path, path),
-            Effect.provideService(Session.StateDirectory, stateDirectory),
-            // Without a pid file only `sweep` loses track of the process; the start itself is fine.
-            Effect.catchCause((cause) =>
-              Effect.as(Effect.logWarning(`devnet: could not write the pid file of ${spec.name}`, cause), Effect.void)
-            )
-          ),
+        onLaunched: ProcessRegistry.pidFileHook({ fs, path, stateDirectory }, {
+          name: spec.name,
+          chain: spec.chain,
+          binary: spec.binary.path,
+          argv,
+          labels: spec.labels
+        }),
         endpoint: (logs) => Effect.map(address(logs), (listening) => Ports.toUrl(listening)),
         readiness: spec.readiness
       }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient))
