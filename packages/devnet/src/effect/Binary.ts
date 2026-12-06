@@ -536,6 +536,23 @@ export const layer: Layer.Layer<
 /**
  * Finds a binary and checks its version with the `Binary` service.
  *
+ * **Example** (Resolving anvil on Node)
+ *
+ * ```ts
+ * import { NodeServices } from "@effect/platform-node"
+ * import { Effect, Layer } from "effect"
+ * import { Digest } from "effect/crypto"
+ * import { FetchHttpClient } from "effect/http"
+ * import { Binary } from "devnet/effect"
+ *
+ * const services = Binary.layer.pipe(
+ *   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer, Digest.layerWebCrypto))
+ * )
+ *
+ * const anvil = await Effect.runPromise(Binary.resolve(Binary.anvil).pipe(Effect.provide(services)))
+ * console.log(anvil.path, anvil.versionText)
+ * ```
+ *
  * @stability unstable
  * @category accessors
  * @since 0.0.1

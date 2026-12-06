@@ -203,6 +203,16 @@ Add a changeset for every change a consumer of a published package can observe.
 - Every failure of the devnet lifecycle is a reason of the single `DevnetError`; its reason union is
   open, so never promise exhaustive matching.
 - Errors from viem calls pass through unchanged; devnet never wraps viem.
+- Redact before storing: build a `Redaction` from every URL and header that may hold a secret, hand it
+  to `Logs.make`, and put only `Redaction.url(...)` hosts in error fields. No secret reaches a log
+  line, an error or a failing test's output.
+- Binaries resolve in a fixed order (`Binary.resolve`): explicit path, `DEVNET_ANVIL_BINARY` /
+  `DEVNET_RUNDLER_BINARY`, `$FOUNDRY_DIR/bin` and `~/.foundry/bin` (anvil), `PATH`, then a
+  sha256-pinned download only with `DEVNET_DOWNLOAD=1` (into `DEVNET_CACHE_DIR`). Read environment
+  variables through `Config`, so tests supply them with `ConfigProvider.fromUnknown` instead of
+  changing `process.env`. `DEVNET_DOWNLOAD_E2E=1` runs the real download check against GitHub.
+- Processes are spawned inside a scope with `forceKillAfter`, so closing the scope kills the process
+  group. Wait for readiness with `Readiness.run`, never in an `acquireRelease` acquisition.
 - Publish builds strip `@internal` declarations (`pnpm release:build` runs
   `node scripts/bin.ts release strip-internal`), so internal exports must carry `/** @internal */`
   and public signatures must never mention them.
