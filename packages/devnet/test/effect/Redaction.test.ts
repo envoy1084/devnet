@@ -45,6 +45,18 @@ describe("Redaction", () => {
       )
     })
 
+    it("shortens a URL whose path holds a secret, and redacts secrets in loopback URLs", () => {
+      const redaction = Redaction.make(["s3cr3t-key"])
+
+      assert.strictEqual(
+        Redaction.text(
+          redaction,
+          "fork https://rpc.example.com/v2/s3cr3t-key failed; local http://127.0.0.1:1/s3cr3t-key"
+        ),
+        "fork https://rpc.example.com failed; local http://127.0.0.1:1/<redacted>"
+      )
+    })
+
     it("is data-last when piped", () => {
       assert.strictEqual(Redaction.make(["s3cr3t"]).pipe(Redaction.text("a s3cr3t")), "a <redacted>")
     })

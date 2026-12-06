@@ -206,8 +206,8 @@ export const url = (input: string | Redacted.Redacted<string>): string => {
  *
  * **Details**
  *
- * Secrets are replaced longest first. URLs on `localhost`, `127.0.0.0/8` and `::1` are kept whole: they are the
- * devnet's own endpoints and are useful to read.
+ * URLs are shortened first, then secrets are replaced, longest first. URLs on `localhost`, `127.0.0.0/8` and `::1`
+ * are kept whole, apart from their secrets: they are the devnet's own endpoints and are useful to read.
  *
  * **Gotchas**
  *
@@ -231,11 +231,13 @@ export const text: {
   (input: string): (self: Redaction) => string
   (self: Redaction, input: string): string
 } = dual(2, (self: Redaction, input: string): string => {
-  const replaced = self.secrets.reduce((acc, secret) => acc.split(secret).join(placeholder), input)
-
-  return replaced.replace(urlPattern, (match) => {
+  // URLs first: replacing a secret inside a URL would end the URL at "<redacted>" and keep the placeholder glued to
+  // the host.
+  const shortened = input.replace(urlPattern, (match) => {
     const parsed = URL.parse(match)
     if (parsed === null || isLoopback(parsed.hostname)) return match
     return `${parsed.protocol}//${parsed.host}`
   })
+
+  return self.secrets.reduce((acc, secret) => acc.split(secret).join(placeholder), shortened)
 })
