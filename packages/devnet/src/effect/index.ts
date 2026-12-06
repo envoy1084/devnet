@@ -9,6 +9,12 @@
  * @stability unstable
  * @since 0.0.1
  */
+export * as AnvilOptions from "./AnvilOptions.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Backend from "./Backend.ts"
 
 /**
@@ -58,3 +64,9 @@ export * as ResourceBudget from "./ResourceBudget.ts"
  * @since 0.0.1
  */
 export * as Sidecar from "./Sidecar.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
+export * as Units from "./Units.ts"
