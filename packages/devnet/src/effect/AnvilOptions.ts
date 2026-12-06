@@ -316,7 +316,7 @@ export interface LoggingOptions {
   readonly verbosity?: 0 | 1 | 2 | 3 | 4 | 5 | undefined
   /** `--quiet`: hides the line devnet reads the port from, so it needs a fixed port. */
   readonly quiet?: boolean | undefined
-  /** `--json` or `--md`. */
+  /** `--json` or `--md`; `--json` takes no `color` and no `quiet`. */
   readonly format?: "json" | "markdown" | undefined
   /** `--color`. */
   readonly color?: "auto" | "always" | "never" | undefined
@@ -475,6 +475,12 @@ export const validate = (options: AnvilOptions): Result.Result<AnvilOptions, Dev
   }
   if (Predicate.isNumber(evm?.codeSizeLimit) && !isWhole(evm.codeSizeLimit)) {
     return invalid("evm.codeSizeLimit", `${evm.codeSizeLimit} is not a whole number of bytes`)
+  }
+  if (logging?.format === "json" && logging.color !== undefined) {
+    return invalid("logging.color", "anvil rejects --color with --json")
+  }
+  if (logging?.format === "json" && logging.quiet === true) {
+    return invalid("logging.quiet", "anvil rejects --quiet with --json")
   }
   if ((logging?.quiet === true || logging?.format !== undefined) && (server?.port === undefined || server.port === 0)) {
     return invalid(

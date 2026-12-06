@@ -62,6 +62,10 @@ describe("AnvilOptions", () => {
       assert.strictEqual(rejected({ logging: { quiet: true } }), "anvil.logging.quiet")
       assert.strictEqual(rejected({ logging: { format: "json" } }), "anvil.logging.format")
       assert.isUndefined(rejected({ server: { port: 8545 }, logging: { quiet: true } }))
+      assert.strictEqual(
+        rejected({ server: { port: 8545 }, logging: { format: "json", color: "never" } }),
+        "anvil.logging.color"
+      )
     })
   })
 })

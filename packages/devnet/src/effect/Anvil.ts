@@ -329,10 +329,13 @@ export const toSpec: (
     // With a Foundry profile, fork URL aliases come from the project's foundry.toml.
     cwd: config.options.server?.profile === undefined ? config.directory : globalThis.process.cwd(),
     port: args.port,
-    readiness: Readiness.all(
-      Readiness.logLine(/^Listening on /),
-      Readiness.rpc({ expect: (result) => chainId === undefined || result === chainId })
-    ),
+    // A fixed port needs no listening line, which `--quiet` hides; a discovered port is read from it.
+    readiness: args.port._tag === "Fixed"
+      ? Readiness.rpc({ expect: (result) => chainId === undefined || result === chainId })
+      : Readiness.all(
+        Readiness.logLine(/^Listening on /),
+        Readiness.rpc({ expect: (result) => chainId === undefined || result === chainId })
+      ),
     redaction: args.redaction,
     cost: 1
   }

@@ -374,7 +374,11 @@ export const build = (
     ...user,
     chain: { ...user.chain, hardfork: undefined }
   }])
-  const options: AnvilOptions = { ...merged, chain: { ...merged.chain, hardfork: hardfork.success.flag } }
+  // anvil rejects --color with --json, so devnet's colour default gives way to JSON logs.
+  const logging = merged.logging?.format === "json" && user.logging?.color === undefined
+    ? { ...merged.logging, color: undefined }
+    : merged.logging
+  const options: AnvilOptions = { ...merged, logging, chain: { ...merged.chain, hardfork: hardfork.success.flag } }
 
   const validated = AnvilOptionsModule.validate(options)
   if (Result.isFailure(validated)) return Result.fail(validated.failure)
