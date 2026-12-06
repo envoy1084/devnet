@@ -10,12 +10,209 @@ const binaryNotFound = new DevnetError.DevnetError({
   reason: new DevnetError.BinaryNotFound({ binary: "anvil", searched: ["explicit", "PATH"], cause: "ENOENT" })
 })
 
+const fail = (reason: DevnetError.Reason) =>
+  Effect.fail(new DevnetError.DevnetError({ module: "M", method: "m", reason }))
+
+// One row per reason, so a reason added without a message test fails the count below.
+const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
+  [
+    new DevnetError.BinaryNotFound({
+      binary: "anvil",
+      searched: ["explicit", "DEVNET_ANVIL_BINARY", "~/.foundry/bin", "PATH"],
+      hint: "install it with: foundryup --install v1.10.1"
+    }),
+    "anvil not found (searched: explicit, DEVNET_ANVIL_BINARY, ~/.foundry/bin, PATH); install it with: foundryup --install v1.10.1"
+  ],
+  [
+    new DevnetError.VersionUnsupported({
+      binary: "anvil",
+      version: "1.9.0",
+      required: ">=1.10.1",
+      hint: "install it with: foundryup --install v1.10.1"
+    }),
+    "anvil 1.9.0 is not supported (requires >=1.10.1); install it with: foundryup --install v1.10.1"
+  ],
+  [
+    new DevnetError.BinaryDownloadFailed({
+      binary: "rundler",
+      version: "0.11.0",
+      host: "github.com",
+      stage: "Checksum",
+      expected: "22a3c0ffee",
+      actual: "9f1cdeadbeef"
+    }),
+    "rundler 0.11.0 checksum mismatch from github.com (expected 22a3…, got 9f1c…)"
+  ],
+  [
+    new DevnetError.BinaryDownloadFailed({ binary: "anvil", version: "1.10.1", host: "github.com", stage: "Download" }),
+    "anvil 1.10.1 download from github.com failed"
+  ],
+  [
+    new DevnetError.StartupTimeout({
+      process: "anvil",
+      timeoutMillis: 30000,
+      check: "all(log /Listening on/, rpc eth_chainId)",
+      lastOutput: []
+    }),
+    "anvil not ready after 30000ms (waiting for all(log /Listening on/, rpc eth_chainId))"
+  ],
+  [
+    new DevnetError.ProcessCrashed({ process: "anvil", phase: "Startup", pid: 4242, exitCode: 1, outputTail: [] }),
+    "anvil (pid 4242) exited with code 1 during startup"
+  ],
+  [
+    new DevnetError.ProcessCrashed({ process: "alto", phase: "Running", signal: "SIGKILL", outputTail: [] }),
+    "alto exited on SIGKILL while running"
+  ],
+  [
+    new DevnetError.ReadinessFailed({
+      process: "anvil",
+      check: "hardfork",
+      description: "anvil_nodeInfo reports hardfork Bpo1, expected osaka"
+    }),
+    "anvil: anvil_nodeInfo reports hardfork Bpo1, expected osaka"
+  ],
+  [new DevnetError.PortUnavailable({ host: "127.0.0.1", port: 8545 }), "port 8545 on 127.0.0.1 is in use"],
+  [
+    new DevnetError.InvalidConfig({
+      path: "anvil.extraArgs",
+      description: "--port is already set by server.port (devnet default 0)"
+    }),
+    "anvil.extraArgs: --port is already set by server.port (devnet default 0)"
+  ],
+  [
+    new DevnetError.FamilyUnavailable({ family: "monad", binary: "/usr/local/bin/anvil", version: "1.10.1" }),
+    "family \"monad\" is not available in anvil 1.10.1 at /usr/local/bin/anvil"
+  ],
+  [
+    new DevnetError.ForkUnavailable({ host: "eth-mainnet.g.alchemy.com" }),
+    "fork RPC at eth-mainnet.g.alchemy.com is unreachable"
+  ],
+  [
+    new DevnetError.RpcFailed({ method: "anvil_setBalance", code: -32602, description: "invalid params" }),
+    "anvil_setBalance failed with -32602: invalid params"
+  ],
+  [
+    new DevnetError.TransportFailed({ host: "127.0.0.1:58416", description: "connection refused" }),
+    "request to 127.0.0.1:58416 failed: connection refused"
+  ],
+  [
+    new DevnetError.ContractReverted({
+      label: "Vault",
+      functionName: "deposit",
+      errorName: "ERC20InsufficientBalance",
+      args: ["0xab", BigInt(0), BigInt(100)],
+      trace: "USDC.transferFrom"
+    }),
+    "Vault.deposit reverted: ERC20InsufficientBalance(0xab, 0, 100) at USDC.transferFrom"
+  ],
+  [new DevnetError.ContractReverted({ address: "0x01" }), "0x01 reverted: without a reason"],
+  [
+    new DevnetError.OperationTimeout({ operation: "waiting for the user operation receipt", timeoutMillis: 5000 }),
+    "waiting for the user operation receipt timed out after 5000ms"
+  ],
+  [
+    new DevnetError.ModuleFailed({ module: "tokens", chain: "l1", phase: "Setup", cause: new Error("revert") }),
+    "module \"tokens\" failed during setup on chain l1"
+  ],
+  [new DevnetError.DeployFailed({ label: "vault", module: "app" }), "deploying \"vault\" (module app) failed"],
+  [
+    new DevnetError.AddressMismatch({ label: "kernelFactory", expected: "0xd7", actual: "0x12" }),
+    "kernelFactory deployed at 0x12, expected 0xd7"
+  ],
+  [
+    new DevnetError.CodeMismatch({ label: "permit2", address: "0x0000", expected: "0x2a", actual: "0x9f" }),
+    "permit2 at 0x0000 has code hash 0x9f, expected 0x2a"
+  ],
+  [
+    new DevnetError.ArtifactInvalid({
+      path: "out/Vault.sol/Vault.json",
+      description: "deployedBytecode has unlinked library NFTDescriptor"
+    }),
+    "out/Vault.sol/Vault.json: deployedBytecode has unlinked library NFTDescriptor"
+  ],
+  [
+    new DevnetError.StateInvalid({
+      path: "fixtures/base.state.json",
+      field: "anvil",
+      description: "expected 1.10.x, found 1.9.0"
+    }),
+    "fixtures/base.state.json: anvil expected 1.10.x, found 1.9.0"
+  ],
+  [
+    new DevnetError.SnapshotNotFound({ chain: "l1", id: "0x3" }),
+    "snapshot 0x3 on chain l1 does not exist (snapshots are single-use)"
+  ],
+  [
+    new DevnetError.IsolationFailed({ participant: "bundler/app", operation: "Revert" }),
+    "isolation participant bundler/app failed to revert"
+  ],
+  [
+    new DevnetError.ClockDiverged({ chain: "op", expected: BigInt(1767225624), actual: BigInt(1767225612) }),
+    "chain op is at 1767225612, expected 1767225624"
+  ],
+  [
+    new DevnetError.UserOperationFailed({ userOpHash: "0x5c", code: -32500, reason: "AA21 didn't pay prefund" }),
+    "user operation 0x5c rejected (-32500): AA21 didn't pay prefund"
+  ],
+  [
+    new DevnetError.BundlerFailed({ bundler: "alto", operation: "restart after revert", description: "port in use" }),
+    "alto: restart after revert failed: port in use"
+  ],
+  [
+    new DevnetError.RelayFailed({ route: "l1→op", direction: "L1ToL2", stage: "deliver", messageId: "0x7e" }),
+    "route l1→op: deposit 0x7e failed at deliver"
+  ],
+  [
+    new DevnetError.ContainerFailed({
+      image: "ghcr.io/tempoxyz/tempo:1.4.0",
+      phase: "Running",
+      exitCode: 137,
+      logs: []
+    }),
+    "container ghcr.io/tempoxyz/tempo:1.4.0 exited (status 137) while running"
+  ],
+  [
+    new DevnetError.DockerUnavailable({ tried: ["/var/run/docker.sock", "~/.docker/run/docker.sock"] }),
+    "Docker Engine not reachable (tried /var/run/docker.sock, ~/.docker/run/docker.sock)"
+  ],
+  [
+    new DevnetError.PackageMissing({ package: "@pimlico/alto", feature: "bundler: \"alto\"", range: "0.0.21" }),
+    "@pimlico/alto is required for bundler: \"alto\"; install @pimlico/alto@0.0.21"
+  ],
+  [
+    new DevnetError.ResourceExhausted({ resource: "Cost", limit: 8, requested: 3 }),
+    "resource budget exhausted: requested cost 3, limit 8"
+  ],
+  [new DevnetError.Aborted({}), "aborted"],
+  [new DevnetError.Aborted({ reason: new Error("test finished") }), "test finished"],
+  [
+    new DevnetError.ExtensionFailed({
+      module: "devnet-uniswap-v3",
+      tag: "SeedFailed",
+      description: "pool USDC/WETH has no liquidity"
+    }),
+    "devnet-uniswap-v3: SeedFailed: pool USDC/WETH has no liquidity"
+  ],
+  [new DevnetError.Unsupported({ capability: "dealErc20", engine: "remote" }), "dealErc20 is not supported by remote"],
+  [new DevnetError.Disposed({ devnet: "local" }), "devnet \"local\" is disposed"]
+]
+
 describe("DevnetError", () => {
+  it("formats every reason's message", () => {
+    for (const [reason, message] of messages) {
+      assert.strictEqual(reason.message, message, reason._tag)
+    }
+
+    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 34)
+  })
+
   it.effect("catchReason narrows to the matching reason", () =>
     Effect.gen(function*() {
       const binary = yield* Effect.fail(binaryNotFound).pipe(
         Effect.catchReason("DevnetError", "BinaryNotFound", (reason) => Effect.succeed(reason.binary))
       )
+
       assert.strictEqual(binary, "anvil")
     }))
 
@@ -25,35 +222,39 @@ describe("DevnetError", () => {
         Effect.catchReason("DevnetError", "Disposed", () => Effect.succeed("disposed")),
         Effect.flip
       )
+
       assert.strictEqual(error.reason._tag, "BinaryNotFound")
+    }))
+
+  it.effect("catchReasons dispatches several reasons and keeps a default branch", () =>
+    Effect.gen(function*() {
+      const handle = (reason: DevnetError.Reason) =>
+        fail(reason).pipe(
+          Effect.catchReasons("DevnetError", {
+            PortUnavailable: (port) => Effect.succeed(`port ${port.port}`),
+            SnapshotNotFound: (snapshot) => Effect.succeed(`snapshot ${snapshot.id}`)
+          }, (other) => Effect.succeed(`other ${other._tag}`))
+        )
+
+      assert.strictEqual(yield* handle(new DevnetError.PortUnavailable({ host: "h", port: 1 })), "port 1")
+      assert.strictEqual(yield* handle(new DevnetError.SnapshotNotFound({ chain: "l1", id: "0x1" })), "snapshot 0x1")
+      assert.strictEqual(yield* handle(new DevnetError.Disposed({ devnet: "d" })), "other Disposed")
+    }))
+
+  it.effect("unwrapReason lifts reasons so catchTag sees them", () =>
+    Effect.gen(function*() {
+      const id = yield* fail(new DevnetError.SnapshotNotFound({ chain: "l1", id: "0x9" })).pipe(
+        Effect.unwrapReason("DevnetError"),
+        Effect.catchTag("SnapshotNotFound", (reason) => Effect.succeed(reason.id))
+      )
+
+      assert.strictEqual(id, "0x9")
     }))
 
   it("prefixes the message with the chain and copies the reason cause", () => {
     assert.strictEqual(binaryNotFound.message, "[l1] anvil not found (searched: explicit, PATH)")
     assert.strictEqual(binaryNotFound.cause, "ENOENT")
     assert.strictEqual(binaryNotFound._tag, "DevnetError")
-  })
-
-  it("formats every reason", () => {
-    const crashed = new DevnetError.ProcessCrashed({
-      process: "anvil",
-      phase: "Startup",
-      pid: 4242,
-      exitCode: 1,
-      outputTail: []
-    })
-    assert.strictEqual(crashed.message, "anvil (pid 4242) exited with code 1 during startup")
-    const timeout = new DevnetError.StartupTimeout({
-      process: "anvil",
-      timeoutMillis: 30000,
-      check: "rpc eth_chainId",
-      lastOutput: []
-    })
-    assert.strictEqual(timeout.message, "anvil not ready after 30000ms (waiting for rpc eth_chainId)")
-    const version = new DevnetError.VersionUnsupported({ binary: "anvil", version: "1.9.0", required: ">=1.10.0" })
-    assert.strictEqual(version.message, "anvil 1.9.0 is not supported (requires >=1.10.0)")
-    const unsupported = new DevnetError.Unsupported({ capability: "dealErc20", engine: "remote" })
-    assert.strictEqual(unsupported.message, "dealErc20 is not supported by remote")
   })
 
   it("is the same class from the Promise root", () => {
