@@ -13,6 +13,99 @@
 export {
   /**
    * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type LocalChain,
+  /**
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  localChain,
+  /**
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  mirrorChain
+} from "./chain.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type ActionsFor,
+  /**
+   * @stability unstable
+   * @category constants
+   * @since 0.0.1
+   */
+  clientDefaults,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type ClientFor,
+  /**
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  createDevnetClient,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type DevnetClient
+} from "./client.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type DevnetActions,
+  /**
+   * @stability unstable
+   * @category decorators
+   * @since 0.0.1
+   */
+  devnetActions,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type DevnetNamespace,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type TempoDevnetActions,
+  /**
+   * @stability unstable
+   * @category decorators
+   * @since 0.0.1
+   */
+  tempoDevnetActions,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type TempoNamespace
+} from "./decorator.ts"
+
+export {
+  /**
+   * @stability unstable
    * @category errors
    * @since 0.0.1
    */
