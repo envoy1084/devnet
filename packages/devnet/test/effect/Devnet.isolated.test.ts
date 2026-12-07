@@ -1,9 +1,12 @@
 import { assert, describe, layer } from "@effect/vitest"
 import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
+import * as Module from "devnet/effect/Module"
+import * as Snapshot from "devnet/effect/Snapshot"
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
+import * as FileSystem from "effect/FileSystem"
 import * as Layer from "effect/Layer"
 import { parseEther } from "viem"
 
@@ -11,7 +14,16 @@ import { anvilServices } from "../anvil.test-utils.ts"
 
 const keyless = "0x000000000000000000000000000000000000dEaD"
 
-class Shared extends Devnet.make("isolation").add({ l1: Chain.ethereum() }) {}
+const seeded = "0x000000000000000000000000000000000000c0de"
+
+// Code on l1 before the baseline, so a copy started from the baseline can be told from a fresh chain.
+const seed = Module.define()({
+  name: "seed",
+  start: (context) =>
+    context.chain("l1").use((client) => client.setCode({ address: seeded, bytecode: "0x60016001" })).pipe(Effect.as({}))
+})
+
+class Shared extends Devnet.make("isolation").add({ l1: Chain.ethereum() }).enable(seed({ chains: ["l1"] })) {}
 
 const balanceOf = (chain: Chain.Handle) => chain.use((client) => client.getBalance({ address: keyless }))
 const instanceOf = (chain: Chain.Handle) =>
@@ -38,6 +50,35 @@ describe("Devnet.layerIsolated", () => {
           assert.strictEqual(isolated.before, BigInt(0))
           assert.strictEqual(yield* balanceOf(shared), parseEther("1"))
           assert.strictEqual((yield* shared.status)._tag, "Running")
+        }))
+
+      it.effect("starts from the original's baseline, not from what happened after it", () =>
+        Effect.gen(function*() {
+          const shared = yield* Devnet.chain(Shared, "l1")
+          const baseline = yield* shared.use((client) => client.getBlock())
+          yield* shared.mine({ blocks: 3 })
+          yield* shared.setBalance({ address: keyless, value: parseEther("4") })
+          const manifest = yield* Devnet.describe(Shared)
+          const again = yield* Devnet.describe(Shared)
+          const fs = yield* FileSystem.FileSystem
+          const written = yield* fs.stat(manifest.chains["l1"]!.state!)
+
+          const copy = yield* Effect.gen(function*() {
+            const l1 = yield* Devnet.chain(Shared, "l1")
+            return {
+              code: yield* l1.use((client) => client.getCode({ address: seeded })),
+              head: yield* l1.use((client) => client.getBlock()),
+              balance: yield* balanceOf(l1)
+            }
+          }).pipe(Effect.provide(Devnet.layerIsolated(Shared, manifest)))
+
+          assert.strictEqual(copy.code, "0x60016001")
+          assert.strictEqual(copy.head.number, baseline.number)
+          assert.strictEqual(copy.head.timestamp, baseline.timestamp)
+          assert.strictEqual(copy.balance, BigInt(0))
+          assert.strictEqual(again.chains["l1"]!.state, manifest.chains["l1"]!.state)
+          assert.deepStrictEqual((yield* fs.stat(again.chains["l1"]!.state!)).mtime, written.mtime)
+          yield* Snapshot.reset(Shared)
         }))
 
       it.effect("a manifest from another declaration is a defect", () =>

@@ -7,7 +7,7 @@ import * as Path from "effect/Path"
 import { randomUUID } from "node:crypto"
 import * as zlib from "node:zlib"
 
-import { DataDir } from "./startup.ts"
+import { DataDir } from "./dataDir.ts"
 
 const suffix = ".state.json.gz"
 

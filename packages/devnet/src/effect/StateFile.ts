@@ -20,6 +20,8 @@ import { createHash } from "node:crypto"
 import * as zlib from "node:zlib"
 import type { Hex } from "viem"
 
+import type { AnvilMetadata } from "../viem/actions/introspection.ts"
+
 import type * as Chain from "./Chain.ts"
 import * as DevnetError from "./DevnetError.ts"
 import { packageVersion } from "./internal/manifest.ts"
@@ -144,10 +146,21 @@ export const dump = Effect.fn("StateFile.dump")(function*(
   chain: Chain.Handle<string, any>,
   options?: { readonly kind?: "accounts" | "full" | undefined }
 ) {
-  const kind = options?.kind ?? "accounts"
-  const [gzipHex, metadata] = yield* chain.use((client) =>
-    Promise.all([client.devnet.dumpState(), client.devnet.metadata()]) as Promise<[Hex, any]>
-  )
+  const gzipHex = yield* chain.use((client) => client.devnet.dumpState() as Promise<Hex>)
+  return yield* fromDump(chain, gzipHex, options?.kind ?? "accounts")
+})
+
+/**
+ * A dump from the gzip hex `anvil_dumpState` returned for `chain`, at any time before: the baseline keeps one.
+ *
+ * @internal
+ */
+export const fromDump = Effect.fnUntraced(function*(
+  chain: Chain.Handle<string, any>,
+  gzipHex: Hex,
+  kind: "accounts" | "full"
+) {
+  const metadata = yield* chain.use((client) => client.devnet.metadata() as Promise<AnvilMetadata>)
   const parsed = yield* Effect.try({
     try: () => {
       const full = zlib.gunzipSync(Buffer.from(gzipHex.slice(2), "hex"))
@@ -163,7 +176,7 @@ export const dump = Effect.fn("StateFile.dump")(function*(
     format: 1,
     kind,
     devnet: packageVersion,
-    anvil: { version: String(metadata.clientVersion).replace(/^anvil\/v/, ""), commit: metadata.clientCommitSha },
+    anvil: { version: metadata.clientVersion.replace(/^anvil\/v/, ""), commit: metadata.clientCommitSha },
     chain: { id: chain.chainId, family: chain.family, hardfork: chain.hardfork },
     fork: metadata.forkedNetwork === null
       ? null

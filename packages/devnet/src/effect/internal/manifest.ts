@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { createRequire } from "node:module"
 
+import type * as DevnetError from "../DevnetError.ts"
 import type { RunningChain } from "./chainHandle.ts"
 import type { AnyProcessModule, ModuleInstance } from "./moduleTypes.ts"
 
@@ -30,6 +31,8 @@ const ManifestChain = Schema.Struct({
   /** `anvil_metadata.instanceId`: attach checks that the node at `rpcUrl` is still this one. */
   instanceId: Schema.String,
   accounts: Schema.Array(Account),
+  /** The chain's baseline as a state file (`<name>.state.json.gz`), which isolated copies start from. */
+  state: Schema.optionalKey(Schema.String),
   modules: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown))
 })
 
@@ -66,11 +69,14 @@ export const describe = (started: {
   readonly chains: ReadonlyMap<string, RunningChain>
   readonly modules: ReadonlyArray<AnyProcessModule>
   readonly instances: ReadonlyMap<string, ModuleInstance>
-}): Effect.Effect<Manifest> =>
+  /** The path of a chain's baseline state file, when the devnet has a baseline. */
+  readonly state?: ((chain: string) => Effect.Effect<string, DevnetError.DevnetError>) | undefined
+}): Effect.Effect<Manifest, DevnetError.DevnetError> =>
   Effect.gen(function*() {
     const entries = yield* Effect.forEach(started.order, (name) => {
       const running = started.chains.get(name)!
-      return Effect.map(running.instanceId, (instanceId) => {
+      const state = started.state === undefined ? Effect.succeed(undefined) : started.state(name)
+      return Effect.map(Effect.all([running.instanceId, state]), ([instanceId, statePath]) => {
         const { handle } = running
         const modules = started.modules
           .filter((module) => module.chains.includes(name))
@@ -90,6 +96,7 @@ export const describe = (started: {
             address: account.address,
             privateKey: running.privateKeys[index]!
           })),
+          ...(statePath === undefined ? {} : { state: statePath }),
           modules: Object.fromEntries(modules)
         }] as const
       })

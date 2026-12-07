@@ -15,6 +15,7 @@ import type * as Chain from "../Chain.ts"
 import * as DevnetError from "../DevnetError.ts"
 import type * as Isolation from "../Isolation.ts"
 import * as Source from "../Source.ts"
+import * as StateFile from "../StateFile.ts"
 import type { ChainConfig } from "./chainConfig.ts"
 import type { chainParticipant } from "./chainParticipant.ts"
 
@@ -109,8 +110,11 @@ export const makeStore = Effect.fnUntraced(function*(params: {
   let baseline: SnapshotValue | undefined
   let reverts = 0
   let reloads = 0
+  // The baseline as state files, written once per generation when a manifest asks for them.
+  const files = new Map<string, StateFile.StateFile>()
 
   const forget = () => {
+    files.clear()
     entries.clear()
     order.splice(0)
     for (const chain of chains) chain.participant.clear()
@@ -238,6 +242,17 @@ export const makeStore = Effect.fnUntraced(function*(params: {
     /** After a restart or crash: every snapshot is gone, and the baseline is taken again by `establishBaseline`. */
     invalidate: lock.withPermits(1)(Effect.sync(forget)),
     baseline: () => baseline,
+    /** The baseline of one chain as a state file in `directory`, written the first time it is asked for. */
+    baselineFile: (name: string, directory: string) =>
+      lock.withPermits(1)(Effect.gen(function*() {
+        const cached = files.get(name)
+        if (cached !== undefined) return cached
+        const chain = chains.find((candidate) => candidate.name === name)!
+        const dumped = yield* StateFile.fromDump(chain.handle, baselineDumps.get(name)!, "accounts")
+        const file = yield* StateFile.write(dumped, { directory, name: `${name}-${generation}` })
+        files.set(name, file)
+        return file
+      })),
     stats: Effect.sync((): Stats => ({
       outstanding: entries.size,
       reverts,

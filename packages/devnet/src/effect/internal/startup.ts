@@ -10,31 +10,22 @@ import * as Path from "effect/Path"
 import * as PubSub from "effect/PubSub"
 import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
-import * as os from "node:os"
 
 import type * as Chain from "../Chain.ts"
 import * as DevnetError from "../DevnetError.ts"
 import * as Isolation from "../Isolation.ts"
+import * as Source from "../Source.ts"
 import { attachChain } from "./chainAttach.ts"
 import { makeClock } from "./chainClock.ts"
 import { type RunningChain, startChain } from "./chainHandle.ts"
 import { chainParticipant } from "./chainParticipant.ts"
+import { DataDir } from "./dataDir.ts"
 import { type AnyDevnet, chainKey, devnetKey, isolationKey } from "./declaration.ts"
 import { fingerprint } from "./fingerprint.ts"
 import { describe, type Manifest } from "./manifest.ts"
 import type { AnyProcessModule, ModuleInstance, ModuleRuntimeContext } from "./moduleTypes.ts"
 import { resolveChainIds } from "./names.ts"
 import { makeStore, type SnapshotValue, type Store, type StoreChain } from "./snapshotStore.ts"
-
-/**
- * Where devnets keep their files: each running devnet gets a fresh `<DataDir>/<identifier>-<random>` directory,
- * removed when it stops.
- *
- * @internal
- */
-export const DataDir: Context.Reference<string> = Context.Reference<string>("devnet/Devnet/DataDir", {
-  defaultValue: () => `${os.tmpdir()}/devnet`
-})
 
 /** @internal */
 export type Concurrency = number | "unbounded"
@@ -160,8 +151,11 @@ const attachModule = (module: AnyProcessModule, context: ModuleRuntimeContext, m
  */
 export type Mode =
   | { readonly _tag: "start" }
-  | { readonly _tag: "isolated" }
+  | { readonly _tag: "isolated"; readonly manifest: Manifest }
   | { readonly _tag: "attach"; readonly manifest: Manifest }
+
+const isolatedState = (mode: Mode, chain: string): string | undefined =>
+  mode._tag === "isolated" ? mode.manifest.chains[chain]?.state : undefined
 
 const unsupportedSetupModules = (devnet: AnyDevnet) =>
   new DevnetError.DevnetError({
@@ -233,7 +227,10 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
           : yield* startChain({
             devnet: identifier,
             name,
-            declaration,
+            // An isolated copy starts from the original's baseline, so setup does not run again.
+            declaration: isolatedState(mode, name) === undefined
+              ? declaration
+              : { ...declaration, source: Source.state(isolatedState(mode, name)!) },
             chainId: ids[name],
             parentChainId,
             isParent: parents.has(name),
@@ -372,6 +369,14 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
       }))
     ),
     manifest: describe({
+      ...(store === undefined ? {} : {
+        state: (chain: string) =>
+          store.baselineFile(chain, path.join(directory, "baseline")).pipe(
+            Effect.map((file) => file.path),
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.provideService(Path.Path, path)
+          )
+      }),
       identifier,
       fingerprint: fingerprint(devnet),
       order: names,

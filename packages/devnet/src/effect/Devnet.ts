@@ -25,6 +25,7 @@ import type * as Chain from "./Chain.ts"
 import type * as DevnetError from "./DevnetError.ts"
 import type { DevnetClock } from "./internal/chainClock.ts"
 import type { ChainRecord } from "./internal/chainConfig.ts"
+import * as DataDirInternal from "./internal/dataDir.ts"
 import * as Declaration from "./internal/declaration.ts"
 import * as Fingerprint from "./internal/fingerprint.ts"
 import * as ManifestInternal from "./internal/manifest.ts"
@@ -228,7 +229,7 @@ export interface HandleMembers<D> extends Inspectable.Inspectable {
   /** The clock every chain shares: `now`, `advance`, `warp`. */
   readonly clock: DevnetClock
   /** Describes the devnet for another process, which can attach to it with `layerAttach`. */
-  readonly manifest: Effect.Effect<Manifest>
+  readonly manifest: Effect.Effect<Manifest, DevnetError.DevnetError>
 }
 
 /**
@@ -363,7 +364,7 @@ export const module: <D extends Devnet.Any, const K extends Devnet.ChainName<D>,
  * @category references
  * @since 0.0.1
  */
-export const DataDir: Context.Reference<string> = Startup.DataDir
+export const DataDir: Context.Reference<string> = DataDirInternal.DataDir
 
 /**
  * How many chains and modules start at once: unbounded by default.
@@ -412,7 +413,7 @@ export const Manifest = ManifestInternal.Manifest
  */
 export const describe = <D extends Devnet.Any>(
   self: D
-): Effect.Effect<Manifest, never, DevnetServiceId<Devnet.Identifier<D>>> =>
+): Effect.Effect<Manifest, DevnetError.DevnetError, DevnetServiceId<Devnet.Identifier<D>>> =>
   Effect.flatMap(tag(self), (handle) => handle.manifest)
 
 /**
@@ -454,9 +455,8 @@ export const layerAttach = <D extends Devnet.Any>(
  *
  * **Details**
  *
- * Chains start from the state the manifest's devnet was set up with, so setup does not run again; process modules
- * start fresh (their mode is `"isolated"`), and `OnReady` hooks run for the private devnet. Until setup state is
- * cached (plan 009), chains start from their declared sources.
+ * Each chain starts from the original devnet's baseline (the state file the manifest names), so setup does not run
+ * again; process modules start fresh (their mode is `"isolated"`), and `OnReady` hooks run for the private devnet.
  *
  * @stability unstable
  * @category layers
@@ -466,7 +466,7 @@ export const layerIsolated = <D extends Devnet.Any>(
   self: D,
   manifest: Manifest
 ): Layer.Layer<Services<D>, DevnetError.DevnetError, Requirements<D>> =>
-  fromManifest(self, manifest, { _tag: "isolated" }, "Devnet.layerIsolated")
+  fromManifest(self, manifest, { _tag: "isolated", manifest }, "Devnet.layerIsolated")
 
 const fromManifest = (self: Devnet.Any, manifest: Manifest, mode: Startup.Mode, span: string): never =>
   Layer.effectContext(
