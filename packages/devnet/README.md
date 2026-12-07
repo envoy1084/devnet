@@ -10,7 +10,7 @@ import from `devnet/effect`.
 > [!WARNING]
 > `devnet` is under active development. The current release contains the Promise API, the Effect
 > runtime (declaring and starting multi-chain devnets, process modules, manifests) and the viem
-> layer; setup modules, snapshots and test-runner integrations are on the way.
+> layer, snapshots, the devnet clock and funding; setup modules and test-runner integrations are on the way.
 
 ## Install
 
@@ -150,6 +150,92 @@ Every member is the Effect API behind a Promise:
 | `devnet.logs()` (`AsyncIterable`)              | `devnet.logs` (`Stream`)                          |
 | `devnet.manifest()`                            | `Devnet.describe(D)`                              |
 | `devnet.stop()`                                | closing the layer's scope                         |
+
+## Isolation
+
+A devnet takes a **baseline** snapshot once it is ready (after its modules and `Isolation.OnReady`
+hooks). Tests rewind to it instead of restarting anything:
+
+```ts
+await devnet.reset() // back to the baseline (a few ms per chain)
+
+{
+  await using isolation = await devnet.isolate() // a snapshot that reverts when the block ends
+  await devnet.op.setBalance({ address, value: 1n })
+}
+
+const snapshot = await devnet.snapshot() // or by hand: snapshot / revert
+await devnet.revert(snapshot)
+```
+
+- A snapshot covers every chain and every isolation participant (bundlers, relayers, module
+  state): chains are snapshotted first and reverted last. Reverting to a snapshot keeps it usable
+  and drops the later ones; reverting to a dropped one fails with `SnapshotNotFound`.
+- anvil does not restore the mining mode or the block timestamp interval on revert; devnet does,
+  and checks that the head is the snapshot's. Impersonations left behind are stopped.
+- A revert first waits, up to `Snapshot.QuiesceTimeout` (2 s), for the devnet's requests in
+  flight: a write a test left unawaited fails the revert with `IsolationFailed` naming it, instead
+  of landing on the next test's state.
+- `reset` never uses `anvil_reset`, which wipes a loaded state. A chain broken behind devnet's
+  back (someone called `anvil_reset`) is reloaded in place from the baseline instead, and
+  `Snapshot.stats` counts it. A restart or crash drops every snapshot and takes a new baseline.
+- In the per-test cycle one snapshot per chain is outstanding, so anvil's memory stays flat
+  (measured: 24 MB before and after 1,000 cycles).
+- `Devnet.layerIsolated` / per-file isolation starts fresh anvils from the baseline, written as
+  state files the first time a manifest is described.
+
+Effect: `Snapshot.take`, `revert`, `reset`, `scoped`, `isolated` (`effect.pipe(Snapshot.isolated(Local))`)
+and `layerIsolated`; `chain.snapshot` and `chain.revert` for one chain.
+
+## State files
+
+`StateFile.dump(chain)` saves a chain's accounts (code, storage, balance, nonce) and head, without
+its block and transaction history, in canonical form: the same state always gives the same bytes.
+`StateFile.write` writes `<name>.state.json.gz` and `<name>.state.manifest.json` atomically (the
+manifest names the anvil, chain, hardfork, head and hash). `StateFile.read` checks the hash,
+`validate` checks the target chain and anvil version (an older anvil than the writer's is refused),
+and a chain starts from one with `Source.state(file.path)` or loads it with `StateFile.load`. A
+chain started from a state file keeps the head's number and timestamp; the next block follows at
+the interval. `kind: "full"` keeps the history.
+
+## Time
+
+Chain time moves only with blocks. Every chain starts at a pinned timestamp and advances a fixed
+interval per block, so block `n` is at the start plus `n` intervals, whatever the wall clock says.
+
+```ts
+await devnet.clock.advance("1 day") // one block on every chain, at one shared timestamp
+await devnet.clock.warp(new Date("2027-01-01T00:00:00Z"))
+await devnet.clock.now({ chain: "op" })
+await devnet.op.simulateAt({ advance: 3600n, calls: [{ to, abi, functionName: "claim" }] })
+```
+
+- `advance` takes whole seconds; going back fails with `ClockBackwards`; `mine: false` only sets
+  the next block's timestamp.
+- `simulateAt` runs calls as if in the next block at a chosen time (`eth_simulateV1`), without
+  mining or changing anything: check what happens after a deadline without moving every chain.
+- Effect: `ChainClock.now`, `advance`, `warp`, `simulateAt`, and `ChainClock.layerFollowChain(Local)`,
+  an Effect `Clock` that reads chain time (`DateTime.now` in the code under test agrees with
+  `block.timestamp`; sleeps stay real; use `it.live`).
+
+## Accounts and funding
+
+```ts
+const alice = await devnet.accounts.derive("transfers: alice") // 100 ether on every chain
+await devnet.op.fund({ address: alice.address, ether: 10n ** 18n, tokens: { [usdc]: 1_000_000n } })
+await devnet.op.setAllowance({ token: usdc, owner: alice.address, spender: router, amount: 1n })
+await using whale = await devnet.op.impersonate({ address: holder, lendEther: 10n ** 18n })
+```
+
+- `derive(label, { index, fund })` gives each label its own key, the same in every run, so tests
+  never share nonces or balances.
+- Funding sets balances directly: no transaction, no block (`mine: true` mines one, for services
+  that read by block number). Token balances are found by devnet's own slot discovery, trying each
+  slot `balanceOf` reads with an `eth_call` override so nothing is written; it handles Vyper's
+  mapping order, proxies and packed balances (keeping the other bits). anvil's `anvil_dealERC20`
+  and a token's own `mint` are the fallbacks. `totalSupply` is not changed by a slot write.
+- `impersonate` with `lendEther` tops the balance up and sets it back exactly afterwards.
+  Concurrent sends from one impersonated address must be sequenced by the caller.
 
 ## Declaring a devnet (Effect)
 
