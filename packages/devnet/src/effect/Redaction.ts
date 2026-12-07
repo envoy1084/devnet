@@ -10,14 +10,13 @@
  * @stability unstable
  * @since 0.0.1
  */
-import * as Arr from "effect/Array"
 import { dual } from "effect/Function"
 import * as Inspectable from "effect/Inspectable"
-import * as Order from "effect/Order"
 import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
 import * as Redacted from "effect/Redacted"
-import * as Str from "effect/String"
+
+import * as Redact from "../viem/internal/redact.ts"
 
 const TypeId = "~devnet/effect/Redaction"
 
@@ -57,11 +56,6 @@ const Proto = {
   }
 }
 
-const longestFirst: Order.Order<string> = Order.combine(
-  Order.flip(Order.mapInput(Order.Number, (secret: string) => secret.length)),
-  Order.String
-)
-
 const reveal = (secret: string | Redacted.Redacted<string>): string =>
   Redacted.isRedacted(secret) ? Redacted.value(secret) : secret
 
@@ -91,9 +85,8 @@ const reveal = (secret: string | Redacted.Redacted<string>): string =>
  * @since 0.0.1
  */
 export const make = (secrets: Iterable<string | Redacted.Redacted<string>>): Redaction => {
-  const unique = Arr.dedupe(Arr.filter(Arr.map(Arr.fromIterable(secrets), reveal), Str.isNonEmpty))
   const self = Object.create(Proto)
-  self.secrets = Arr.sort(unique, longestFirst)
+  self.secrets = Redact.normalize(Array.from(secrets, reveal))
   return self
 }
 
@@ -118,10 +111,6 @@ export const combine: {
   (self: Redaction, that: Redaction): Redaction
 } = dual(2, (self: Redaction, that: Redaction): Redaction => make([...self.secrets, ...that.secrets]))
 
-// A path segment or query value this long is treated as a credential; shorter parts (`v2`, `rpc`, `1`) would
-// redact ordinary words everywhere else in the text.
-const minimumPartLength = 8
-
 /**
  * Creates a `Redaction` from the secrets of a URL: the whole URL, its user name and password, every path segment
  * and every query value of at least eight characters.
@@ -145,17 +134,7 @@ const minimumPartLength = 8
  * @category constructors
  * @since 0.0.1
  */
-export const fromUrl = (input: string | Redacted.Redacted<string>): Redaction => {
-  const raw = reveal(input)
-  const parsed = URL.parse(raw)
-  if (parsed === null) return make([raw])
-
-  const credentials = [parsed.username, parsed.password].map(decodeURIComponent)
-  const segments = parsed.pathname.split("/").map(decodeURIComponent)
-  const values = Array.from(parsed.searchParams.values())
-  const parts = [...segments, ...values].filter((part) => part.length >= minimumPartLength)
-  return make([raw, ...credentials, ...parts])
-}
+export const fromUrl = (input: string | Redacted.Redacted<string>): Redaction => make(Redact.urlSecrets(reveal(input)))
 
 /**
  * Creates a `Redaction` from request headers: every value, every `Name: value` line, and every part of a value of
@@ -166,21 +145,7 @@ export const fromUrl = (input: string | Redacted.Redacted<string>): Redaction =>
  * @since 0.0.1
  */
 export const fromHeaders = (headers: Readonly<Record<string, string | Redacted.Redacted<string>>>): Redaction =>
-  make(
-    Object.entries(headers).flatMap(([name, value]) => {
-      const raw = reveal(value)
-      // `Bearer <token>`: the token alone can appear in output too.
-      const parts = raw.split(/\s+/).filter((part) => part.length >= minimumPartLength)
-      return [raw, `${name}: ${raw}`, ...parts]
-    })
-  )
-
-const placeholder = "<redacted>"
-
-const urlPattern = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>()[\]{}]+/gi
-
-const isLoopback = (hostname: string) =>
-  hostname === "localhost" || hostname === "[::1]" || hostname === "::1" || /^127(?:\.\d{1,3}){3}$/.test(hostname)
+  make(Object.entries(headers).flatMap(([name, value]) => Redact.headerSecrets(name, reveal(value))))
 
 /**
  * Returns a URL reduced to its scheme, host and port, for printing in messages and errors.
@@ -203,10 +168,7 @@ const isLoopback = (hostname: string) =>
  * @category utilities
  * @since 0.0.1
  */
-export const url = (input: string | Redacted.Redacted<string>): string => {
-  const parsed = URL.parse(reveal(input))
-  return parsed === null ? "<redacted url>" : `${parsed.protocol}//${parsed.host}`
-}
+export const url = (input: string | Redacted.Redacted<string>): string => Redact.shortUrl(reveal(input))
 
 /**
  * Returns text with every secret replaced by `<redacted>` and every URL that is not local reduced to its scheme,
@@ -238,14 +200,4 @@ export const url = (input: string | Redacted.Redacted<string>): string => {
 export const text: {
   (input: string): (self: Redaction) => string
   (self: Redaction, input: string): string
-} = dual(2, (self: Redaction, input: string): string => {
-  // URLs first: replacing a secret inside a URL would end the URL at "<redacted>" and keep the placeholder glued to
-  // the host.
-  const shortened = input.replace(urlPattern, (match) => {
-    const parsed = URL.parse(match)
-    if (parsed === null || isLoopback(parsed.hostname)) return match
-    return `${parsed.protocol}//${parsed.host}`
-  })
-
-  return self.secrets.reduce((acc, secret) => acc.split(secret).join(placeholder), shortened)
-})
+} = dual(2, (self: Redaction, input: string): string => Redact.redactText(self.secrets, input))
