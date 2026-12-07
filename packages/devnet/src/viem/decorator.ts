@@ -9,10 +9,15 @@ import type { Account, Chain, Client, Transport } from "viem"
 import { addBalance, dealErc20, setErc20Allowance } from "./actions/balances.ts"
 import { setChainId, setNextBlockParentBeaconBlockRoot, setNextBlockPrevRandao } from "./actions/blockEnv.ts"
 import { impersonate, impersonateSignature, setAutoImpersonate } from "./actions/impersonation.ts"
+import { getBlobByHash, getBlobsByTransactionHash, metadata, nodeInfo } from "./actions/introspection.ts"
 import { dumpState, reorg, rollback } from "./actions/lifecycle.ts"
 import { getIntervalMining, getMiningPaused, mineAt, mineDetailed, setMiningPaused } from "./actions/mining.ts"
 import { clearTxpool, dropAllTransactions, getTxpoolContentFrom, removePoolTransactions } from "./actions/pool.ts"
+import { resend, sendRawTransactionConditional, sendTransactionSync } from "./actions/sends.ts"
+import { callBundle, callMany } from "./actions/simulation.ts"
+import * as Tempo from "./actions/tempo.ts"
 import { getGenesisTime, getLastBlockWallTime, setTime } from "./actions/time.ts"
+import { traceCall, traceTransaction } from "./actions/tracing.ts"
 
 const actions = {
   addBalance,
@@ -38,19 +43,46 @@ const actions = {
   clearTxpool,
   reorg,
   rollback,
-  dumpState
+  dumpState,
+  nodeInfo,
+  metadata,
+  getBlobByHash,
+  getBlobsByTransactionHash,
+  sendTransactionSync,
+  sendRawTransactionConditional,
+  resend,
+  callMany,
+  callBundle,
+  traceTransaction,
+  traceCall
+}
+
+const tempoActions = {
+  dealTip20: Tempo.dealTip20,
+  setFeeToken: Tempo.setFeeToken,
+  setValidatorFeeToken: Tempo.setValidatorFeeToken,
+  setFeeAmmLiquidity: Tempo.setFeeAmmLiquidity,
+  createToken: Tempo.createToken,
+  consensusIdentity: Tempo.consensusIdentity,
+  rotateConsensusIdentity: Tempo.rotateConsensusIdentity,
+  getFinalization: Tempo.getFinalization,
+  getLatest: Tempo.getLatest,
+  signRawTransaction: Tempo.signRawTransaction,
+  classifyTransaction: Tempo.classifyTransaction
 }
 
 type Bound<F> = F extends (client: Client, ...rest: infer Rest) => infer Result ? (...rest: Rest) => Result : never
 
-const bind = (client: Client): DevnetNamespace =>
+const bind = <Actions extends Record<string, (client: Client, ...rest: Array<never>) => unknown>>(
+  client: Client,
+  group: Actions
+): { readonly [Name in keyof Actions]: Bound<Actions[Name]> } =>
   Object.fromEntries(
-    Object.entries(actions).map(([name, action]) => [
+    Object.entries(group).map(([name, action]) => [
       name,
-      (...rest: ReadonlyArray<unknown>) =>
-        (action as (client: Client, ...rest: ReadonlyArray<unknown>) => unknown)(client, ...rest)
+      (...rest: Array<unknown>) => (action as (client: Client, ...rest: Array<unknown>) => unknown)(client, ...rest)
     ])
-  ) as unknown as DevnetNamespace
+  ) as never
 
 /**
  * The actions under `client.devnet`.
@@ -91,8 +123,7 @@ export type TempoDevnetActions = {
  * @category models
  * @since 0.0.1
  */
-// oxlint-disable-next-line typescript/no-empty-interface
-export interface TempoNamespace {}
+export type TempoNamespace = { readonly [Name in keyof typeof tempoActions]: Bound<(typeof tempoActions)[Name]> }
 
 /**
  * Returns the decorator that adds `client.devnet` to any client of an anvil node.
@@ -104,7 +135,7 @@ export interface TempoNamespace {}
 export function devnetActions() {
   return <transport extends Transport, chain extends Chain | undefined, account extends Account | undefined>(
     client: Client<transport, chain, account>
-  ): DevnetActions => ({ devnet: bind(client as Client) })
+  ): DevnetActions => ({ devnet: bind(client as Client, actions) })
 }
 
 /**
@@ -122,5 +153,7 @@ export function devnetActions() {
 export function tempoDevnetActions() {
   return <transport extends Transport, chain extends Chain | undefined, account extends Account | undefined>(
     client: Client<transport, chain, account> & DevnetActions
-  ): TempoDevnetActions & DevnetActions => ({ devnet: { ...client.devnet, tempo: {} } })
+  ): TempoDevnetActions & DevnetActions => ({
+    devnet: { ...client.devnet, tempo: bind(client as Client, tempoActions) }
+  })
 }

@@ -68,7 +68,7 @@ describe("createDevnetClient", () => {
 
       assert.strictEqual(blockNumber, BigInt(0))
       assert.isObject(client.faucet)
-      assert.deepStrictEqual(client.devnet.tempo, {})
+      assert.isFunction(client.devnet.tempo.getLatest)
       assert.isFunction(client.devnet.mineAt)
     }).pipe(Effect.scoped, Effect.provide(anvilServices)))
 })

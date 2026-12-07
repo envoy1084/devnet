@@ -11,20 +11,24 @@ import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
-import type { Address } from "viem"
+import type { Abi, Address, Hex } from "viem"
 import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
 import { foundry } from "viem/chains"
 
 import { anvilServices, startAnvil } from "../anvil.test-utils.ts"
+import { outerAbi, outerBytecode } from "../fixtures/revert.fixture.ts"
 import { tokenAbi, tokenBytecode } from "../fixtures/token.fixture.ts"
 
 /** The genesis timestamp of the test chain, in seconds. */
 export const genesisTimestamp = BigInt(1_700_000_000)
 
-/** The test chain: its client, signing with the first dev account, the deployed token and a second dev account. */
+/** The test chain: its client, signing with the first dev account, the deployed fixtures and a second dev account. */
 export interface TestChainService {
   readonly client: ClientFor<"ethereum", false, LocalChain<typeof foundry, number>, PrivateKeyAccount>
+  /** The `Token` fixture. */
   readonly token: Address
+  /** The `Outer` fixture, which calls an `Inner` that reverts. */
+  readonly outer: Address
   readonly other: Address
 }
 
@@ -36,16 +40,20 @@ const makeTestChain = Effect.gen(function*() {
     family: "ethereum",
     account: privateKeyToAccount(Redacted.value(anvil.accounts[0]!.privateKey))
   })
-  const receipt = yield* use(
+  const deploy = (abi: Abi, bytecode: Hex) =>
+    use(client, async (c) => c.waitForTransactionReceipt({ hash: await c.deployContract({ abi, bytecode }) }))
+  const token = yield* deploy(tokenAbi, tokenBytecode)
+  const outer = yield* deploy(outerAbi, outerBytecode)
+  const chain: TestChainService = {
     client,
-    async (c) =>
-      c.waitForTransactionReceipt({ hash: await c.deployContract({ abi: tokenAbi, bytecode: tokenBytecode }) })
-  )
-  const chain: TestChainService = { client, token: receipt.contractAddress!, other: anvil.accounts[1]!.address }
+    token: token.contractAddress!,
+    outer: outer.contractAddress!,
+    other: anvil.accounts[1]!.address
+  }
   return chain
 })
 
-/** One anvil per test file, with automine, a pinned genesis time and the token fixture deployed. */
+/** One anvil per test file, with automine, a pinned genesis time and the fixtures deployed. */
 export class TestChain extends Context.Service<TestChain, TestChainService>()("test/TestChain") {
   static readonly layer = Layer.effect(TestChain, makeTestChain).pipe(Layer.provide(anvilServices))
 }

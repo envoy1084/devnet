@@ -2,13 +2,14 @@ import {
   type ClientFor,
   createDevnetClient,
   devnetActions,
+  type DevnetRpcSchema,
   type DevnetTransport,
   localChain,
   tempoDevnetActions,
   type TransportHandle
 } from "devnet/viem"
 import { describe, expect, it } from "tstyche"
-import { createTestClient, erc20Abi, publicActions, walletActions } from "viem"
+import { createTestClient, erc20Abi, publicActions, rpcSchema, walletActions } from "viem"
 import { mainnet, optimism } from "viem/chains"
 import { publicActionsL1, publicActionsL2, walletActionsL1, walletActionsL2 } from "viem/op-stack"
 import { tempoActions } from "viem/tempo"
@@ -22,7 +23,14 @@ const holder = "0x0000000000000000000000000000000000000001"
 
 // The compositions viem infers without any cast, one per family, to check the factory's single cast against.
 const base = <const chain extends typeof op | typeof l1 | typeof tempo>(chain: chain) =>
-  createTestClient({ mode: "anvil", chain, transport, cacheTime: 0, pollingInterval: 50 })
+  createTestClient({
+    mode: "anvil",
+    chain,
+    transport,
+    rpcSchema: rpcSchema<DevnetRpcSchema>(),
+    cacheTime: 0,
+    pollingInterval: 50
+  })
     .extend(publicActions)
     .extend(walletActions)
     .extend(devnetActions())

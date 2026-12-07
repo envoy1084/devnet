@@ -393,3 +393,171 @@ export {
    */
   rollback
 } from "./actions/lifecycle.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type AnvilMetadata,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type AnvilNodeInfo,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  getBlobByHash,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  getBlobsByTransactionHash,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  metadata,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  nodeInfo
+} from "./actions/introspection.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type NodeSignedTransactionRequest,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  resend,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  sendRawTransactionConditional,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  sendTransactionSync,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type TransactionConditions
+} from "./actions/sends.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  callBundle,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type CallBundleResult,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type CallBundleTransactionResult,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  callMany,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type CallManyResult
+} from "./actions/simulation.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type CallTrace,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type CallTracerConfig,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  traceCall,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  traceTransaction
+} from "./actions/tracing.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type AnvilRpcSchema,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type DevnetRpcSchema,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type RawRpcSchema,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type TempoRpcSchema
+} from "./schema.ts"
+
+/**
+ * The Tempo actions behind `client.devnet.tempo`, standalone: `tempo.dealTip20(client, …)`.
+ *
+ * @stability unstable
+ * @category actions
+ * @since 0.0.1
+ */
+export * as tempo from "./actions/tempo.ts"

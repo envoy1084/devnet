@@ -15,6 +15,7 @@ import {
   createTestClient,
   type PublicActions,
   publicActions,
+  rpcSchema,
   type TestActions,
   type TestRpcSchema,
   type WalletActions,
@@ -33,6 +34,7 @@ import {
 import { type TempoActions, tempoActions } from "viem/tempo"
 
 import { type DevnetActions, devnetActions, type TempoDevnetActions, tempoDevnetActions } from "./decorator.ts"
+import type { DevnetRpcSchema } from "./schema.ts"
 import type { DevnetTransport, Family } from "./transport.ts"
 
 /**
@@ -88,7 +90,13 @@ export type ClientFor<
   L1 extends boolean,
   chain extends Chain,
   account extends Account | undefined = undefined
-> = Client<DevnetTransport, chain, account, TestRpcSchema<"anvil">, ActionsFor<F, L1, chain, account>>
+> = Client<
+  DevnetTransport,
+  chain,
+  account,
+  [...TestRpcSchema<"anvil">, ...DevnetRpcSchema],
+  ActionsFor<F, L1, chain, account>
+>
 
 /**
  * The client of any devnet chain.
@@ -148,6 +156,7 @@ export function createDevnetClient<
     chain: parameters.chain,
     transport: parameters.transport,
     account: parameters.account,
+    rpcSchema: rpcSchema<DevnetRpcSchema>(),
     ...clientDefaults
   })
     .extend(publicActions)

@@ -2,12 +2,14 @@ import { createDevnetClient, type DevnetTransport, type ImpersonatedAccount, loc
 import { describe, expect, it } from "tstyche"
 import type { Address, Block, Hex, JsonRpcAccount, PrivateKeyAccount } from "viem"
 import { foundry, optimism } from "viem/chains"
+import { tempoLocalnet } from "viem/tempo/chains"
 
 declare const transport: DevnetTransport
 declare const account: PrivateKeyAccount
 const holder: Address = "0x0000000000000000000000000000000000000001"
 const l1 = localChain(foundry, { id: 31337, rpcUrl: "http://127.0.0.1:8545" })
 const op = localChain(optimism, { id: 901, rpcUrl: "http://127.0.0.1:8546" })
+const tempo = localChain(tempoLocalnet, { id: 4242, rpcUrl: "http://127.0.0.1:8547" })
 
 describe("client.devnet", () => {
   it("keeps the client's chain and account next to the actions", () => {
@@ -32,5 +34,22 @@ describe("client.devnet", () => {
     expect(client.devnet.dealErc20).type.not.toBeCallableWith({ token: holder, amount: BigInt(1) })
     expect(client.devnet.addBalance).type.not.toBeCallableWith({ address: holder, value: 1 })
     expect(client.devnet.dumpState()).type.toBe<Promise<Hex>>()
+  })
+
+  it("has the tempo namespace on Tempo clients only", () => {
+    const ethereum = createDevnetClient({ chain: l1, transport })
+    const tempoClient = createDevnetClient({ chain: tempo, transport, family: "tempo" })
+
+    expect(tempoClient.devnet.tempo.getLatest).type.toBeCallableWith()
+    expect(ethereum.devnet).type.not.toHaveProperty("tempo")
+  })
+
+  it("types the raw namespaces of client.request", () => {
+    const client = createDevnetClient({ chain: l1, transport })
+
+    expect(client.request({ method: "ots_getContractCreator", params: [holder] })).type.toBe<
+      Promise<{ hash: `0x${string}`; creator: Address } | null>
+    >()
+    expect(client.request).type.not.toBeCallableWith({ method: "ots_getContractCreator", params: [1] })
   })
 })
