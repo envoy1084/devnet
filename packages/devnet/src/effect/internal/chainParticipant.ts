@@ -105,6 +105,11 @@ export const chainParticipant = (
         ? request(chain, "anvil_removeBlockTimestampInterval")
         : request(chain, "anvil_setBlockTimestampInterval", [interval])
 
+      // Impersonation is node state, not snapshot state: whatever a test left impersonated stops here.
+      const impersonated = [...chain.transport.impersonations.keys()]
+      chain.transport.impersonations.clear()
+      for (const address of impersonated) yield* request(chain, "anvil_stopImpersonatingAccount", [address])
+
       const head = yield* chain.use((client) => client.getBlock())
       if (head.hash !== token.head.hash) {
         return yield* failed(

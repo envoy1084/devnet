@@ -57,6 +57,7 @@ describe("DevnetError", () => {
       | "IsolationFailed"
       | "ClockDiverged"
       | "ClockBackwards"
+      | "FundingFailed"
       | "UserOperationFailed"
       | "BundlerFailed"
       | "RelayFailed"

@@ -241,10 +241,30 @@ export interface Handle<out Name extends string = string, out Client = DevnetCli
   readonly setBalance: (
     params: { readonly address: Address; readonly value: bigint }
   ) => Effect.Effect<void, DevnetError.DevnetError>
-  /** Impersonates an address until the scope closes. */
+  /**
+   * Impersonates an address until the scope closes. With `lendEther`, its balance is topped up for the scope and set
+   * back to exactly what it was afterwards.
+   */
   readonly impersonate: (
-    params: { readonly address: Address }
+    params: { readonly address: Address; readonly lendEther?: bigint | undefined }
   ) => Effect.Effect<JsonRpcAccount, DevnetError.DevnetError, Scope.Scope>
+  /**
+   * Funds an address without a transaction: `ether` in wei, and exact `tokens` balances (by token address) with
+   * `fundErc20`'s strategies. With `mine`, mines a block afterwards.
+   */
+  readonly fund: (params: {
+    readonly address: Address
+    readonly ether?: bigint | undefined
+    readonly tokens?: Readonly<Record<Address, bigint>> | undefined
+    readonly mine?: boolean | undefined
+  }) => Effect.Effect<void, DevnetError.DevnetError>
+  /** Sets an ERC-20 allowance and checks it. */
+  readonly setAllowance: (params: {
+    readonly token: Address
+    readonly owner: Address
+    readonly spender: Address
+    readonly amount: bigint
+  }) => Effect.Effect<void, DevnetError.DevnetError>
   readonly dealErc20: (
     params: { readonly token: Address; readonly to: Address; readonly amount: bigint }
   ) => Effect.Effect<void, DevnetError.DevnetError>

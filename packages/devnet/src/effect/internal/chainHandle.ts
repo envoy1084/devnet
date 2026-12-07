@@ -182,6 +182,8 @@ export const makeHandle = (side: ViemSide, members: {
     setBalance: (params: Parameters<typeof Verbs.setBalance>[1]) => Verbs.setBalance(client, params),
     impersonate: (params: Parameters<typeof Verbs.impersonate>[1]) => Verbs.impersonate(client, params),
     dealErc20: (params: Parameters<typeof Verbs.dealErc20>[1]) => Verbs.dealErc20(client, params),
+    fund: (params: Parameters<typeof Verbs.fund>[1]) => Verbs.fund(client, params),
+    setAllowance: (params: Parameters<typeof Verbs.setAllowance>[1]) => Verbs.setAllowance(client, params),
     send: (request: Parameters<typeof Verbs.send>[1]) => Verbs.send(client, request),
     simulateAt: (options: SimulateAtOptions) => use(client, (scoped) => simulateAt(scoped, options), "simulateAt")
   })

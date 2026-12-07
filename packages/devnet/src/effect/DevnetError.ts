@@ -718,6 +718,32 @@ export class IsolationFailed extends Data.TaggedError("IsolationFailed")<{
 }
 
 /**
+ * An ERC-20 balance or allowance could not be set by any strategy.
+ *
+ * @see {@link DevnetError} for the wrapper that carries this reason
+ *
+ * @stability unstable
+ * @category reasons
+ * @since 0.0.1
+ */
+export class FundingFailed extends Data.TaggedError("FundingFailed")<{
+  readonly token: string
+  readonly holder: string
+  /** The strategies tried, in order. */
+  readonly tried: ReadonlyArray<string>
+  readonly cause?: unknown
+}> {
+  /**
+   * Names the token, the holder and the strategies tried.
+   *
+   * @since 0.0.1
+   */
+  override get message(): string {
+    return `could not fund ${this.holder} with ${this.token} (tried ${Arr.join(this.tried, ", ")})`
+  }
+}
+
+/**
  * A clock move would take a chain back in time: anvil's block timestamps only increase.
  *
  * @see {@link DevnetError} for the wrapper that carries this reason
@@ -1039,6 +1065,7 @@ export type Reason =
   | IsolationFailed
   | ClockDiverged
   | ClockBackwards
+  | FundingFailed
   | UserOperationFailed
   | BundlerFailed
   | RelayFailed

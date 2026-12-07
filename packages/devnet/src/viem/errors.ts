@@ -123,3 +123,28 @@ export class TransactionRevertedError extends BaseError {
     this.frame = parameters.frame
   }
 }
+
+/**
+ * `fundErc20` could not set the balance with any strategy.
+ *
+ * @stability unstable
+ * @category errors
+ * @since 0.0.1
+ */
+export class FundingFailedError extends BaseError {
+  override name = "FundingFailedError"
+  readonly token: Address
+  readonly holder: Address
+  readonly tried: ReadonlyArray<string>
+
+  constructor(
+    parameters: { readonly token: Address; readonly holder: Address; readonly tried: ReadonlyArray<string> }
+  ) {
+    super(`Could not set the ${parameters.token} balance of ${parameters.holder}.`, {
+      details: `tried ${parameters.tried.join(", ")}`
+    })
+    this.token = parameters.token
+    this.holder = parameters.holder
+    this.tried = parameters.tried
+  }
+}

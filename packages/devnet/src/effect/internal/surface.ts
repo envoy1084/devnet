@@ -13,6 +13,7 @@ import type { ClientFor } from "../../viem/client.ts"
 import type * as Chain from "../Chain.ts"
 import type { DevnetError } from "../DevnetError.ts"
 import type * as Logs from "../Logs.ts"
+import type { DeriveOptions } from "./accounts.ts"
 import type { ChainConfig, FamilyName, OpFamily } from "./chainConfig.ts"
 import type { Devnet } from "./declaration.ts"
 import type { Manifest } from "./manifest.ts"
@@ -190,8 +191,14 @@ export interface PromiseClock<D> {
  */
 export interface DevnetMembers<D> extends AsyncDisposable {
   readonly id: IdOf<D>
-  /** The first declared chain's dev accounts. */
-  readonly accounts: ReadonlyArray<PrivateKeyAccount>
+  /** The first declared chain's dev accounts, and `derive` for a key of a test's own. */
+  readonly accounts: ReadonlyArray<PrivateKeyAccount> & {
+    /** Derives a key for a label and funds it (100 ether on every chain by default). Counterpart: `Accounts.derive`. */
+    readonly derive: (
+      label: string,
+      options?: DeriveOptions<ChainNames<D>> & PromiseTypes.CallOptions
+    ) => Promise<PrivateKeyAccount>
+  }
   readonly clientDefaults: { readonly cacheTime: 0; readonly pollingInterval: 50 }
   /** Every node's and module's log lines, or one chain's, until the devnet stops or `signal` aborts. */
   readonly logs: (

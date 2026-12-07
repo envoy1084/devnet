@@ -105,6 +105,16 @@ export const toReason = (error: ViemError, method: string): DevnetError.Reason =
     })
   }
 
+  const funding = named(chain, ["FundingFailedError"])
+  if (funding !== undefined) {
+    return new DevnetError.FundingFailed({
+      token: String(funding["token"]),
+      holder: String(funding["holder"]),
+      tried: (funding["tried"] as ReadonlyArray<string> | undefined) ?? [],
+      cause: error
+    })
+  }
+
   // devnet's own action errors explain their cause (a sync send that timed out because nothing mines), so they win
   // over the transport and RPC errors inside them.
   const action = named(chain, ["DevnetActionError"])

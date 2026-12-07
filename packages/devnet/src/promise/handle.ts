@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect"
 
 import type * as Chain from "../effect/Chain.ts"
 import type * as Devnet from "../effect/Devnet.ts"
+import { derive, type DeriveOptions } from "../effect/internal/accounts.ts"
 import type { SnapshotValue } from "../effect/internal/snapshotStore.ts"
 import { modulesOf } from "../effect/internal/startup.ts"
 import type { DevnetHandle } from "../effect/internal/surface.ts"
@@ -131,6 +132,8 @@ const chainHandle = (state: FacadeState, chain: Chain.Handle, fields: Readonly<R
     impersonate: (params, options) =>
       toAsyncDisposable(state, method("impersonate"), chain.impersonate(params), options),
     dealErc20: (params, options) => run(state, method("dealErc20"), chain.dealErc20(params), options),
+    fund: (params, options) => run(state, method("fund"), chain.fund(params), options),
+    setAllowance: (params, options) => run(state, method("setAllowance"), chain.setAllowance(params), options),
     send: (request, options) => run(state, method("send"), chain.send(request), options),
     simulateAt: (options, callOptions) => run(state, method("simulateAt"), chain.simulateAt(options), callOptions),
     snapshot: (options) => run(state, method("snapshot"), chain.snapshot, options),
@@ -166,10 +169,15 @@ export const makeDevnetHandle = <D extends Devnet.Devnet.Any>(
     }
     chains[name] = chainHandle(state, chain, fields)
   }
+  // `derive` is not enumerable, so the array still reads as the dev accounts.
+  const accounts = Object.defineProperty([...members.accounts], "derive", {
+    value: (label: string, options?: DeriveOptions & CallOptions) =>
+      run(state, "accounts.derive", derive(members as never, label, options), options)
+  })
   const facade = Object.assign(Object.create(DevnetProto), {
     id: members.identifier,
     chains,
-    accounts: members.accounts,
+    accounts,
     clientDefaults,
     ...chains
   })

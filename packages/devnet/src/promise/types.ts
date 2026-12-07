@@ -74,11 +74,29 @@ export interface ChainHandle<out Name extends string = string, out Client = Devn
     params: { readonly address: Address; readonly value: bigint },
     options?: CallOptions
   ) => Promise<void>
-  /** Impersonates an address until the returned account is disposed (`await using`) or the devnet stops. */
+  /**
+   * Impersonates an address until the returned account is disposed (`await using`) or the devnet stops. With
+   * `lendEther`, its balance is topped up meanwhile and set back exactly afterwards.
+   */
   readonly impersonate: (
-    params: { readonly address: Address },
+    params: { readonly address: Address; readonly lendEther?: bigint | undefined },
     options?: CallOptions
   ) => Promise<JsonRpcAccount & AsyncDisposable>
+  /** Funds an address without a transaction: `ether`, and exact `tokens` balances. Counterpart: `Chain.Handle.fund`. */
+  readonly fund: (
+    params: {
+      readonly address: Address
+      readonly ether?: bigint | undefined
+      readonly tokens?: Readonly<Record<Address, bigint>> | undefined
+      readonly mine?: boolean | undefined
+    },
+    options?: CallOptions
+  ) => Promise<void>
+  /** Sets an ERC-20 allowance and checks it. */
+  readonly setAllowance: (
+    params: { readonly token: Address; readonly owner: Address; readonly spender: Address; readonly amount: bigint },
+    options?: CallOptions
+  ) => Promise<void>
   readonly dealErc20: (
     params: { readonly token: Address; readonly to: Address; readonly amount: bigint },
     options?: CallOptions

@@ -207,6 +207,10 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
   [
     new DevnetError.ClockBackwards({ chain: "l1", latest: BigInt(200), target: BigInt(100) }),
     "chain l1 is already at 200, past 100"
+  ],
+  [
+    new DevnetError.FundingFailed({ token: "0xt", holder: "0xh", tried: ["anvil_dealERC20", "slot"] }),
+    "could not fund 0xh with 0xt (tried anvil_dealERC20, slot)"
   ]
 ]
 
@@ -216,7 +220,7 @@ describe("DevnetError", () => {
       assert.strictEqual(reason.message, message, reason._tag)
     }
 
-    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 37)
+    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 38)
   })
 
   it.effect("catchReason narrows to the matching reason", () =>

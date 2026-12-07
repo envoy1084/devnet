@@ -118,6 +118,12 @@ export {
   DevnetActionError,
   /**
    * @stability unstable
+   * @category errors
+   * @since 0.0.1
+   */
+  FundingFailedError,
+  /**
+   * @stability unstable
    * @category models
    * @since 0.0.1
    */
@@ -606,6 +612,48 @@ export {
    */
   type SimulateAtResult
 } from "./actions/simulateAt.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category utilities
+   * @since 0.0.1
+   */
+  balanceSlotOf,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type Erc20BalanceLocation,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type Erc20BalanceSlot,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  findErc20BalanceSlot
+} from "./actions/findErc20BalanceSlot.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  fundErc20,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type FundingStrategy
+} from "./actions/fundErc20.ts"
 
 /**
  * The Tempo actions behind `client.devnet.tempo`, standalone: `tempo.dealTip20(client, …)`.

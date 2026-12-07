@@ -3,11 +3,14 @@
  */
 import * as Effect from "effect/Effect"
 import type * as Scope from "effect/Scope"
-import { type Address, type Client, type JsonRpcAccount, numberToHex } from "viem"
+import { type Address, type Client, erc20Abi, type JsonRpcAccount, numberToHex } from "viem"
+import { getBalance, readContract } from "viem/actions"
 
-import { dealErc20 as viemDealErc20 } from "../../viem/actions/balances.ts"
+import { setErc20Allowance } from "../../viem/actions/balances.ts"
+import { fundErc20 } from "../../viem/actions/fundErc20.ts"
 import { impersonate as viemImpersonate } from "../../viem/actions/impersonation.ts"
 import { send as viemSend, type SendParameters, type SendReturnType } from "../../viem/actions/send.ts"
+import { FundingFailedError } from "../../viem/errors.ts"
 import { request } from "../../viem/internal/request.ts"
 import type * as DevnetError from "../DevnetError.ts"
 import { use } from "./chainUse.ts"
@@ -44,14 +47,66 @@ export const setBalance = (
   )
 
 /**
- * Sets an address's balance of an ERC-20 token.
+ * Sets an address's balance of an ERC-20 token, with `fundErc20`'s strategies.
  *
  * @internal
  */
 export const dealErc20 = (
   client: Client,
   options: { readonly token: Address; readonly to: Address; readonly amount: bigint }
-): Effect.Effect<void, DevnetError.DevnetError> => use(client, (scoped) => viemDealErc20(scoped, options), "dealErc20")
+): Effect.Effect<void, DevnetError.DevnetError> =>
+  use(client, (scoped) => fundErc20(scoped, options).then(() => undefined), "dealErc20")
+
+/**
+ * Funds an address without a transaction: ether with `anvil_setBalance`, tokens with `fundErc20`. With `mine`,
+ * mines a block afterwards, for services that read state by block number.
+ *
+ * @internal
+ */
+export const fund = (
+  client: Client,
+  parameters: {
+    readonly address: Address
+    readonly ether?: bigint | undefined
+    readonly tokens?: Readonly<Record<Address, bigint>> | undefined
+    readonly mine?: boolean | undefined
+  }
+): Effect.Effect<void, DevnetError.DevnetError> =>
+  use(client, async (scoped) => {
+    if (parameters.ether !== undefined) {
+      await request(scoped, "anvil_setBalance", [parameters.address, numberToHex(parameters.ether)])
+    }
+    for (const [token, amount] of Object.entries(parameters.tokens ?? {})) {
+      await fundErc20(scoped, { token: token as Address, to: parameters.address, amount })
+    }
+    if (parameters.mine === true) await request(scoped, "anvil_mine", ["0x1", "0x0"])
+  }, "fund")
+
+/**
+ * Sets the ERC-20 allowance `owner` gives `spender`, and checks it.
+ *
+ * @internal
+ */
+export const setAllowance = (
+  client: Client,
+  parameters: { readonly token: Address; readonly owner: Address; readonly spender: Address; readonly amount: bigint }
+): Effect.Effect<void, DevnetError.DevnetError> =>
+  use(client, async (scoped) => {
+    await setErc20Allowance(scoped, parameters)
+    const allowance = await readContract(scoped, {
+      address: parameters.token,
+      abi: erc20Abi,
+      functionName: "allowance",
+      args: [parameters.owner, parameters.spender]
+    })
+    if (allowance !== parameters.amount) {
+      throw new FundingFailedError({
+        token: parameters.token,
+        holder: parameters.owner,
+        tried: ["anvil_setERC20Allowance"]
+      })
+    }
+  }, "setAllowance")
 
 /**
  * Impersonates an address until the scope closes, sharing the reference count of the Promise-side `impersonate`.
@@ -61,12 +116,23 @@ export const dealErc20 = (
  */
 export const impersonate = (
   client: Client,
-  parameters: { readonly address: Address }
+  parameters: { readonly address: Address; readonly lendEther?: bigint | undefined }
 ): Effect.Effect<JsonRpcAccount, DevnetError.DevnetError, Scope.Scope> =>
   Effect.acquireRelease(
-    use(client, (scoped) => viemImpersonate(scoped, parameters), "impersonate"),
-    (account) => use(client, () => account.stop(), "stopImpersonating").pipe(Effect.catchCause(Effect.logWarning))
-  ).pipe(Effect.map(({ address, type }): JsonRpcAccount => ({ address, type })))
+    use(client, async (scoped) => {
+      const account = await viemImpersonate(scoped, { address: parameters.address })
+      if (parameters.lendEther === undefined) return { account, balance: undefined }
+      const balance = await getBalance(scoped, { address: parameters.address })
+      await request(scoped, "anvil_setBalance", [parameters.address, numberToHex(balance + parameters.lendEther)])
+      return { account, balance }
+    }, "impersonate"),
+    ({ account, balance }) =>
+      use(client, async (scoped) => {
+        // The exact balance from before the loan, whatever was spent meanwhile.
+        if (balance !== undefined) await request(scoped, "anvil_setBalance", [parameters.address, numberToHex(balance)])
+        await account.stop()
+      }, "stopImpersonating").pipe(Effect.catchCause(Effect.logWarning))
+  ).pipe(Effect.map(({ account }): JsonRpcAccount => ({ address: account.address, type: account.type })))
 
 /**
  * Sends a transaction and returns its receipt; a revert fails with `ContractReverted` naming the deepest failing call.
