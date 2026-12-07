@@ -1,8 +1,14 @@
 import type * as Effect from "effect/Effect"
 import type * as Types from "effect/Types"
 import type { Account, Address } from "viem"
+import type { PrivateKeyAccount } from "viem/accounts"
+import type { base, mainnet } from "viem/chains"
+import type { tempoLocalnet } from "viem/tempo/chains"
 
-import type { ClientFor, DevnetTransport, ViemChainFor } from "../../viem/internal/clientFor.ts"
+import type { LocalChain } from "../../viem/chain.ts"
+import type { ClientFor } from "../../viem/client.ts"
+import type { TransportHandle } from "../../viem/transport.ts"
+import type * as Chain from "../Chain.ts"
 import type { DevnetError } from "../DevnetError.ts"
 import type { ChainConfig, FamilyName, OpFamily } from "./chainConfig.ts"
 import type { Devnet } from "./declaration.ts"
@@ -50,11 +56,22 @@ type ParentsOfOpChains<Cs> = {
 /** @internal */
 export type IsParent<D, K extends string> = K extends ParentsOfOpChains<ChainsOf<D>> ? true : false
 
-/** @internal */
-export type ViemChainOf<D, K extends string> = ViemChainFor<FamilyOf<D, K>, ChainIdOf<D, K>>
+type TemplateFor<F> = F extends OpFamily ? typeof base : F extends "tempo" ? typeof tempoLocalnet : typeof mainnet
 
 /** @internal */
-export type ClientOf<D, K extends string> = ClientFor<FamilyOf<D, K>, IsParent<D, K>, ViemChainOf<D, K>>
+export type ViemChainOf<D, K extends string> = LocalChain<TemplateFor<FamilyOf<D, K>>, ChainIdOf<D, K>>
+
+/**
+ * The client of chain `K`: the real client type of its family, on its local chain, signing with a dev account.
+ *
+ * @internal
+ */
+export type ClientOf<D, K extends string> = ClientFor<
+  FamilyOf<D, K>,
+  IsParent<D, K>,
+  ViemChainOf<D, K>,
+  PrivateKeyAccount
+>
 
 /** @internal */
 export type ModulesOn<D, K extends string> = ModulesOf<D> extends infer M
@@ -110,7 +127,7 @@ export interface ChainHandle<D, K extends string> {
   readonly family: FamilyOf<D, K>
   readonly client: ClientOf<D, K>
   readonly chain: ViemChainOf<D, K>
-  readonly transport: DevnetTransport
+  readonly transport: TransportHandle
   readonly rpcUrl: string
   readonly wsUrl: string
   readonly contracts: ContractsOf<D, K>
@@ -118,26 +135,22 @@ export interface ChainHandle<D, K extends string> {
     f: (client: ClientOf<D, K>, signal: AbortSignal) => PromiseLike<A>,
     options?: { readonly signal?: AbortSignal | undefined }
   ) => Promise<A>
-  readonly mine: (params?: { readonly blocks?: number | undefined }) => Promise<void>
+  readonly mine: (
+    params?: { readonly blocks?: number | undefined; readonly interval?: number | undefined }
+  ) => Promise<void>
   readonly setBalance: (params: { readonly address: Address; readonly value: bigint }) => Promise<void>
 }
 
-/** @internal */
-export interface ChainService<D, K extends string> {
-  readonly name: K
+/**
+ * The Effect service of chain `K`: the running handle, with the chain's literal id, family, client and contracts.
+ *
+ * @internal
+ */
+export type ChainService<D, K extends string> = Chain.Handle<K, ClientOf<D, K>> & {
   readonly chainId: ChainIdOf<D, K>
   readonly family: FamilyOf<D, K>
-  readonly client: ClientOf<D, K>
   readonly chain: ViemChainOf<D, K>
-  readonly transport: DevnetTransport
-  readonly rpcUrl: string
-  readonly wsUrl: string
   readonly contracts: ContractsOf<D, K>
-  readonly use: <A>(f: (client: ClientOf<D, K>, signal: AbortSignal) => PromiseLike<A>) => Effect.Effect<A, DevnetError>
-  readonly mine: (params?: { readonly blocks?: number | undefined }) => Effect.Effect<void, DevnetError>
-  readonly setBalance: (
-    params: { readonly address: Address; readonly value: bigint }
-  ) => Effect.Effect<void, DevnetError>
 }
 
 /** @internal */

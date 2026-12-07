@@ -8,8 +8,22 @@
  * @stability unstable
  * @since 0.0.1
  */
+import * as Context from "effect/Context"
+import type * as Effect from "effect/Effect"
+import type * as Inspectable from "effect/Inspectable"
+import * as Predicate from "effect/Predicate"
+import type * as Scope from "effect/Scope"
+import type * as Stream from "effect/Stream"
+import type { Address, Chain as ViemChain, JsonRpcAccount } from "viem"
+import type { PrivateKeyAccount } from "viem/accounts"
+
+import type { SendParameters, SendReturnType } from "../viem/actions/send.ts"
+import type { DevnetClient } from "../viem/client.ts"
+import type { TransportHandle } from "../viem/transport.ts"
+import type * as DevnetError from "./DevnetError.ts"
 import * as ChainConfig from "./internal/chainConfig.ts"
 import { reservedModuleNames } from "./internal/reserved.ts"
+import type * as Logs from "./Logs.ts"
 
 /**
  * A chain declaration: its family, chain id, parent, hardfork, source and anvil's options.
@@ -147,3 +161,109 @@ export const isDeclaration: (u: unknown) => u is Declaration = ChainConfig.isCha
  * @since 0.0.1
  */
 export const reservedNames: ReadonlySet<string> = new Set(reservedModuleNames)
+
+const HandleTypeId = "~devnet/effect/Chain/Handle"
+
+/**
+ * Where a running chain is in its life.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Status =
+  | { readonly _tag: "Starting" }
+  | { readonly _tag: "Running" }
+  | { readonly _tag: "Restarting" }
+  | {
+    readonly _tag: "Crashed"
+    readonly exitCode: number | undefined
+    readonly signal: string | undefined
+    /** The last lines anvil printed. */
+    readonly tail: ReadonlyArray<string>
+  }
+  | { readonly _tag: "Stopped" }
+  /** Attached to a chain another process runs (`Devnet.layerAttach`): nothing to restart here. */
+  | { readonly _tag: "Attached" }
+
+/**
+ * A running chain: its viem client, its details, and Effect verbs for the anvil operations tests use most.
+ *
+ * **Details**
+ *
+ * `client` is a real viem test client with the family's actions and `client.devnet.*`; its account is the first dev
+ * account, so it can send without passing one. `use` runs viem calls as an effect: interrupting it aborts the
+ * requests, and viem errors become `DevnetError` reasons. The URLs stay the same across `restart`, so the client
+ * keeps working.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Handle<out Name extends string = string, out Client = DevnetClient> extends Inspectable.Inspectable {
+  readonly [HandleTypeId]: typeof HandleTypeId
+  readonly name: Name
+  /** The identifier of the devnet the chain belongs to. */
+  readonly devnet: string
+  readonly chainId: number
+  readonly family: ChainConfig.FamilyName
+  /** The hardfork anvil runs, as its flag value (`"prague"`, `"optimism:karst"`). */
+  readonly hardfork: string
+  readonly parent: string | undefined
+  readonly chain: ViemChain
+  readonly client: Client
+  /** The devnet transport's handle: the RPC log, the ABI registry, the URLs. */
+  readonly transport: TransportHandle
+  readonly rpcUrl: string
+  readonly wsUrl: string
+  /** The dev accounts, as local accounts, so sends are signed here and take the sync path. */
+  readonly accounts: ReadonlyArray<PrivateKeyAccount>
+  /** The node's log lines, redacted: the buffered ones, then new ones. */
+  readonly logs: Stream.Stream<Logs.LogLine>
+  readonly status: Effect.Effect<Status>
+  /** The current status, then every change. */
+  readonly statusChanges: Stream.Stream<Status>
+  /** Restarts the node on the same port from its declared source. */
+  readonly restart: Effect.Effect<void, DevnetError.DevnetError>
+  /** Runs viem calls as an effect; see the interface's details. */
+  readonly use: <A>(
+    f: (client: Client, signal: AbortSignal) => PromiseLike<A>
+  ) => Effect.Effect<A, DevnetError.DevnetError>
+  /** Mines `blocks` blocks (1 by default), `interval` seconds apart (0 by default). */
+  readonly mine: (
+    params?: { readonly blocks?: number | undefined; readonly interval?: number | undefined }
+  ) => Effect.Effect<void, DevnetError.DevnetError>
+  readonly setBalance: (
+    params: { readonly address: Address; readonly value: bigint }
+  ) => Effect.Effect<void, DevnetError.DevnetError>
+  /** Impersonates an address until the scope closes. */
+  readonly impersonate: (
+    params: { readonly address: Address }
+  ) => Effect.Effect<JsonRpcAccount, DevnetError.DevnetError, Scope.Scope>
+  readonly dealErc20: (
+    params: { readonly token: Address; readonly to: Address; readonly amount: bigint }
+  ) => Effect.Effect<void, DevnetError.DevnetError>
+  /** Sends a transaction and returns its receipt; a revert fails with `ContractReverted` naming the deepest call. */
+  readonly send: (request: SendParameters) => Effect.Effect<SendReturnType, DevnetError.DevnetError>
+}
+
+/**
+ * Checks whether a value is a running chain's handle.
+ *
+ * @stability unstable
+ * @category guards
+ * @since 0.0.1
+ */
+export const isHandle = (u: unknown): u is Handle => Predicate.hasProperty(u, HandleTypeId)
+
+/**
+ * The chain code runs against when it does not name one, provided with `layerCurrent`.
+ *
+ * @stability unstable
+ * @category services
+ * @since 0.0.1
+ */
+export class Current extends Context.Service<Current, Handle>()("devnet/Chain/Current") {}
+
+/** @internal */
+export const handleTypeId: typeof HandleTypeId = HandleTypeId

@@ -54,9 +54,9 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
     it.effect("sendTransactionSync returns a node-signed receipt in one request", () =>
       isolated(({ client, other }) =>
         Effect.gen(function*() {
-          yield* Verbs.setBalance(client, keyless, parseEther("1"))
+          yield* Verbs.setBalance(client, { address: keyless, value: parseEther("1") })
           const [receipt, sent] = yield* Effect.scoped(
-            Effect.flatMap(Verbs.impersonate(client, keyless), (whale) =>
+            Effect.flatMap(Verbs.impersonate(client, { address: keyless }), (whale) =>
               sentDuring(
                 client,
                 use(client, (c) => c.devnet.sendTransactionSync({ from: whale.address, to: other, value: BigInt(1) }))

@@ -90,7 +90,7 @@
     },
     {
       "files": [
-        "packages/devnet/src/effect/internal/{chainConfig,chainVerbs,declaration,moduleTypes,reserved,surface,typeError,validation}.ts",
+        "packages/devnet/src/effect/internal/{chainConfig,chainHandle,declaration,moduleTypes,reserved,surface,typeError,validation}.ts",
         "packages/devnet/src/viem/internal/clientFor.ts"
       ],
       "rules": {

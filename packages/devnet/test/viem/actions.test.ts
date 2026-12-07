@@ -49,9 +49,10 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
     it.effect("impersonate sends from a keyless address until its scope closes", () =>
       isolated(({ client, other }) =>
         Effect.gen(function*() {
-          yield* Verbs.setBalance(client, keyless, parseEther("1"))
+          yield* Verbs.setBalance(client, { address: keyless, value: parseEther("1") })
           const status = yield* Effect.scoped(
-            Effect.flatMap(Verbs.impersonate(client, keyless), (whale) => sendFrom(client, whale.address, other))
+            Effect.flatMap(Verbs.impersonate(client, { address: keyless }), (whale) =>
+              sendFrom(client, whale.address, other))
           )
           const after = yield* Effect.flip(sendFrom(client, keyless, other))
 
@@ -64,10 +65,10 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
     it.effect("a nested impersonation stays active until the outer scope closes", () =>
       isolated(({ client, other }) =>
         Effect.gen(function*() {
-          yield* Verbs.setBalance(client, keyless, parseEther("1"))
+          yield* Verbs.setBalance(client, { address: keyless, value: parseEther("1") })
           const whileOuter = yield* Effect.scoped(Effect.gen(function*() {
-            yield* Verbs.impersonate(client, keyless)
-            yield* Effect.scoped(Verbs.impersonate(client, keyless))
+            yield* Verbs.impersonate(client, { address: keyless })
+            yield* Effect.scoped(Verbs.impersonate(client, { address: keyless }))
             return yield* sendFrom(client, keyless, other)
           }))
           const afterOuter = yield* Effect.flip(sendFrom(client, keyless, other))
@@ -80,7 +81,7 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
     it.effect("setAutoImpersonate lets any address send", () =>
       isolated(({ client, other }) =>
         Effect.gen(function*() {
-          yield* Verbs.setBalance(client, keyless, parseEther("1"))
+          yield* Verbs.setBalance(client, { address: keyless, value: parseEther("1") })
           yield* use(client, (c) => c.devnet.setAutoImpersonate({ enabled: true }))
           const status = yield* sendFrom(client, keyless, other).pipe(
             Effect.ensuring(use(client, (c) => c.devnet.setAutoImpersonate({ enabled: false })).pipe(Effect.orDie))

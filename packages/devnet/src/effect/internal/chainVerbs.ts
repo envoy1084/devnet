@@ -35,10 +35,13 @@ export const mine = (
  */
 export const setBalance = (
   client: Client,
-  address: Address,
-  value: bigint
+  parameters: { readonly address: Address; readonly value: bigint }
 ): Effect.Effect<void, DevnetError.DevnetError> =>
-  use(client, (scoped) => request<void>(scoped, "anvil_setBalance", [address, numberToHex(value)]), "setBalance")
+  use(
+    client,
+    (scoped) => request<void>(scoped, "anvil_setBalance", [parameters.address, numberToHex(parameters.value)]),
+    "setBalance"
+  )
 
 /**
  * Sets an address's balance of an ERC-20 token.
@@ -58,10 +61,10 @@ export const dealErc20 = (
  */
 export const impersonate = (
   client: Client,
-  address: Address
+  parameters: { readonly address: Address }
 ): Effect.Effect<JsonRpcAccount, DevnetError.DevnetError, Scope.Scope> =>
   Effect.acquireRelease(
-    use(client, (scoped) => viemImpersonate(scoped, { address }), "impersonate"),
+    use(client, (scoped) => viemImpersonate(scoped, parameters), "impersonate"),
     (account) => use(client, () => account.stop(), "stopImpersonating").pipe(Effect.catchCause(Effect.logWarning))
   ).pipe(Effect.map(({ address, type }): JsonRpcAccount => ({ address, type })))
 

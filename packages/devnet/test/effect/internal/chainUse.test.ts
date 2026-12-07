@@ -37,7 +37,7 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
     it.effect("a transaction the sender cannot pay for fails with TransactionRejected", () =>
       isolated(({ client, other }) =>
         Effect.gen(function*() {
-          yield* Verbs.setBalance(client, client.account.address, parseEther("1"))
+          yield* Verbs.setBalance(client, { address: client.account.address, value: parseEther("1") })
           const error = yield* Effect.flip(use(client, (c) => c.sendTransaction({ to: other, value: parseEther("2") })))
 
           assert.strictEqual(error.reason._tag, "TransactionRejected")
@@ -82,7 +82,7 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
     it.effect("setBalance and dealErc20 set balances", () =>
       isolated(({ client, other, token }) =>
         Effect.gen(function*() {
-          yield* Verbs.setBalance(client, other, BigInt(42))
+          yield* Verbs.setBalance(client, { address: other, value: BigInt(42) })
           yield* Verbs.dealErc20(client, { token, to: other, amount: BigInt(9) })
           const balance = yield* use(client, (c) => c.getBalance({ address: other }))
           const tokens = yield* use(client, (c) =>

@@ -6,6 +6,7 @@ import type { Client } from "viem"
 
 import type { TransportHandle } from "../../viem/transport.ts"
 import * as DevnetError from "../DevnetError.ts"
+import { currentUseSpan } from "./rpcTracing.ts"
 import { isViemError, toReason, type ViemError } from "./viemError.ts"
 
 /**
@@ -39,16 +40,20 @@ export const use = <C extends Client, A>(
       new DevnetError.DevnetError({ module: "Chain", method: operation, chain, reason: toReason(cause, operation) })
     )
   // A rejection that is not a viem error stays a rejection, which `Effect.promise` turns into a defect.
-  return Effect.promise((signal) =>
-    f(client.scope({ signal }) as C, signal).then(
-      Effect.succeed,
-      (cause: unknown) => isViemError(cause) ? fail(cause) : Promise.reject(cause)
+  // The span is in AsyncLocalStorage while `f` runs, so per-request spans (`RpcTracing`) nest under it.
+  return Effect.flatMap(Effect.currentSpan.pipe(Effect.option), (span) =>
+    Effect.promise((signal) => {
+      const run = () => f(client.scope({ signal }) as C, signal)
+      const promise = span._tag === "Some" ? currentUseSpan.run(span.value, run) : run()
+      return promise.then(
+        Effect.succeed,
+        (cause: unknown) => isViemError(cause) ? fail(cause) : Promise.reject(cause)
+      )
+    })).pipe(
+      Effect.flatten,
+      Effect.withSpan(`viem.${operation}`, {
+        kind: "client",
+        attributes: chain === undefined ? {} : { "devnet.chain": chain }
+      })
     )
-  ).pipe(
-    Effect.flatten,
-    Effect.withSpan(`viem.${operation}`, {
-      kind: "client",
-      attributes: chain === undefined ? {} : { "devnet.chain": chain }
-    })
-  )
 }

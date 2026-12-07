@@ -1,0 +1,271 @@
+/**
+ * @since 0.0.1
+ */
+import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
+import * as FileSystem from "effect/FileSystem"
+import * as HttpClient from "effect/http/HttpClient"
+import * as Inspectable from "effect/Inspectable"
+import * as Path from "effect/Path"
+import * as Redacted from "effect/Redacted"
+import * as Ref from "effect/Ref"
+import * as Scope from "effect/Scope"
+import * as Semaphore from "effect/Semaphore"
+import * as Stream from "effect/Stream"
+import * as SubscriptionRef from "effect/SubscriptionRef"
+import type { Hex } from "viem"
+import { privateKeyToAccount } from "viem/accounts"
+
+import { localChain, mirrorChain } from "../../viem/chain.ts"
+import { createDevnetClient } from "../../viem/client.ts"
+import { devnetTransport, makeTransportHandle } from "../../viem/transport.ts"
+import * as Anvil from "../Anvil.ts"
+import * as Backend from "../Backend.ts"
+import * as Binary from "../Binary.ts"
+import { type Handle, handleTypeId, type Status } from "../Chain.ts"
+import type * as DevnetError from "../DevnetError.ts"
+import * as Source from "../Source.ts"
+import type { ChainConfig } from "./chainConfig.ts"
+import { use } from "./chainUse.ts"
+import * as Verbs from "./chainVerbs.ts"
+import type { DevnetOptions } from "./declaration.ts"
+import { RpcTracing, tracingHook } from "./rpcTracing.ts"
+
+/**
+ * What a chain node needs to start one chain of a devnet.
+ *
+ * @internal
+ */
+export interface ChainPlan {
+  readonly devnet: string
+  readonly name: string
+  readonly declaration: ChainConfig
+  /** The resolved chain id; `undefined` for a fork that keeps the upstream id. */
+  readonly chainId: number | undefined
+  readonly parentChainId: number | undefined
+  /** Another chain of the devnet settles on this one, so its client gets the L1 actions. */
+  readonly isParent: boolean
+  /** A directory of its own; each start (and restart) uses a fresh subdirectory. */
+  readonly directory: string
+  readonly options: DevnetOptions
+  /** Called after a crash and after a restart, so snapshots taken before are known to be stale. */
+  readonly onInvalidate: (cause: "crash" | "restart") => Effect.Effect<void>
+}
+
+/**
+ * A started chain: its handle, and what the manifest records about the node.
+ *
+ * @internal
+ */
+export interface RunningChain {
+  readonly handle: Handle
+  /** `anvil_metadata.instanceId` of the current node; it changes on restart. */
+  readonly instanceId: Effect.Effect<Hex>
+  readonly anvil: { readonly version: string; readonly commit: string | undefined }
+  /** The current node process. */
+  readonly node: Effect.Effect<Backend.NodeHandle>
+}
+
+/** The services a chain needs to (re)start its node. */
+type StartServices = Backend.Backend | Binary.Binary | FileSystem.FileSystem | Path.Path | HttpClient.HttpClient
+
+interface Generation {
+  readonly scope: Scope.Closeable
+  readonly instance: Anvil.Instance
+}
+
+const HandleProto = {
+  ...Inspectable.BaseProto,
+  [handleTypeId]: handleTypeId,
+  toJSON(this: Handle) {
+    return {
+      _id: "Chain.Handle",
+      devnet: this.devnet,
+      name: this.name,
+      chainId: this.chainId,
+      hardfork: this.hardfork,
+      rpcUrl: this.rpcUrl
+    }
+  }
+}
+
+const crashedStatus = (error: DevnetError.DevnetError): Status => {
+  const reason = error.reason
+  return reason._tag === "ProcessCrashed"
+    ? { _tag: "Crashed", exitCode: reason.exitCode, signal: reason.signal, tail: reason.outputTail.slice(-50) }
+    : { _tag: "Crashed", exitCode: undefined, signal: undefined, tail: [error.message] }
+}
+
+/**
+ * Starts one chain in the current scope and builds its handle.
+ *
+ * **Details**
+ *
+ * Each node lives in its own child scope, so `restart` can stop it and start the next on the same port while the
+ * transport, the client and the URLs stay. A watcher in that child scope turns an unexpected exit into a `Crashed`
+ * status; a restart closes the scope, and with it the watcher, before stopping the node, so a requested stop is
+ * never reported as a crash. When the outer scope closes, the transport refuses further requests first, then the
+ * node stops.
+ *
+ * @internal
+ */
+export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
+  const scope = yield* Effect.scope
+  // Restart runs later, from a fiber without these services, so they are captured one by one (a captured
+  // context would also carry this scope).
+  const backend = yield* Backend.Backend
+  const binary = yield* Binary.Binary
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const http = yield* HttpClient.HttpClient
+  const provideStart = <A, E>(effect: Effect.Effect<A, E, StartServices | Scope.Scope>, child: Scope.Scope) =>
+    effect.pipe(
+      Effect.provideService(Scope.Scope, child),
+      Effect.provideService(Backend.Backend, backend),
+      Effect.provideService(Binary.Binary, binary),
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+      Effect.provideService(HttpClient.HttpClient, http)
+    )
+
+  const { declaration, name } = plan
+  const anvilOptions = {
+    ...declaration.anvil,
+    accounts: declaration.anvil.accounts ?? plan.options.accounts
+  }
+  let generation = 0
+  const launch = Effect.fnUntraced(function*(port: number | undefined) {
+    generation++
+    const child = yield* Scope.fork(scope)
+    const config: Anvil.Config = {
+      chain: name,
+      family: declaration.definition,
+      hardfork: declaration.hardfork,
+      chainId: plan.chainId,
+      source: declaration.source,
+      options: port === undefined ? anvilOptions : { ...anvilOptions, server: { ...anvilOptions.server, port } },
+      timestampInterval: declaration.timestampInterval,
+      directory: path.join(plan.directory, `run-${generation}`)
+    }
+    const instance = yield* provideStart(Anvil.start(config, { binary: plan.options.anvil?.binary }), child).pipe(
+      Effect.onError(() => Scope.close(child, Exit.void))
+    )
+    return { scope: child, instance } satisfies Generation
+  })
+
+  const first = yield* launch(undefined)
+  const current = yield* Ref.make<Generation>(first)
+  const status = yield* SubscriptionRef.make<Status>({ _tag: "Starting" })
+
+  const watch = (next: Generation) =>
+    Effect.forkIn(
+      next.instance.node.crashed.pipe(
+        Effect.catch((error) =>
+          SubscriptionRef.set(status, crashedStatus(error)).pipe(
+            Effect.andThen(Effect.logError(`chain ${name} crashed`, error.message)),
+            Effect.andThen(plan.onInvalidate("crash"))
+          )
+        )
+      ),
+      next.scope
+    )
+  yield* watch(first)
+
+  const { instance } = first
+  const tracing = yield* RpcTracing
+  const services = yield* Effect.context<never>()
+  const transport = makeTransportHandle({
+    rpcUrl: instance.rpcUrl,
+    wsUrl: instance.wsUrl,
+    chain: name,
+    chainId: instance.chainId,
+    family: declaration.family,
+    devnet: plan.devnet,
+    onRequest: tracing ? tracingHook(services, name) : undefined
+  })
+  const accounts = instance.accounts.map((account) => privateKeyToAccount(Redacted.value(account.privateKey)))
+  const viemChain = Source.isFork(declaration.source)
+    ? mirrorChain(declaration.viemChain, {
+      rpcUrl: instance.rpcUrl,
+      wsUrl: instance.wsUrl,
+      id: instance.chainId,
+      sourceId: plan.parentChainId,
+      forkBlock: declaration.source.blockNumber
+    })
+    : localChain(declaration.viemChain, {
+      id: instance.chainId,
+      rpcUrl: instance.rpcUrl,
+      wsUrl: instance.wsUrl,
+      sourceId: plan.parentChainId
+    })
+  const client = createDevnetClient({
+    chain: viemChain,
+    transport: devnetTransport(transport),
+    family: declaration.family,
+    l1: plan.isParent,
+    account: accounts[0]
+  })
+  // Registered after the first node, so it runs before that node's scope closes: requests are refused first.
+  yield* Effect.addFinalizer(() =>
+    SubscriptionRef.set(status, { _tag: "Stopped" }).pipe(Effect.andThen(Effect.sync(() => transport.close())))
+  )
+
+  const readInstanceId = use(client, (c) => c.devnet.metadata(), "metadata").pipe(
+    Effect.map((metadata) => metadata.instanceId)
+  )
+  const instanceId = yield* Ref.make<Hex>(yield* readInstanceId)
+  yield* SubscriptionRef.set(status, { _tag: "Running" })
+
+  const lock = yield* Semaphore.make(1)
+  const restart = lock.withPermits(1)(
+    Effect.gen(function*() {
+      const previous = yield* Ref.get(current)
+      yield* SubscriptionRef.set(status, { _tag: "Restarting" })
+      yield* Scope.close(previous.scope, Exit.void)
+      const next = yield* launch(previous.instance.port)
+      yield* Ref.set(current, next)
+      yield* watch(next)
+      yield* Ref.set(instanceId, yield* readInstanceId)
+      yield* SubscriptionRef.set(status, { _tag: "Running" })
+      yield* plan.onInvalidate("restart")
+    }).pipe(
+      Effect.tapError((error) => SubscriptionRef.set(status, crashedStatus(error))),
+      Effect.withSpan("Chain.restart", { attributes: { "devnet.chain": name } })
+    )
+  )
+
+  const handle: Handle = Object.assign(Object.create(HandleProto), {
+    name,
+    devnet: plan.devnet,
+    chainId: instance.chainId,
+    family: declaration.family,
+    hardfork: instance.hardfork.flag,
+    parent: declaration.parent,
+    chain: viemChain,
+    client,
+    transport,
+    rpcUrl: instance.rpcUrl,
+    wsUrl: instance.wsUrl,
+    accounts,
+    logs: Stream.unwrap(Effect.map(Ref.get(current), (live) => live.instance.node.logs.lines)),
+    status: SubscriptionRef.get(status),
+    statusChanges: SubscriptionRef.changes(status),
+    restart,
+    use: <A>(f: (scoped: typeof client, signal: AbortSignal) => PromiseLike<A>) =>
+      use(client, (scoped, signal) => Promise.resolve(f(scoped, signal))),
+    mine: (params?: Parameters<typeof Verbs.mine>[1]) => Verbs.mine(client, params),
+    setBalance: (params: Parameters<typeof Verbs.setBalance>[1]) => Verbs.setBalance(client, params),
+    impersonate: (params: Parameters<typeof Verbs.impersonate>[1]) => Verbs.impersonate(client, params),
+    dealErc20: (params: Parameters<typeof Verbs.dealErc20>[1]) => Verbs.dealErc20(client, params),
+    send: (request: Parameters<typeof Verbs.send>[1]) => Verbs.send(client, request)
+  })
+  return {
+    handle,
+    instanceId: Ref.get(instanceId),
+    node: Effect.map(Ref.get(current), (live) => live.instance.node),
+    anvil: {
+      version: instance.capabilities.binary.versionText,
+      commit: instance.capabilities.binary.commit
+    }
+  } satisfies RunningChain
+})
