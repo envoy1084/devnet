@@ -86,7 +86,8 @@ const contractReverted = (
 
 /**
  * Turns a viem error into the reason of a `DevnetError`, by walking its `cause` chain by name: a revert anywhere wins,
- * then a node's rejection of the transaction, then a transport failure, then a JSON-RPC error code.
+ * then a node's rejection of the transaction, then a devnet action error, then a transport failure, then a JSON-RPC
+ * error code.
  *
  * @internal
  */
@@ -100,6 +101,17 @@ export const toReason = (error: ViemError, method: string): DevnetError.Reason =
     return new DevnetError.TransactionRejected({
       kind: rejections[rejection["name"] as keyof typeof rejections],
       description: optionalString(rejection["shortMessage"]) ?? error.shortMessage,
+      cause: error
+    })
+  }
+
+  // devnet's own action errors explain their cause (a sync send that timed out because nothing mines), so they win
+  // over the transport and RPC errors inside them.
+  const action = named(chain, ["DevnetActionError"])
+  if (action !== undefined) {
+    return new DevnetError.ViemFailed({
+      errorName: "DevnetActionError",
+      description: optionalString(action["shortMessage"]) ?? error.shortMessage,
       cause: error
     })
   }

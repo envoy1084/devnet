@@ -115,7 +115,19 @@ export {
    * @category errors
    * @since 0.0.1
    */
-  DevnetActionError
+  DevnetActionError,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type RevertFrame,
+  /**
+   * @stability unstable
+   * @category errors
+   * @since 0.0.1
+   */
+  TransactionRevertedError
 } from "./errors.ts"
 
 export {
@@ -552,6 +564,27 @@ export {
    */
   type TempoRpcSchema
 } from "./schema.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  send,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type SendParameters,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type SendReturnType
+} from "./actions/send.ts"
 
 /**
  * The Tempo actions behind `client.devnet.tempo`, standalone: `tempo.dealTip20(client, …)`.

@@ -7,6 +7,7 @@ import { type Address, type Client, type JsonRpcAccount, numberToHex } from "vie
 
 import { dealErc20 as viemDealErc20 } from "../../viem/actions/balances.ts"
 import { impersonate as viemImpersonate } from "../../viem/actions/impersonation.ts"
+import { send as viemSend, type SendParameters, type SendReturnType } from "../../viem/actions/send.ts"
 import { request } from "../../viem/internal/request.ts"
 import type * as DevnetError from "../DevnetError.ts"
 import { use } from "./chainUse.ts"
@@ -63,3 +64,11 @@ export const impersonate = (
     use(client, (scoped) => viemImpersonate(scoped, { address }), "impersonate"),
     (account) => use(client, () => account.stop(), "stopImpersonating").pipe(Effect.catchCause(Effect.logWarning))
   ).pipe(Effect.map(({ address, type }): JsonRpcAccount => ({ address, type })))
+
+/**
+ * Sends a transaction and returns its receipt; a revert fails with `ContractReverted` naming the deepest failing call.
+ *
+ * @internal
+ */
+export const send = (client: Client, request: SendParameters): Effect.Effect<SendReturnType, DevnetError.DevnetError> =>
+  use(client, (scoped) => viemSend(scoped, request), "send")

@@ -5,7 +5,7 @@
  * @stability unstable
  * @since 0.0.1
  */
-import { BaseError } from "viem"
+import { type Address, BaseError, type Hex, type TransactionReceipt } from "viem"
 
 /**
  * A request through the client of a devnet that was stopped. The node's port may already belong to another
@@ -50,5 +50,76 @@ export class DevnetActionError extends BaseError {
       metaMessages: parameters.hint === undefined ? undefined : [parameters.hint]
     })
     this.kind = parameters.kind
+  }
+}
+
+/**
+ * The deepest call frame of a reverted transaction, decoded with the ABI registry.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface RevertFrame {
+  /** The contract that reverted. */
+  readonly to: Address
+  /** Its label in the ABI registry. */
+  readonly label: string | undefined
+  /** The function called on it, when its ABI is registered. */
+  readonly functionName: string | undefined
+  /** The custom error, `"Error"` or `"Panic"`, when the revert data decodes. */
+  readonly errorName: string | undefined
+  readonly args: ReadonlyArray<unknown> | undefined
+  /** The message of `Error(string)`, or what a panic code means. */
+  readonly reason: string | undefined
+  /** The raw revert data. */
+  readonly data: Hex | undefined
+  /** How many calls deep the frame is; the transaction's own call is 0. */
+  readonly depth: number
+}
+
+const formatArgument = (argument: unknown): string =>
+  typeof argument === "bigint" ? String(argument) : typeof argument === "string" ? argument : JSON.stringify(argument)
+
+const describeRevert = (frame: RevertFrame): string => {
+  const target = frame.label ?? frame.to
+  const call = frame.functionName === undefined ? target : `${target}.${frame.functionName}`
+  const revert = frame.errorName === undefined
+    ? frame.reason ?? frame.data ?? "without a reason"
+    : frame.errorName === "Error" || frame.errorName === "Panic"
+    ? `${frame.errorName}: ${frame.reason}`
+    : `${frame.errorName}(${(frame.args ?? []).map(formatArgument).join(", ")})`
+  return `${call}: ${revert}`
+}
+
+/**
+ * A transaction sent by `send` was mined and reverted. `frame` is the deepest failing call, decoded; it is
+ * `undefined` when the transaction could not be traced, and the revert is still reported.
+ *
+ * @stability unstable
+ * @category errors
+ * @since 0.0.1
+ */
+export class TransactionRevertedError extends BaseError {
+  override name = "TransactionRevertedError"
+  readonly receipt: TransactionReceipt
+  readonly frame: RevertFrame | undefined
+
+  constructor(parameters: {
+    readonly receipt: TransactionReceipt
+    readonly frame: RevertFrame | undefined
+    readonly cause?: Error | undefined
+  }) {
+    super(
+      parameters.frame === undefined
+        ? `Transaction ${parameters.receipt.transactionHash} reverted.`
+        : `Transaction reverted: ${describeRevert(parameters.frame)}`,
+      {
+        cause: parameters.cause,
+        metaMessages: [`hash: ${parameters.receipt.transactionHash}`, `block: ${parameters.receipt.blockNumber}`]
+      }
+    )
+    this.receipt = parameters.receipt
+    this.frame = parameters.frame
   }
 }

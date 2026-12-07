@@ -13,6 +13,7 @@ import { getBlobByHash, getBlobsByTransactionHash, metadata, nodeInfo } from "./
 import { dumpState, reorg, rollback } from "./actions/lifecycle.ts"
 import { getIntervalMining, getMiningPaused, mineAt, mineDetailed, setMiningPaused } from "./actions/mining.ts"
 import { clearTxpool, dropAllTransactions, getTxpoolContentFrom, removePoolTransactions } from "./actions/pool.ts"
+import { send } from "./actions/send.ts"
 import { resend, sendRawTransactionConditional, sendTransactionSync } from "./actions/sends.ts"
 import { callBundle, callMany } from "./actions/simulation.ts"
 import * as Tempo from "./actions/tempo.ts"
@@ -54,7 +55,8 @@ const actions = {
   callMany,
   callBundle,
   traceTransaction,
-  traceCall
+  traceCall,
+  send
 }
 
 const tempoActions = {

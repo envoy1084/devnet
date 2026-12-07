@@ -1,4 +1,10 @@
-import { createDevnetClient, type DevnetTransport, type ImpersonatedAccount, localChain } from "devnet/viem"
+import {
+  createDevnetClient,
+  type DevnetTransport,
+  type ImpersonatedAccount,
+  localChain,
+  type SendReturnType
+} from "devnet/viem"
 import { describe, expect, it } from "tstyche"
 import type { Address, Block, Hex, JsonRpcAccount, PrivateKeyAccount } from "viem"
 import { foundry, optimism } from "viem/chains"
@@ -34,6 +40,13 @@ describe("client.devnet", () => {
     expect(client.devnet.dealErc20).type.not.toBeCallableWith({ token: holder, amount: BigInt(1) })
     expect(client.devnet.addBalance).type.not.toBeCallableWith({ address: holder, value: 1 })
     expect(client.devnet.dumpState()).type.toBe<Promise<Hex>>()
+  })
+
+  it("send takes viem's transaction fields and the mining mode", () => {
+    const client = createDevnetClient({ chain: l1, transport, account })
+
+    expect(client.devnet.send({ to: holder, value: BigInt(1), mine: "now" })).type.toBe<Promise<SendReturnType>>()
+    expect(client.devnet.send).type.not.toBeCallableWith({ to: holder, mine: "later" })
   })
 
   it("has the tempo namespace on Tempo clients only", () => {
