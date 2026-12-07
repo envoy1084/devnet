@@ -32,6 +32,9 @@
       "devnet/effect": [
         "./packages/devnet/src/effect/index.ts"
       ],
+      "devnet/viem": [
+        "./packages/devnet/src/viem/index.ts"
+      ],
       "devnet/*": [
         "./packages/devnet/src/*.ts"
       ]

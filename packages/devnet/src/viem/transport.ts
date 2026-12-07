@@ -1,0 +1,196 @@
+/**
+ * The viem transport of a devnet chain.
+ *
+ * It sends JSON-RPC over HTTP like viem's `http` transport, with what tests need on top: no retries (a retry would
+ * send a raw transaction twice and hide a crashed node), a log of the last calls with secrets redacted, abort
+ * signals passed through to the request, and a guard that refuses every request once the devnet is stopped, since
+ * its port may already belong to another node. `client.transport.devnet` is the handle with the chain's details.
+ *
+ * @stability unstable
+ * @since 0.0.1
+ */
+import { type Client, createTransport, type EIP1193RequestFn, http, type Transport } from "viem"
+
+import { ClientClosedError } from "./errors.ts"
+import { type AbiRegistry, createAbiRegistry } from "./registry.ts"
+import { createRpcLog, type RpcLog } from "./rpcLog.ts"
+
+/**
+ * The chain families of devnet, as `devnet/effect`'s `Family` names them.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Family = "ethereum" | "opStack" | "base" | "tempo" | "monad" | "celo" | "custom"
+
+/**
+ * Runs around every request of a transport, for tracing; it must call `next` once.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type RequestHook = (
+  call: { readonly method: string; readonly params?: unknown },
+  next: () => Promise<unknown>
+) => Promise<unknown>
+
+/**
+ * What a devnet transport knows about its chain, on `client.transport.devnet`.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface TransportHandle {
+  /** The devnet's identifier; `undefined` for a transport made on its own. */
+  readonly devnet: string | undefined
+  /** The chain's name in the devnet, such as `"app"`. */
+  readonly chain: string
+  readonly chainId: number
+  readonly family: Family
+  readonly rpcUrl: string
+  readonly wsUrl: string | undefined
+  readonly registry: AbiRegistry
+  readonly rpcLog: RpcLog
+  readonly closed: boolean
+  readonly request: EIP1193RequestFn
+  /** How many times each address (lowercase) is impersonated, so nested impersonations stop once. */
+  readonly impersonations: Map<string, number>
+  /** Stops the transport: every later request throws `ClientClosedError` without being sent. */
+  readonly close: () => void
+}
+
+/**
+ * A viem transport whose `value.devnet` is the chain's handle.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type DevnetTransport = Transport<"devnet", { readonly devnet: TransportHandle }>
+
+const errorDetails = (error: unknown) => {
+  const value = error as { readonly code?: unknown; readonly shortMessage?: unknown; readonly message?: unknown }
+  return {
+    code: typeof value.code === "number" ? value.code : undefined,
+    message: typeof value.shortMessage === "string"
+      ? value.shortMessage
+      : typeof value.message === "string"
+      ? value.message
+      : String(error)
+  }
+}
+
+/**
+ * Creates the handle of a devnet transport for a node at `rpcUrl`.
+ *
+ * **Details**
+ *
+ * The handle owns the RPC log (200 calls by default) and the ABI registry. `onRequest` runs around every request;
+ * the Effect side uses it for per-call spans.
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
+ */
+export function makeTransportHandle(parameters: {
+  readonly rpcUrl: string
+  readonly wsUrl?: string | undefined
+  readonly chain: string
+  readonly chainId: number
+  readonly family?: Family | undefined
+  readonly devnet?: string | undefined
+  readonly registry?: AbiRegistry | undefined
+  readonly logSize?: number | undefined
+  readonly timeout?: number | undefined
+  readonly onRequest?: RequestHook | undefined
+}): TransportHandle {
+  const inner = http(parameters.rpcUrl, { retryCount: 0, batch: false, timeout: parameters.timeout ?? 30_000 })({
+    retryCount: 0
+  }).request
+  const rpcLog = createRpcLog(parameters.logSize)
+  let closed = false
+
+  const request = (async (args, options) => {
+    if (closed) throw new ClientClosedError({ chain: parameters.chain, method: args.method })
+    const done = rpcLog.start(args.method, args.params)
+    const next = () => inner(args, options)
+    try {
+      const result = parameters.onRequest === undefined ? await next() : await parameters.onRequest(args, next)
+      done("ok")
+      return result
+    } catch (error) {
+      done(options?.signal?.aborted === true ? "aborted" : "error", errorDetails(error))
+      throw error
+    }
+  }) as EIP1193RequestFn
+
+  return {
+    devnet: parameters.devnet,
+    chain: parameters.chain,
+    chainId: parameters.chainId,
+    family: parameters.family ?? "ethereum",
+    rpcUrl: parameters.rpcUrl,
+    wsUrl: parameters.wsUrl,
+    registry: parameters.registry ?? createAbiRegistry(),
+    rpcLog,
+    get closed() {
+      return closed
+    },
+    request,
+    impersonations: new Map(),
+    close: () => {
+      closed = true
+    }
+  }
+}
+
+/**
+ * Creates the viem transport of a handle: no retries, the handle's request, and `value.devnet` set to the handle.
+ *
+ * **Example** (A client on a devnet chain)
+ *
+ * ```ts
+ * import { createTestClient, publicActions } from "viem"
+ * import { foundry } from "viem/chains"
+ * import { devnetTransport, makeTransportHandle } from "devnet/viem"
+ *
+ * const handle = makeTransportHandle({ rpcUrl: "http://127.0.0.1:8545", chain: "l1", chainId: 31337 })
+ * const client = createTestClient({ mode: "anvil", chain: foundry, transport: devnetTransport(handle), cacheTime: 0 })
+ *   .extend(publicActions)
+ *
+ * client.transport.devnet.rpcLog.tail(10)
+ * ```
+ *
+ * @stability unstable
+ * @category transports
+ * @since 0.0.1
+ */
+export function devnetTransport(
+  handle: TransportHandle,
+  config?: { readonly timeout?: number | undefined }
+): DevnetTransport {
+  return () =>
+    createTransport({
+      key: "devnet",
+      name: `devnet:${handle.devnet ?? "-"}/${handle.chain}`,
+      type: "devnet",
+      // Retries would send a raw transaction twice and hide a crashed node; client settings cannot turn them on.
+      retryCount: 0,
+      timeout: config?.timeout ?? 30_000,
+      request: handle.request
+    }, { devnet: handle })
+}
+
+/**
+ * Checks whether a client sends through a devnet transport.
+ *
+ * @stability unstable
+ * @category guards
+ * @since 0.0.1
+ */
+export function isDevnetTransport(client: Client): boolean {
+  return client.transport.type === "devnet"
+}

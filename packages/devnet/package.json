@@ -32,11 +32,14 @@
     "./package.json": "./package.json",
     ".": "./src/index.ts",
     "./effect": "./src/effect/index.ts",
+    "./viem": "./src/viem/index.ts",
     "./*": "./src/*.ts",
     "./internal/*": null,
     "./effect/internal/*": null,
+    "./viem/internal/*": null,
     "./index": null,
-    "./effect/index": null
+    "./effect/index": null,
+    "./viem/index": null
   },
   "files": [
     "src/**/*.ts",
@@ -54,11 +57,14 @@
       "./package.json": "./package.json",
       ".": "./dist/index.js",
       "./effect": "./dist/effect/index.js",
+      "./viem": "./dist/viem/index.js",
       "./*": "./dist/*.js",
       "./internal/*": null,
       "./effect/internal/*": null,
+      "./viem/internal/*": null,
       "./index": null,
-      "./effect/index": null
+      "./effect/index": null,
+      "./viem/index": null
     }
   },
   "scripts": {
