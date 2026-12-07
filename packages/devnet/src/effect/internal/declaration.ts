@@ -1,8 +1,12 @@
 import * as Context from "effect/Context"
+import * as Inspectable from "effect/Inspectable"
 import * as Pipeable from "effect/Pipeable"
+
+import type { AccountsOptions } from "../AnvilOptions.ts"
 
 import type { ChainRecord } from "./chainConfig.ts"
 import type { AnyModule } from "./moduleTypes.ts"
+import { validateChains, validateModules } from "./names.ts"
 import type {
   ChainNames,
   ChainServiceId,
@@ -16,6 +20,18 @@ import type { CheckChains, CheckModules } from "./validation.ts"
 
 const TypeId = "~devnet/effect/Devnet"
 
+/**
+ * Which anvil a devnet runs and what every chain's dev accounts are.
+ *
+ * @since 0.0.1
+ */
+export interface DevnetOptions {
+  /** An anvil binary to use instead of the one devnet resolves. */
+  readonly anvil?: { readonly binary?: string | undefined } | undefined
+  /** Dev accounts for every chain that does not set its own `anvil.accounts`. */
+  readonly accounts?: Pick<AccountsOptions, "count" | "mnemonic" | "balance"> | undefined
+}
+
 /** @internal */
 export type Merge<A, B> = {
   readonly [K in keyof A | keyof B]: K extends keyof B ? B[K] : K extends keyof A ? A[K] : never
@@ -25,16 +41,17 @@ export type Merge<A, B> = {
  * A devnet declaration: pure data, extendable as a class. The record form (`defineDevnet`) and the
  * builder (`make(id).add(...).enable(...)`) produce the same type and an equal value.
  *
- * @internal
+ * @since 0.0.1
  */
 export interface Devnet<Id extends string, Chains extends ChainRecord, Modules extends AnyModule>
-  extends Pipeable.Pipeable
+  extends Pipeable.Pipeable, Inspectable.Inspectable
 {
   new(_: never): {}
   readonly [TypeId]: typeof TypeId
   readonly identifier: Id
   readonly chains: Chains
   readonly modules: ReadonlyArray<Modules>
+  readonly options: DevnetOptions
   add<const A extends ChainRecord>(
     chains: A & CheckChains<Merge<Chains, A>, Chains, A>
   ): Devnet<Id, Merge<Chains, A>, Modules>
@@ -48,25 +65,46 @@ export type AnyDevnet = Devnet<string, any, any>
 
 const Proto = {
   ...Pipeable.Prototype,
+  ...Inspectable.BaseProto,
   [TypeId]: TypeId,
   add(this: AnyDevnet, chains: ChainRecord) {
-    return makeDevnet(this.identifier, { ...this.chains, ...chains }, this.modules)
+    return makeDevnet(this.identifier, validateChains(this.chains, chains), this.modules, this.options)
   },
   enable(this: AnyDevnet, ...modules: ReadonlyArray<AnyModule>) {
-    return makeDevnet(this.identifier, this.chains, [...this.modules, ...modules])
+    return makeDevnet(this.identifier, this.chains, validateModules(this.chains, this.modules, modules), this.options)
+  },
+  toJSON(this: AnyDevnet) {
+    return {
+      _id: "Devnet",
+      identifier: this.identifier,
+      chains: Object.keys(this.chains),
+      modules: this.modules.map((module: AnyModule) => module.name)
+    }
   }
 }
 
-const makeDevnet = (identifier: string, chains: ChainRecord, modules: ReadonlyArray<AnyModule>): never => {
+const makeDevnet = (
+  identifier: string,
+  chains: ChainRecord,
+  modules: ReadonlyArray<AnyModule>,
+  options: DevnetOptions
+): never => {
+  // A function, so that `class Local extends Devnet.make("local").add(…) {}` works.
   function Devnet() {}
   Object.setPrototypeOf(Devnet, Proto)
-  return Object.assign(Devnet, { identifier, chains, modules }) as never
+  return Object.assign(Devnet, { identifier, chains, modules, options }) as never
 }
 
 /** @internal */
-export const make = <const Id extends string>(identifier: Id): Devnet<Id, {}, never> => makeDevnet(identifier, {}, [])
+export const make = <const Id extends string>(identifier: Id, options: DevnetOptions = {}): Devnet<Id, {}, never> =>
+  makeDevnet(identifier, {}, [], options)
 
-/** @internal */
+/**
+ * The record form. It is the builder underneath (`make(id, options).add(chains).enable(...modules)`), so both
+ * forms give equal values.
+ *
+ * @internal
+ */
 export const defineDevnet = <
   const Chains extends ChainRecord,
   const Id extends string = "devnet",
@@ -75,8 +113,14 @@ export const defineDevnet = <
   readonly id?: Id | undefined
   readonly chains: Chains & CheckChains<Chains, {}, Chains>
   readonly modules?: (Ms & CheckModules<Chains, Ms[number], Ms>) | undefined
-  readonly accounts?: { readonly count?: number | undefined; readonly mnemonic?: string | undefined } | undefined
-}): Devnet<Id, Chains, Ms[number]> => makeDevnet(config.id ?? "devnet", config.chains, config.modules ?? [])
+  readonly anvil?: DevnetOptions["anvil"]
+  readonly accounts?: DevnetOptions["accounts"]
+}): Devnet<Id, Chains, Ms[number]> => {
+  const declared = (make(config.id ?? "devnet", { anvil: config.anvil, accounts: config.accounts }) as AnyDevnet)
+    .add(config.chains as never)
+  const modules = (config.modules ?? []) as ReadonlyArray<AnyModule>
+  return (modules.length === 0 ? declared : declared.enable(...(modules as never))) as never
+}
 
 /** @internal */
 export const isDevnet = (u: unknown): u is AnyDevnet => typeof u === "function" && TypeId in u

@@ -140,7 +140,7 @@ export interface ProcessModule<
 /** @internal */
 export type AnyProcessModule = ProcessModule<string, Contribution, string, any, Capability>
 
-/** @internal */
+/** @since 0.0.1 */
 export type AnyModule = AnySetupModule | AnyProcessModule
 
 /** @internal */

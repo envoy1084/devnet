@@ -1,0 +1,179 @@
+import { assert, describe, it } from "@effect/vitest"
+import * as Chain from "devnet/effect/Chain"
+import * as Devnet from "devnet/effect/Devnet"
+import { canonicalJson } from "devnet/effect/internal/fingerprint"
+import { define as defineProcessModule, defineModule } from "devnet/effect/internal/moduleTypes"
+import * as Source from "devnet/effect/Source"
+import * as Redacted from "effect/Redacted"
+
+const sidecar = defineProcessModule()({ name: "sidecar" })
+const needsAa = defineProcessModule()({ name: "bundler", requires: ["aa"] })
+const tokens = defineModule({ name: "tokens", setup: () => ({ data: {} }) as never })
+const vault = defineModule({ name: "vault", dependsOn: [tokens.ref], setup: () => ({ data: {} }) as never })
+
+// Declarations built at run time, so the runtime checks run where the type checks cannot.
+const dynamic = (chains: Record<string, unknown>) => Devnet.make("local").add(chains as never)
+const throwsDeclaration = (build: () => unknown, message: string) =>
+  assert.throws(build, Devnet.DeclarationError, message)
+
+describe("Devnet", () => {
+  describe("define", () => {
+    it("gives the same declaration as the builder", () => {
+      const record = Devnet.define({
+        id: "local",
+        chains: { l1: Chain.ethereum(), op: Chain.opStack({ parent: "l1" }) },
+        modules: [sidecar({ chains: ["op"] })]
+      })
+      const builder = Devnet.make("local")
+        .add({ l1: Chain.ethereum() })
+        .add({ op: Chain.opStack({ parent: "l1" }) })
+        .enable(sidecar({ chains: ["op"] }))
+
+      assert.strictEqual(Devnet.fingerprint(record), Devnet.fingerprint(builder))
+      assert.deepStrictEqual(Object.keys(record.chains), ["l1", "op"])
+      assert.deepStrictEqual(record.toJSON(), {
+        _id: "Devnet",
+        identifier: "local",
+        chains: ["l1", "op"],
+        modules: ["sidecar"]
+      })
+    })
+
+    it("defaults the identifier to devnet", () => {
+      assert.strictEqual(Devnet.define({ chains: { l1: Chain.ethereum() } }).identifier, "devnet")
+    })
+  })
+
+  describe("chain rules", () => {
+    it("rejects names that are not identifiers", () => {
+      throwsDeclaration(() => dynamic({ "a-b": Chain.ethereum() }), `devnet: chain name "a-b" must start with a letter`)
+      throwsDeclaration(() => dynamic({ "1x": Chain.ethereum() }), `devnet: chain name "1x" must start with a letter`)
+    })
+
+    it("rejects reserved names with the type error's text", () => {
+      throwsDeclaration(
+        // oxlint-disable-next-line unicorn/no-thenable -- the test checks that this name is refused
+        () => dynamic({ then: Chain.ethereum() }),
+        `devnet: chain name "then" is reserved by the devnet handle; rename the chain`
+      )
+      throwsDeclaration(() => dynamic({ snapshot: Chain.ethereum() }), `devnet: chain name "snapshot" is reserved`)
+    })
+
+    it("rejects a chain declared twice and a value that is not a declaration", () => {
+      throwsDeclaration(
+        () => dynamic({ l1: Chain.ethereum() }).add({ l1: Chain.ethereum() } as never),
+        `devnet: chain "l1" is already declared`
+      )
+      throwsDeclaration(() => dynamic({ l1: { family: "ethereum" } }), `devnet: chain "l1" is not a chain declaration`)
+    })
+
+    it("rejects undeclared and non-Ethereum parents", () => {
+      throwsDeclaration(
+        () => dynamic({ op: Chain.opStack({ parent: "l1" }) }),
+        `devnet: chain "op" has parent "l1", which is not declared`
+      )
+      throwsDeclaration(
+        () => dynamic({ t: Chain.tempo(), op: Chain.opStack({ parent: "t" }) }),
+        `devnet: chain "op" (opStack) needs an ethereum-family parent; "t" is tempo`
+      )
+    })
+
+    it("rejects two chains with the same explicit chain id", () => {
+      throwsDeclaration(
+        () => dynamic({ a: Chain.ethereum({ chainId: 7 }), b: Chain.monad({ chainId: 7 }) }),
+        `devnet: chains "a" and "b" both use chain id 7`
+      )
+    })
+  })
+
+  describe("module rules", () => {
+    const local = Devnet.make("local").add({ l1: Chain.ethereum(), t: Chain.tempo() })
+
+    it("rejects reserved and duplicate module names", () => {
+      const named = (name: string) => defineProcessModule()({ name })({ chains: ["l1"] })
+      throwsDeclaration(
+        () => local.enable(named("client") as never),
+        `devnet: module name "client" collides with a chain handle member`
+      )
+      throwsDeclaration(
+        () => local.enable(sidecar({ chains: ["l1"] })).enable(sidecar({ chains: ["t"] }) as never),
+        `devnet: module name "sidecar" is used twice`
+      )
+    })
+
+    it("rejects undeclared chains, missing dependencies and missing capabilities", () => {
+      throwsDeclaration(
+        () => local.enable(sidecar({ chains: ["op"] }) as never),
+        `devnet: module "sidecar" lists chain "op", which is not declared in chains`
+      )
+      throwsDeclaration(
+        () => local.enable(vault({ chains: ["l1"] }) as never),
+        `devnet: module "vault" depends on "tokens", which is not enabled on chain "l1"`
+      )
+      throwsDeclaration(
+        () => local.enable(needsAa({ chains: ["t"] }) as never),
+        `devnet: module "bundler" needs capability "aa", which chain "t" (tempo) does not have`
+      )
+    })
+
+    it("accepts a dependency enabled in the same call", () => {
+      const enabled = local.enable(tokens({ chains: ["l1"] }), vault({ chains: ["l1"] }))
+      assert.deepStrictEqual(enabled.modules.map((module) => module.name), ["tokens", "vault"])
+    })
+  })
+
+  describe("fingerprint", () => {
+    const fresh = () => Devnet.define({ chains: { l1: Chain.ethereum(), l2: Chain.ethereum() } })
+
+    it("is stable, and changes with the declaration", () => {
+      const hardfork = Devnet.define({ chains: { l1: Chain.ethereum({ hardfork: "cancun" }), l2: Chain.ethereum() } })
+
+      assert.match(Devnet.fingerprint(fresh()), /^[0-9a-f]{64}$/)
+      assert.strictEqual(Devnet.fingerprint(fresh()), Devnet.fingerprint(fresh()))
+      assert.notStrictEqual(Devnet.fingerprint(fresh()), Devnet.fingerprint(hardfork))
+    })
+
+    it("gives fresh chains distinct ids, explicit ids first", () => {
+      const ids = (declaration: Devnet.Devnet.Any) =>
+        (JSON.parse(canonicalJson(declaration)) as { chains: Array<{ chainId: number }> }).chains.map((c) => c.chainId)
+
+      assert.deepStrictEqual(ids(fresh()), [31337, 31338])
+      assert.deepStrictEqual(
+        ids(Devnet.define({ chains: { l1: Chain.ethereum(), l2: Chain.ethereum({ chainId: 31337 }) } })),
+        [31338, 31337]
+      )
+    })
+
+    it("never contains fork URLs, headers or redacted values", () => {
+      const declaration = Devnet.define({
+        chains: {
+          main: Chain.ethereum({
+            source: Source.fork({
+              url: "https://eth.example.com/v2/KEY0123456789",
+              headers: { authorization: "Bearer TOKEN0123456789" },
+              blockNumber: BigInt(100)
+            }),
+            anvil: { fork: { url: Redacted.make("https://other.example.com/SECRET0123456789") } } as never
+          })
+        }
+      })
+      const json = canonicalJson(declaration)
+
+      for (const secret of ["KEY0123456789", "TOKEN0123456789", "SECRET0123456789", "/v2/"]) {
+        assert.notInclude(json, secret)
+      }
+      assert.include(json, `"blockNumber":"100"`)
+    })
+  })
+
+  describe("reservedNames", () => {
+    it("covers the handle's members and JavaScript hazards", () => {
+      for (const name of ["then", "chains", "accounts", "snapshot", "status", "restart", "isolation", "__proto__"]) {
+        assert.isTrue(Devnet.reservedNames.has(name), name)
+      }
+      for (const name of ["client", "use", "send", "status", "restart"]) {
+        assert.isTrue(Chain.reservedNames.has(name), name)
+      }
+    })
+  })
+})

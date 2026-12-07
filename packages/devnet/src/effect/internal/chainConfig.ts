@@ -1,6 +1,15 @@
+/**
+ * @since 0.0.1
+ */
+import type { Chain } from "viem"
+
+import type { AnvilOptions } from "../AnvilOptions.ts"
+import * as Family from "../Family.ts"
+import * as Source from "../Source.ts"
+
 const ChainConfigTypeId = "~devnet/effect/Chain/Config"
 
-/** @internal */
+/** @since 0.0.1 */
 export type FamilyName = "ethereum" | "opStack" | "base" | "tempo" | "monad" | "celo" | "custom"
 
 /** @internal */
@@ -23,7 +32,12 @@ export type CapabilitiesOf<F extends FamilyName> = CapabilitiesByFamily[F]
 /** @internal */
 export type OpFamily = "opStack" | "base"
 
-/** @internal */
+/**
+ * One chain of a devnet declaration. The type parameters carry what the type checks need (family, chain id,
+ * parent); the other fields are what `Devnet.layer` starts anvil with.
+ *
+ * @since 0.0.1
+ */
 export interface ChainConfig<
   F extends FamilyName = FamilyName,
   Id extends number = number,
@@ -31,58 +45,108 @@ export interface ChainConfig<
 > {
   readonly [ChainConfigTypeId]: typeof ChainConfigTypeId
   readonly family: F
+  /** `undefined` until the devnet assigns one, or for a fork, which keeps the upstream chain's id. */
   readonly chainId: Id | undefined
   readonly parent: Parent
+  readonly definition: Family.Family.Any
+  /** A hardfork of the family, an alias, or `"mainnet"`. */
+  readonly hardfork: string
+  readonly source: Source.Source
+  readonly anvil: AnvilOptions
+  /** Seconds between block timestamps, or `"wall-clock"`. */
+  readonly timestampInterval: number | "wall-clock"
+  /** The viem chain the client starts from. */
+  readonly viemChain: Chain
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type ChainRecord = { readonly [name: string]: ChainConfig }
 
-/** @internal */
+/** @since 0.0.1 */
 export interface ChainOptions<Id extends number> {
+  /** The chain id; by default the family's, or the next free one when another chain already uses it. */
   readonly chainId?: Id | undefined
+  /** A hardfork of the family, an alias, or `"mainnet"` (the default). */
+  readonly hardfork?: string | undefined
+  /** Where the chain's state comes from: an empty genesis by default. */
+  readonly source?: Source.Source | undefined
+  /** anvil's options, grouped. */
+  readonly anvil?: AnvilOptions | undefined
+  /** Seconds between block timestamps (the family's block time by default), or `"wall-clock"`. */
+  readonly timestampInterval?: number | "wall-clock" | undefined
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export interface ChildChainOptions<Id extends number, Parent extends string | undefined> extends ChainOptions<Id> {
+  /** The chain this one settles on, which must be an ethereum-family chain of the same devnet. */
   readonly parent?: Parent | undefined
 }
 
 const makeConfig = <F extends FamilyName, Id extends number, Parent extends string | undefined>(
-  family: F,
-  chainId: Id | undefined,
-  parent: Parent
-): ChainConfig<F, Id, Parent> => ({ [ChainConfigTypeId]: ChainConfigTypeId, family, chainId, parent })
+  definition: Family.Family.Any,
+  options: ChainOptions<Id>,
+  parent: Parent,
+  defaults: { readonly hardfork?: string | undefined; readonly viemChain?: Chain | undefined } = {}
+): ChainConfig<F, Id, Parent> => ({
+  [ChainConfigTypeId]: ChainConfigTypeId,
+  family: definition.name as F,
+  chainId: options.chainId,
+  parent,
+  definition,
+  hardfork: options.hardfork ?? defaults.hardfork ?? "mainnet",
+  source: options.source ?? Source.empty(),
+  anvil: options.anvil ?? {},
+  timestampInterval: options.timestampInterval ?? definition.defaults.blockTimeSeconds,
+  viemChain: defaults.viemChain ?? definition.viemChain
+})
 
 /** @internal */
 export const ethereum = <const Id extends number = number>(options: ChainOptions<Id> = {}) =>
-  makeConfig("ethereum", options.chainId, undefined)
+  makeConfig<"ethereum", Id, undefined>(Family.ethereum, options, undefined)
 
 /** @internal */
 export const opStack = <const Id extends number = number, const Parent extends string | undefined = undefined>(
   options: ChildChainOptions<Id, Parent> = {}
-) => makeConfig("opStack", options.chainId, options.parent as Parent)
+) => makeConfig<"opStack", Id, Parent>(Family.opStack, options, options.parent as Parent)
 
 /** @internal */
 export const base = <const Id extends number = number, const Parent extends string | undefined = undefined>(
   options: ChildChainOptions<Id, Parent> = {}
-) => makeConfig("base", options.chainId, options.parent as Parent)
+) => makeConfig<"base", Id, Parent>(Family.base, options, options.parent as Parent)
 
 /** @internal */
 export const tempo = <const Id extends number = number>(options: ChainOptions<Id> = {}) =>
-  makeConfig("tempo", options.chainId, undefined)
+  makeConfig<"tempo", Id, undefined>(Family.tempo, options, undefined)
 
 /** @internal */
 export const monad = <const Id extends number = number>(options: ChainOptions<Id> = {}) =>
-  makeConfig("monad", options.chainId, undefined)
+  makeConfig<"monad", Id, undefined>(Family.monad, options, undefined)
 
 /** @internal */
 export const celo = <const Id extends number = number>(options: ChainOptions<Id> = {}) =>
-  makeConfig("celo", options.chainId, undefined)
+  makeConfig<"celo", Id, undefined>(Family.celo, options, undefined)
 
 /** @internal */
-export const custom = <const Id extends number = number>(options: ChainOptions<Id> = {}) =>
-  makeConfig("custom", options.chainId, undefined)
+export const custom = <const Id extends number = number>(
+  options: ChainOptions<Id> & { readonly family?: Family.Family.Any | undefined } = {}
+) =>
+  makeConfig<"custom", Id, undefined>(
+    options.family ?? Family.custom({ chain: Family.ethereum.viemChain }),
+    options,
+    undefined
+  )
+
+type PresetFamilyName<P extends Family.Preset> = P["family"]["name"] & FamilyName
+
+/** @internal */
+export const preset = <const P extends Family.Preset, const Parent extends string | undefined = undefined>(
+  preset: P,
+  options: Omit<ChildChainOptions<number, Parent>, "chainId" | "hardfork"> = {}
+): ChainConfig<PresetFamilyName<P>, P["chainId"], Parent> =>
+  makeConfig(preset.family, { ...options, chainId: preset.chainId }, options.parent as Parent, {
+    hardfork: preset.hardfork,
+    viemChain: preset.viemChain
+  })
 
 /** @internal */
 export const isChainConfig = (u: unknown): u is ChainConfig =>
