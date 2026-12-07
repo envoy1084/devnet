@@ -432,10 +432,37 @@ export const layerAttach = <D extends Devnet.Any>(
   self: D,
   manifest: Manifest
 ): Layer.Layer<Services<D>, DevnetError.DevnetError, FileSystem.FileSystem | Path.Path> =>
+  fromManifest(self, manifest, { _tag: "attach", manifest }, "Devnet.layerAttach")
+
+/**
+ * Starts a private devnet for the same declaration as `manifest`: new processes, new ports, its own isolation.
+ *
+ * **When to use**
+ *
+ * Use when a test file moves time, reorganises blocks or otherwise changes a chain in ways that would disturb the
+ * other files sharing a devnet.
+ *
+ * **Details**
+ *
+ * Chains start from the state the manifest's devnet was set up with, so setup does not run again; process modules
+ * start fresh (their mode is `"isolated"`), and `OnReady` hooks run for the private devnet. Until setup state is
+ * cached (plan 009), chains start from their declared sources.
+ *
+ * @stability unstable
+ * @category layers
+ * @since 0.0.1
+ */
+export const layerIsolated = <D extends Devnet.Any>(
+  self: D,
+  manifest: Manifest
+): Layer.Layer<Services<D>, DevnetError.DevnetError, Requirements<D>> =>
+  fromManifest(self, manifest, { _tag: "isolated" }, "Devnet.layerIsolated")
+
+const fromManifest = (self: Devnet.Any, manifest: Manifest, mode: Startup.Mode, span: string): never =>
   Layer.effectContext(
     Effect.suspend(() =>
       fingerprint(self) === manifest.fingerprint
-        ? Startup.start(self, { _tag: "attach", manifest })
+        ? Startup.start(self, mode)
         : Effect.die(
           new Error(
             `devnet: the manifest of devnet "${manifest.devnet}" was produced from a different declaration than "${self.identifier}"; restart the run`
@@ -443,6 +470,6 @@ export const layerAttach = <D extends Devnet.Any>(
         )
     ).pipe(
       Effect.map((started) => started.context),
-      Effect.withSpan("Devnet.layerAttach", { attributes: { "devnet.id": self.identifier } })
+      Effect.withSpan(span, { attributes: { "devnet.id": self.identifier } })
     )
   ) as never
