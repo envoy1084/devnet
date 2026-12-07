@@ -66,6 +66,8 @@ export const chainParticipant = (
 ): Isolation.Participant & {
   readonly snapshot: Effect.Effect<ChainToken, DevnetError.DevnetError>
   readonly live: () => ReadonlyArray<ChainToken>
+  /** Forgets every snapshot, after the node was restarted or reloaded and anvil forgot them too. */
+  readonly clear: () => void
 } => {
   // Oldest first; reverting to one drops every later one, as anvil does.
   const live: Array<ChainToken> = []
@@ -121,6 +123,7 @@ export const chainParticipant = (
     chains: [chain.name],
     snapshot,
     revert,
-    live: () => [...live]
+    live: () => [...live],
+    clear: () => void live.splice(0)
   }
 }

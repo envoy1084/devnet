@@ -25,6 +25,7 @@ import type * as DevnetError from "./DevnetError.ts"
 import * as ChainConfig from "./internal/chainConfig.ts"
 import { type AnyDevnet, chain as chainService } from "./internal/declaration.ts"
 import { reservedModuleNames } from "./internal/reserved.ts"
+import type { SnapshotValue } from "./internal/snapshotStore.ts"
 import type { ChainNames, ChainServiceId, IdOf } from "./internal/surface.ts"
 import type * as Logs from "./Logs.ts"
 
@@ -248,6 +249,10 @@ export interface Handle<out Name extends string = string, out Client = DevnetCli
   ) => Effect.Effect<void, DevnetError.DevnetError>
   /** Sends a transaction and returns its receipt; a revert fails with `ContractReverted` naming the deepest call. */
   readonly send: (request: SendParameters) => Effect.Effect<SendReturnType, DevnetError.DevnetError>
+  /** A snapshot of this chain only. */
+  readonly snapshot: Effect.Effect<SnapshotValue, DevnetError.DevnetError>
+  /** Reverts to a snapshot; the snapshot stays usable, the later ones are dropped. */
+  readonly revert: (snapshot: SnapshotValue) => Effect.Effect<void, DevnetError.DevnetError>
 }
 
 /**

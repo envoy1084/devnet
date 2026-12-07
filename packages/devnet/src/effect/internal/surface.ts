@@ -33,6 +33,7 @@ import type {
   SetupErrorOf,
   SetupRequirementsOf
 } from "./moduleTypes.ts"
+import type { SnapshotValue } from "./snapshotStore.ts"
 import type { DevnetTypeError } from "./typeError.ts"
 
 /** @since 0.0.1 */
@@ -175,6 +176,14 @@ export interface DevnetMembers<D> extends AsyncDisposable {
   readonly restart: (
     options?: PromiseTypes.CallOptions & { readonly chain?: ChainNames<D> | undefined }
   ) => Promise<void>
+  /** A snapshot of every chain and isolation participant. Counterpart: `Snapshot.take`. */
+  readonly snapshot: (options?: PromiseTypes.CallOptions) => Promise<SnapshotValue>
+  /** Reverts to a snapshot; the snapshot stays usable, later ones are dropped. */
+  readonly revert: (snapshot: SnapshotValue, options?: PromiseTypes.CallOptions) => Promise<void>
+  /** Reverts to the baseline taken when the devnet became ready. Counterpart: `Snapshot.reset`. */
+  readonly reset: (options?: PromiseTypes.CallOptions) => Promise<void>
+  /** A snapshot that reverts when disposed (`await using`). Counterpart: `Snapshot.scoped`. */
+  readonly isolate: (options?: PromiseTypes.CallOptions) => Promise<PromiseTypes.Isolation>
   /**
    * Stops every process of the devnet; every call returns the same promise. Iterators end, clients refuse further
    * requests, and later calls reject with `Disposed`. `await using` calls it.

@@ -56,6 +56,8 @@ export interface TransportHandle {
   readonly rpcLog: RpcLog
   readonly closed: boolean
   readonly request: EIP1193RequestFn
+  /** The methods of the requests sent and not yet settled, oldest first. */
+  readonly inFlight: () => ReadonlyArray<string>
   /** How many times each address (lowercase) is impersonated, so nested impersonations stop once. */
   readonly impersonations: Map<string, number>
   /** Stops the transport: every later request throws `ClientClosedError` without being sent. */
@@ -112,10 +114,14 @@ export function makeTransportHandle(parameters: {
   }).request
   const rpcLog = createRpcLog(parameters.logSize)
   let closed = false
+  const pending = new Map<number, string>()
+  let nextRequest = 0
 
   const request = (async (args, options) => {
     if (closed) throw new ClientClosedError({ chain: parameters.chain, method: args.method })
     const done = rpcLog.start(args.method, args.params)
+    const key = nextRequest++
+    pending.set(key, args.method)
     const next = () => inner(args, options)
     try {
       const result = parameters.onRequest === undefined ? await next() : await parameters.onRequest(args, next)
@@ -124,6 +130,8 @@ export function makeTransportHandle(parameters: {
     } catch (error) {
       done(options?.signal?.aborted === true ? "aborted" : "error", errorDetails(error))
       throw error
+    } finally {
+      pending.delete(key)
     }
   }) as EIP1193RequestFn
 
@@ -140,6 +148,7 @@ export function makeTransportHandle(parameters: {
       return closed
     },
     request,
+    inFlight: () => [...pending.values()],
     impersonations: new Map(),
     close: () => {
       closed = true

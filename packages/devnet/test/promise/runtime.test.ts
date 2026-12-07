@@ -101,7 +101,8 @@ describe("Promise handles", () => {
       )
 
       assert.strictEqual(await httpStatus(devnet.l1.sidecar.url, "/health"), 200)
-      assert.strictEqual(await devnet.l1.sidecar.snapshots(), 0)
+      // The baseline taken at startup covers the module's participant.
+      assert.strictEqual(await devnet.l1.sidecar.snapshots(), 1)
     })
   })
 })

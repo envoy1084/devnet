@@ -4,15 +4,18 @@
  * @stability unstable
  * @since 0.0.1
  */
+import * as Effect from "effect/Effect"
+
 import type * as Chain from "../effect/Chain.ts"
 import type * as Devnet from "../effect/Devnet.ts"
+import type { SnapshotValue } from "../effect/internal/snapshotStore.ts"
 import { modulesOf } from "../effect/internal/startup.ts"
 import type { DevnetHandle } from "../effect/internal/surface.ts"
 import { clientDefaults } from "../viem/client.ts"
 import { toAsyncDisposable } from "./internal/disposable.ts"
 import { iterate } from "./internal/iterate.ts"
 import { type FacadeState, run, stop } from "./internal/runtime.ts"
-import type { CallOptions, ChainHandle } from "./types.ts"
+import type { CallOptions, ChainHandle, Isolation } from "./types.ts"
 
 const DevnetHandleTypeId = "~devnet/promise/DevnetHandle"
 const ChainHandleTypeId = "~devnet/promise/ChainHandle"
@@ -43,6 +46,33 @@ const DevnetProto = {
   restart(this: object, options?: CallOptions & { readonly chain?: string | undefined }) {
     const { handle, state } = of(this)
     return run(state, "restart", handle.restart({ chain: options?.chain }), options)
+  },
+  snapshot(this: object, options?: CallOptions) {
+    const { handle, state } = of(this)
+    return run(state, "snapshot", handle.snapshot, options)
+  },
+  revert(this: object, snapshot: SnapshotValue, options?: CallOptions) {
+    const { handle, state } = of(this)
+    return run(state, "revert", handle.revert(snapshot), options)
+  },
+  reset(this: object, options?: CallOptions) {
+    const { handle, state } = of(this)
+    return run(state, "reset", handle.reset, options)
+  },
+  isolate(this: object, options?: CallOptions): Promise<Isolation> {
+    const { handle, state } = of(this)
+    return toAsyncDisposable(
+      state,
+      "isolate",
+      Effect.map(
+        Effect.acquireRelease(handle.snapshot, (snapshot) => Effect.orDie(handle.revert(snapshot))),
+        (snapshot) => ({
+          snapshot,
+          revert: (revertOptions?: CallOptions) => run(state, "isolate.revert", handle.revert(snapshot), revertOptions)
+        })
+      ),
+      options
+    )
   },
   stop(this: object) {
     return stop(of(this).state)
@@ -81,7 +111,9 @@ const chainHandle = (state: FacadeState, chain: Chain.Handle, fields: Readonly<R
     impersonate: (params, options) =>
       toAsyncDisposable(state, method("impersonate"), chain.impersonate(params), options),
     dealErc20: (params, options) => run(state, method("dealErc20"), chain.dealErc20(params), options),
-    send: (request, options) => run(state, method("send"), chain.send(request), options)
+    send: (request, options) => run(state, method("send"), chain.send(request), options),
+    snapshot: (options) => run(state, method("snapshot"), chain.snapshot, options),
+    revert: (snapshot, options) => run(state, method("revert"), chain.revert(snapshot), options)
   }
   for (const [key, value] of Object.entries(fields)) {
     if (key in facade) throw new Error(`devnet: a module adds "${key}" to chain "${chain.name}", which already has it`)

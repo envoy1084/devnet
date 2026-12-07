@@ -111,6 +111,12 @@ export * as Sidecar from "./Sidecar.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as Snapshot from "./Snapshot.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Source from "./Source.ts"
 
 /**

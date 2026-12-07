@@ -31,6 +31,7 @@ import type { AnyModule } from "./internal/moduleTypes.ts"
 import { DeclarationError as DeclarationErrorClass } from "./internal/names.ts"
 import { reservedChainNames } from "./internal/reserved.ts"
 import * as RpcTracingInternal from "./internal/rpcTracing.ts"
+import type { SnapshotValue } from "./internal/snapshotStore.ts"
 import * as Startup from "./internal/startup.ts"
 import type {
   ChainNames,
@@ -217,6 +218,12 @@ export interface HandleMembers<D> extends Inspectable.Inspectable {
     options?: { readonly chain?: Devnet.ChainName<D> | undefined }
   ) => Effect.Effect<void, DevnetError.DevnetError>
   readonly isolation: Isolation.Registry
+  /** A snapshot of every chain and isolation participant. */
+  readonly snapshot: Effect.Effect<SnapshotValue, DevnetError.DevnetError>
+  /** Reverts every participant of a snapshot; the snapshot stays usable, the later ones are dropped. */
+  readonly revert: (snapshot: SnapshotValue) => Effect.Effect<void, DevnetError.DevnetError>
+  /** Reverts to the baseline taken when the devnet became ready, reloading in place when a chain was broken. */
+  readonly reset: Effect.Effect<void, DevnetError.DevnetError>
   /** Describes the devnet for another process, which can attach to it with `layerAttach`. */
   readonly manifest: Effect.Effect<Manifest>
 }

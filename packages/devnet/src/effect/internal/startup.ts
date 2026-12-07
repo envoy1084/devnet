@@ -23,6 +23,7 @@ import { fingerprint } from "./fingerprint.ts"
 import { describe, type Manifest } from "./manifest.ts"
 import type { AnyProcessModule, ModuleInstance, ModuleRuntimeContext } from "./moduleTypes.ts"
 import { resolveChainIds } from "./names.ts"
+import { makeStore, type SnapshotValue, type Store, type StoreChain } from "./snapshotStore.ts"
 
 /**
  * Where devnets keep their files: each running devnet gets a fresh `<DataDir>/<identifier>-<random>` directory,
@@ -68,6 +69,22 @@ const modulesByHandle = new WeakMap<object, {
   readonly modules: ReadonlyArray<AnyProcessModule>
   readonly instances: ReadonlyMap<string, ModuleInstance>
 }>()
+
+const storesByHandle = new WeakMap<object, Store>()
+
+/**
+ * The snapshot store behind a devnet handle; `undefined` for an attached devnet.
+ *
+ * @internal
+ */
+export const storeOf = (handle: object): Store | undefined => storesByHandle.get(handle)
+
+const unsupportedIsolation = (devnet: string, method: string) =>
+  new DevnetError.DevnetError({
+    module: "Snapshot",
+    method,
+    reason: new DevnetError.Unsupported({ capability: method, engine: `attached devnet "${devnet}"` })
+  })
 
 /**
  * The process modules and their instances behind a devnet handle, for the Promise facade's module fields.
@@ -284,20 +301,35 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
     }), { concurrency, discard: true })
 
   // Participants register in declaration order once everything is up, so snapshots happen in a stable order.
+  const storeChains: Array<StoreChain> = []
   if (mode._tag !== "attach") {
     for (const name of names) {
-      yield* registry.register(chainParticipant(chains.get(name)!.handle, declarations[name]!.timestampInterval))
+      const declaration = declarations[name]!
+      const chainHandle = chains.get(name)!.handle
+      const participant = chainParticipant(chainHandle, declaration.timestampInterval)
+      yield* registry.register(participant)
+      storeChains.push({ name, handle: chainHandle, declaration, participant })
     }
   }
   for (const module of modules) {
     for (const participant of instances.get(module.name)!.participants ?? []) yield* registry.register(participant)
   }
 
+  const store = mode._tag === "attach"
+    ? undefined
+    : yield* makeStore({ devnet: identifier, registry, chains: storeChains })
+  const isolationOf = (method: string) =>
+    store === undefined ? Effect.fail(unsupportedIsolation(identifier, method)) : undefined
+
   // Fold module fields into the chain handles; the keyed chain services are the folded handles.
   const services: Record<string, Chain.Handle> = {}
   for (const name of names) {
     const base = chains.get(name)!.handle
-    const fields: Record<string, unknown> = { contracts: {} }
+    const fields: Record<string, unknown> = {
+      contracts: {},
+      snapshot: isolationOf("snapshot") ?? store!.take([`chain/${name}`]),
+      revert: (snapshot: SnapshotValue) => isolationOf("revert") ?? store!.revert(snapshot)
+    }
     for (const module of modules) {
       if (!module.chains.includes(name)) continue
       for (const [key, value] of Object.entries(instances.get(module.name)!.chain?.(name) ?? {})) {
@@ -328,6 +360,9 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
         { discard: true }
       ),
     isolation: registry,
+    snapshot: isolationOf("snapshot") ?? store!.take(),
+    revert: (snapshot: SnapshotValue) => isolationOf("revert") ?? store!.revert(snapshot),
+    reset: isolationOf("reset") ?? store!.reset,
     manifest: describe({
       identifier,
       fingerprint: fingerprint(devnet),
@@ -339,6 +374,7 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
   })
 
   modulesByHandle.set(handle, { modules, instances })
+  if (store !== undefined) storesByHandle.set(handle, store)
 
   let context = Context.makeUnsafe<never>(
     new Map<string, unknown>([
@@ -356,11 +392,16 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
   const hooks = yield* Isolation.OnReady
   const runHooks = Effect.forEach(hooks, (hook) => hook(registry), { discard: true })
   yield* runHooks
+  // The baseline is the state after the hooks: `reset` comes back to it.
+  yield* store!.establishBaseline
   // After startup, a failing hook cannot fail the layer any more: it is logged, and the next invalidation retries.
+  // A restart or crash loses every snapshot, so the baseline is taken again after the hooks.
   yield* Effect.forkIn(
     Effect.forever(
       PubSub.take(invalidations).pipe(
+        Effect.andThen(store!.invalidate),
         Effect.andThen(runHooks),
+        Effect.andThen(store!.establishBaseline),
         Effect.catchCause((cause) => Effect.logError("devnet: an OnReady hook failed after an invalidation", cause))
       )
     ),

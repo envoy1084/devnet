@@ -9,6 +9,7 @@ import type { PrivateKeyAccount } from "viem/accounts"
 
 import type * as Chain from "../effect/Chain.ts"
 import type { FamilyName } from "../effect/internal/chainConfig.ts"
+import type { SnapshotValue } from "../effect/internal/snapshotStore.ts"
 import type * as Logs from "../effect/Logs.ts"
 import type { SendParameters, SendReturnType } from "../viem/actions/send.ts"
 import type { DevnetClient } from "../viem/client.ts"
@@ -83,4 +84,21 @@ export interface ChainHandle<out Name extends string = string, out Client = Devn
   ) => Promise<void>
   /** Sends a transaction and returns its receipt; a revert rejects with `ContractReverted` naming the deepest call. */
   readonly send: (request: SendParameters, options?: CallOptions) => Promise<SendReturnType>
+  /** A snapshot of this chain only. Counterpart: `Chain.Handle.snapshot`. */
+  readonly snapshot: (options?: CallOptions) => Promise<SnapshotValue>
+  /** Reverts this chain to a snapshot; the snapshot stays usable, later ones are dropped. */
+  readonly revert: (snapshot: SnapshotValue, options?: CallOptions) => Promise<void>
+}
+
+/**
+ * A snapshot that reverts when disposed: `await using isolation = await devnet.isolate()`.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Isolation extends AsyncDisposable {
+  readonly snapshot: SnapshotValue
+  /** Reverts to the snapshot now; disposing reverts again. */
+  readonly revert: (options?: CallOptions) => Promise<void>
 }

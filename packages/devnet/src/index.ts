@@ -291,5 +291,24 @@ export {
    * @category models
    * @since 0.0.1
    */
-  type ChainHandle
+  type ChainHandle,
+  /**
+   * A snapshot that reverts when disposed, from `devnet.isolate()`.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type Isolation
 } from "./promise/types.ts"
+
+export {
+  /**
+   * A snapshot of a devnet, from `devnet.snapshot()`: plain data, safe to clone.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type Snapshot
+} from "./effect/Snapshot.ts"
