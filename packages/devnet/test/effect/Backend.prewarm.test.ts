@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer"
 import * as Path from "effect/Path"
 import * as Scope from "effect/Scope"
 
+import { rpc } from "../http.test-utils.ts"
 import { installedAnvil, isAlive, liveServices } from "../processes.test-utils.ts"
 
 const services = Layer.provideMerge(Backend.layerProcess, liveServices)
@@ -22,15 +23,6 @@ const anvilSpec = Effect.map(installedAnvil, (binary): Backend.Spec => ({
   port: { _tag: "Discover" },
   readiness: Readiness.all(Readiness.logLine(/^Listening on /), Readiness.rpc())
 }))
-
-const chainId = (url: string) =>
-  Effect.promise(() =>
-    fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] })
-    }).then((response) => response.json() as Promise<{ readonly result: string }>)
-  )
 
 // The pids recorded in pid files under a state directory.
 const recordedPids = Effect.fnUntraced(function*(directory: string) {
@@ -57,7 +49,7 @@ describe("Backend.prewarm", () => {
       const node = yield* pool.take
 
       assert.strictEqual(readyBeforeTake, 2)
-      assert.strictEqual((yield* chainId(node.rpcUrl)).result, "0x7a69")
+      assert.strictEqual(yield* rpc(node.rpcUrl, "eth_chainId"), "0x7a69")
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("take transfers each node to its taker's scope", () =>

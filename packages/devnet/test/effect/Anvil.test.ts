@@ -11,18 +11,10 @@ import * as Layer from "effect/Layer"
 import * as Result from "effect/Result"
 import * as net from "node:net"
 
+import { isRefused, rpc } from "../http.test-utils.ts"
 import { installedAnvil, isAlive, liveServices } from "../processes.test-utils.ts"
 
 const services = Layer.provideMerge(Backend.layerProcess, liveServices)
-
-const rpc = (url: string, method: string, params: ReadonlyArray<unknown> = []) =>
-  Effect.promise(() =>
-    fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
-    }).then((response) => response.json() as Promise<{ readonly result: unknown }>)
-  ).pipe(Effect.map((response) => response.result))
 
 // A config for a chain in a fresh temporary directory.
 const chain = Effect.fnUntraced(function*(overrides: Partial<Anvil.Config> = {}) {
@@ -152,7 +144,7 @@ describe("Anvil", () => {
       const anvil = yield* Effect.scoped(Anvil.start(config))
 
       assert.isFalse(isAlive(anvil.node.pid!))
-      const refused = yield* Effect.promise(() => fetch(anvil.rpcUrl).then(() => false, () => true))
+      const refused = yield* isRefused(anvil.rpcUrl)
       assert.isTrue(refused)
     }).pipe(Effect.scoped, Effect.provide(services)))
 })

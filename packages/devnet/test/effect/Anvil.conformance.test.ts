@@ -14,20 +14,12 @@ import * as http from "node:http"
 import * as net from "node:net"
 import * as zlib from "node:zlib"
 
+import { rpc } from "../http.test-utils.ts"
 import { liveServices } from "../processes.test-utils.ts"
 
 const services = Layer.provideMerge(Backend.layerProcess, liveServices)
 const table = Hardfork.tables.at(-1)!
 const donor = "0x00000000000000000000000000000000000d0d0d"
-
-const rpc = (url: string, method: string, params: ReadonlyArray<unknown> = []) =>
-  Effect.promise(() =>
-    fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
-    }).then((response) => response.json() as Promise<{ readonly result: unknown }>)
-  ).pipe(Effect.map((response) => response.result))
 
 const chain = Effect.fnUntraced(function*(name: string, overrides: Partial<Anvil.Config> = {}) {
   const fs = yield* FileSystem.FileSystem

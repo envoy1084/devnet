@@ -6,14 +6,10 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as net from "node:net"
 
+import { post, status } from "../http.test-utils.ts"
 import { fixture, isAlive, liveServices } from "../processes.test-utils.ts"
 
 const services = Layer.provideMerge(Sidecar.layerProcess, liveServices)
-
-const health = (url: string) => Effect.promise(() => fetch(new URL("/health", url)).then((response) => response.status))
-
-const post = (url: string, path: string) =>
-  Effect.promise(() => fetch(new URL(path, url), { method: "POST" }).then((response) => response.text()))
 
 // The RPC server fixture as a sidecar with one port named "rpc".
 const server = (
@@ -51,7 +47,7 @@ describe("Sidecar", () => {
       const handle = yield* sidecar.run(server("allocate"))
 
       assert.strictEqual(handle.endpoints["rpc"], `http://127.0.0.1:${handle.ports["rpc"]}`)
-      assert.strictEqual(yield* health(handle.endpoints["rpc"]!), 200)
+      assert.strictEqual(yield* status(handle.endpoints["rpc"]!, "/health"), 200)
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("discovers a port from the listening line", () =>
@@ -61,7 +57,7 @@ describe("Sidecar", () => {
       const handle = yield* sidecar.run(server("discover"))
 
       assert.isAbove(handle.ports["rpc"]!, 0)
-      assert.strictEqual(yield* health(handle.endpoints["rpc"]!), 200)
+      assert.strictEqual(yield* status(handle.endpoints["rpc"]!, "/health"), 200)
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("fails with PortUnavailable when a fixed port is taken", () =>
@@ -110,7 +106,7 @@ describe("Sidecar", () => {
 
         assert.notStrictEqual(after.pid, before.pid)
         assert.isFalse(isAlive(before.pid!))
-        assert.strictEqual(yield* health(after.endpoints["rpc"]!), 200)
+        assert.strictEqual(yield* status(after.endpoints["rpc"]!, "/health"), 200)
         assert.strictEqual(yield* sidecar.current, after)
       }).pipe(Effect.scoped, Effect.provide(services)))
 

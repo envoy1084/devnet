@@ -7,19 +7,11 @@ import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Layer from "effect/Layer"
 
+import { rpc } from "../http.test-utils.ts"
 import { liveServices } from "../processes.test-utils.ts"
 
 const services = Layer.provideMerge(Backend.layerProcess, liveServices)
 const sink = "0x00000000000000000000000000000000000d0d0d"
-
-const rpc = (url: string, method: string, params: ReadonlyArray<unknown> = []) =>
-  Effect.promise(() =>
-    fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
-    }).then((response) => response.json() as Promise<{ readonly result: unknown }>)
-  ).pipe(Effect.map((response) => response.result))
 
 interface Block {
   readonly number: string

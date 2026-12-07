@@ -6,6 +6,7 @@ import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 import * as net from "node:net"
 
+import { rpc } from "../http.test-utils.ts"
 import { anvilBinary, provideNode, spawn } from "../processes.test-utils.ts"
 
 // Holds a port for the rest of the scope, as another process would.
@@ -100,15 +101,9 @@ describe("Ports", () => {
         Effect.flatMap(Effect.fromOption),
         Effect.map((found) => found.value)
       )
-      const response = yield* Effect.promise(() =>
-        fetch(Ports.toUrl(listening), {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] })
-        }).then((response) => response.json())
-      )
+      const chainId = yield* rpc(Ports.toUrl(listening), "eth_chainId")
 
       assert.strictEqual(listening.host, "127.0.0.1")
-      assert.deepStrictEqual(response, { jsonrpc: "2.0", id: 1, result: "0x7a69" })
+      assert.strictEqual(chainId, "0x7a69")
     }).pipe(Effect.scoped, provideNode))
 })

@@ -15,22 +15,11 @@ import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import * as net from "node:net"
 
+import { isRefused, post, rpc } from "../http.test-utils.ts"
 import { fixtureBackend, fixtureSpec, installedAnvil, isAlive, liveServices } from "../processes.test-utils.ts"
 
 const fixtures = Layer.provideMerge(fixtureBackend, liveServices)
 const processes = Layer.provideMerge(Backend.layerProcess, liveServices)
-
-const rpc = (url: string, method: string) =>
-  Effect.promise(() =>
-    fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [] })
-    }).then((response) => response.json() as Promise<{ readonly result?: unknown }>)
-  )
-
-const post = (url: string, path: string) =>
-  Effect.promise(() => fetch(new URL(path, url), { method: "POST" }).then((response) => response.text()))
 
 // The first number printed after `prefix` in the logs, waiting for it if needed.
 const printed = (logs: Logs.Logs, prefix: string) =>
@@ -64,7 +53,7 @@ describe("Backend", () => {
 
         assert.match(node.rpcUrl, /^http:\/\/127\.0\.0\.1:\d+$/)
         assert.strictEqual(node.wsUrl, node.rpcUrl.replace("http", "ws"))
-        assert.strictEqual((yield* rpc(node.rpcUrl, "eth_chainId")).result, "0x7a69")
+        assert.strictEqual(yield* rpc(node.rpcUrl, "eth_chainId"), "0x7a69")
       }).pipe(Effect.scoped, Effect.provide(fixtures)))
 
     it.live("a crash before readiness fails with ProcessCrashed and the output tail", () =>
@@ -237,7 +226,7 @@ describe("Backend", () => {
           )
         })
 
-        assert.strictEqual((yield* rpc(node.rpcUrl, "eth_chainId")).result, "0x385")
+        assert.strictEqual(yield* rpc(node.rpcUrl, "eth_chainId"), "0x385")
         assert.include([...yield* Logs.tailText(node.logs)], `Listening on 127.0.0.1:${node.port}`)
         assert.isTrue(Option.getOrThrow(yield* node.memory) > 0)
         assert.isTrue(yield* node.isRunning)
@@ -250,7 +239,7 @@ describe("Backend", () => {
         const node = yield* Effect.scoped(backend.start(yield* anvilSpec()))
 
         assert.isFalse(isAlive(node.pid!))
-        const refused = yield* Effect.promise(() => fetch(node.rpcUrl).then(() => false, () => true))
+        const refused = yield* isRefused(node.rpcUrl)
         assert.isTrue(refused)
       }).pipe(Effect.provide(processes)))
   })

@@ -8,13 +8,11 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Ref from "effect/Ref"
 import * as Stream from "effect/Stream"
 
+import { post } from "../http.test-utils.ts"
 import { fixtureTarget, provideNode } from "../processes.test-utils.ts"
 
 const live = <A, E, R>(self: Effect.Effect<A, E, R>) =>
   self.pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer), provideNode)
-
-const exit = (url: string) =>
-  Effect.promise(() => fetch(new URL("/exit", url), { method: "POST" }).then((r) => r.text()))
 
 describe("Readiness", () => {
   it.live("logLine matches a line printed before the check subscribed", () =>
@@ -88,7 +86,7 @@ describe("Readiness", () => {
       const waiting = yield* Effect.forkChild(
         Effect.flip(Readiness.run(Readiness.rpc(), target, { timeout: "1 hour" }))
       )
-      yield* exit(endpoint)
+      yield* post(endpoint, "/exit")
       const error = yield* Fiber.join(waiting)
 
       assert.strictEqual(error.reason._tag, "ProcessCrashed")
