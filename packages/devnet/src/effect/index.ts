@@ -117,4 +117,10 @@ export * as Source from "./Source.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as StateFile from "./StateFile.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Units from "./Units.ts"

@@ -9,7 +9,13 @@ import type { RunningChain } from "./chainHandle.ts"
 import type { AnyProcessModule, ModuleInstance } from "./moduleTypes.ts"
 
 // `src/effect/internal` and `dist/effect/internal` are both three levels below the package root.
-const packageVersion: string = (createRequire(import.meta.url)("../../../package.json") as { version: string }).version
+/**
+ * The devnet package version, recorded in manifests and state files.
+ *
+ * @internal
+ */
+export const packageVersion: string =
+  (createRequire(import.meta.url)("../../../package.json") as { version: string }).version
 
 const Account = Schema.Struct({ address: Schema.String, privateKey: Schema.String })
 
