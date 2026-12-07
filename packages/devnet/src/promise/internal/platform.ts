@@ -4,6 +4,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as Digest from "effect/crypto/Digest"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import type * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 
 import * as Backend from "../../effect/Backend.ts"
@@ -17,7 +18,7 @@ import * as Sidecar from "../../effect/Sidecar.ts"
  *
  * @internal
  */
-export const nodePlatform = Layer.provideMerge(
+export const nodePlatform: Layer.Layer<NodePlatform> = Layer.provideMerge(
   Sidecar.layerProcess,
   Layer.provideMerge(
     Backend.layerProcess,
@@ -33,4 +34,11 @@ export const nodePlatform = Layer.provideMerge(
  *
  * @since 0.0.1
  */
-export type NodePlatform = Layer.Success<typeof nodePlatform>
+export type NodePlatform =
+  | Sidecar.Sidecar
+  | Backend.Backend
+  | Binary.Binary
+  | Ports.Ports
+  | NodeServices.NodeServices
+  | HttpClient.HttpClient
+  | Digest.Digest
