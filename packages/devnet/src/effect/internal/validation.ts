@@ -14,7 +14,7 @@ type ParentProblem<All extends ChainRecord, K extends string, C> = C extends Cha
 /**
  * Checks a record of chains: reserved names, names already declared, and parents.
  *
- * @internal
+ * @since 0.0.1
  */
 export type CheckChains<All extends ChainRecord, Existing, A extends ChainRecord> = {
   readonly [K in keyof A]: K extends ReservedChainName
@@ -91,7 +91,7 @@ type ModuleProblem<Chains extends ChainRecord, All, Earlier, M> = NameOf<M> exte
  * replaced by `{ name: DevnetTypeError<message> }`, so the diagnostic names the module and the rule.
  * Duplicate names and contract labels are reported on the later module only.
  *
- * @internal
+ * @since 0.0.1
  */
 export type CheckModules<Chains extends ChainRecord, All, A extends ReadonlyArray<unknown>, Existing = never> = {
   readonly [I in keyof A]: [ModuleProblem<Chains, All, Existing | Prefix<A, I>[number], A[I]>] extends [never] ? A[I]

@@ -14,7 +14,7 @@ const opFamilies: ReadonlyArray<string> = ["opStack", "base"]
  * A declaration that breaks a rule the types also check: thrown when the devnet is declared, with the same text
  * the type error prints, so a declaration built dynamically fails as early and as clearly.
  *
- * @internal
+ * @since 0.0.1
  */
 export class DeclarationError extends Error {
   override readonly name = "DeclarationError"

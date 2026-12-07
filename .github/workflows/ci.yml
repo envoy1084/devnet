@@ -79,6 +79,9 @@ jobs:
         env:
           DEVNET_TEST_DIST: "1"
       - run: pnpm pack:check
+      # Last: it turns stripInternal on in tsconfig.base.json, as the release does, and rebuilds.
+      - name: Check the publish build, with internal declarations stripped
+        run: pnpm release:build
 
   test:
     name: Test (Node ${{ matrix.node || 'from .node-version' }})

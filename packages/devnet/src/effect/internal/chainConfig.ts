@@ -15,7 +15,7 @@ export type FamilyName = "ethereum" | "opStack" | "base" | "tempo" | "monad" | "
 /** @since 0.0.1 */
 export type Capability = "aa" | "deposit" | "blobs" | "tempoTransactions"
 
-/** @internal */
+/** @since 0.0.1 */
 export interface CapabilitiesByFamily {
   readonly ethereum: "aa" | "blobs"
   readonly opStack: "aa" | "deposit"
@@ -26,10 +26,10 @@ export interface CapabilitiesByFamily {
   readonly custom: "aa"
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type CapabilitiesOf<F extends FamilyName> = CapabilitiesByFamily[F]
 
-/** @internal */
+/** @since 0.0.1 */
 export type OpFamily = "opStack" | "base"
 
 /**
@@ -100,33 +100,33 @@ const makeConfig = <F extends FamilyName, Id extends number, Parent extends stri
   viemChain: defaults.viemChain ?? definition.viemChain
 })
 
-/** @internal */
+/** @since 0.0.1 */
 export const ethereum = <const Id extends number = number>(options: ChainOptions<Id> = {}) =>
   makeConfig<"ethereum", Id, undefined>(Family.ethereum, options, undefined)
 
-/** @internal */
+/** @since 0.0.1 */
 export const opStack = <const Id extends number = number, const Parent extends string | undefined = undefined>(
   options: ChildChainOptions<Id, Parent> = {}
 ) => makeConfig<"opStack", Id, Parent>(Family.opStack, options, options.parent as Parent)
 
-/** @internal */
+/** @since 0.0.1 */
 export const base = <const Id extends number = number, const Parent extends string | undefined = undefined>(
   options: ChildChainOptions<Id, Parent> = {}
 ) => makeConfig<"base", Id, Parent>(Family.base, options, options.parent as Parent)
 
-/** @internal */
+/** @since 0.0.1 */
 export const tempo = <const Id extends number = number>(options: ChainOptions<Id> = {}) =>
   makeConfig<"tempo", Id, undefined>(Family.tempo, options, undefined)
 
-/** @internal */
+/** @since 0.0.1 */
 export const monad = <const Id extends number = number>(options: ChainOptions<Id> = {}) =>
   makeConfig<"monad", Id, undefined>(Family.monad, options, undefined)
 
-/** @internal */
+/** @since 0.0.1 */
 export const celo = <const Id extends number = number>(options: ChainOptions<Id> = {}) =>
   makeConfig<"celo", Id, undefined>(Family.celo, options, undefined)
 
-/** @internal */
+/** @since 0.0.1 */
 export const custom = <const Id extends number = number>(
   options: ChainOptions<Id> & { readonly family?: Family.Family.Any | undefined } = {}
 ) =>
@@ -138,7 +138,7 @@ export const custom = <const Id extends number = number>(
 
 type PresetFamilyName<P extends Family.Preset> = P["family"]["name"] & FamilyName
 
-/** @internal */
+/** @since 0.0.1 */
 export const preset = <const P extends Family.Preset, const Parent extends string | undefined = undefined>(
   preset: P,
   options: Omit<ChildChainOptions<number, Parent>, "chainId" | "hardfork"> = {}
@@ -148,6 +148,6 @@ export const preset = <const P extends Family.Preset, const Parent extends strin
     viemChain: preset.viemChain
   })
 
-/** @internal */
+/** @since 0.0.1 */
 export const isChainConfig = (u: unknown): u is ChainConfig =>
   typeof u === "object" && u !== null && ChainConfigTypeId in u

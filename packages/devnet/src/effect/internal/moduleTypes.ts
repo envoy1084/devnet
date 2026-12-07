@@ -18,7 +18,7 @@ const ModuleRefTypeId = "~devnet/effect/Module/Ref"
 const SetupModuleTypeId = "~devnet/effect/Module/Setup"
 const ProcessModuleTypeId = "~devnet/effect/Module/Process"
 
-/** @internal */
+/** @since 0.0.1 */
 export interface ContractRef<abi extends Abi = Abi> {
   readonly [ContractRefTypeId]: typeof ContractRefTypeId
   readonly address: Address
@@ -27,7 +27,7 @@ export interface ContractRef<abi extends Abi = Abi> {
   readonly chainId: number
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export const makeContractRef = <const abi extends Abi>(params: {
   readonly address: Address
   readonly abi: abi
@@ -35,7 +35,7 @@ export const makeContractRef = <const abi extends Abi>(params: {
   readonly chainId: number
 }): ContractRef<abi> => ({ [ContractRefTypeId]: ContractRefTypeId, ...params })
 
-/** @internal */
+/** @since 0.0.1 */
 export const isContractRef = (u: unknown): u is ContractRef =>
   typeof u === "object" && u !== null && ContractRefTypeId in u
 
@@ -47,7 +47,7 @@ type NotSerializable<Module extends string, Path extends string> = DevnetTypeErr
 
 type Opaque = Date | RegExp | Error | Promise<unknown> | Map<unknown, unknown> | Set<unknown> | WeakMap<object, unknown>
 
-/** @internal */
+/** @since 0.0.1 */
 export type Serializable<
   T,
   Module extends string = string,
@@ -62,19 +62,19 @@ export type Serializable<
   : T extends object ? { readonly [K in keyof T]: Serializable<T[K], Module, `${Path}.${K & string}`, [...Depth, 0]> }
   : NotSerializable<Module, Path>
 
-/** @internal */
+/** @since 0.0.1 */
 export interface ContractClients {
   readonly public: PublicClient
   readonly wallet: WalletClient
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type Rehydrate<T> = T extends ContractRef<infer abi> ? GetContractReturnType<abi, ContractClients, Address>
   : T extends JsonLeaf ? T
   : T extends ReadonlyArray<infer E> ? ReadonlyArray<Rehydrate<E>>
   : { readonly [K in keyof T]: Rehydrate<T[K]> }
 
-/** @internal */
+/** @since 0.0.1 */
 export interface ModuleRef<out Name extends string, out Data, out Api> {
   readonly [ModuleRefTypeId]: {
     readonly _Name: Types.Covariant<Name>
@@ -84,10 +84,10 @@ export interface ModuleRef<out Name extends string, out Data, out Api> {
   readonly name: Name
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type AnyModuleRef = ModuleRef<string, any, any>
 
-/** @internal */
+/** @since 0.0.1 */
 export interface SetupModule<
   out Name extends string,
   out Data,
@@ -113,7 +113,7 @@ export interface SetupModule<
   on<const C extends string>(...chains: ReadonlyArray<C>): SetupModule<Name, Data, Api, Deps, C, E, R>
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type AnySetupModule = SetupModule<string, any, any, string, string, any, any>
 
 /**
@@ -213,17 +213,17 @@ export interface ProcessModule<
     | undefined
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type AnyProcessModule = ProcessModule<string, Contribution, string, any, Capability, any>
 
-/** @internal */
+/** @since 0.0.1 */
 export type ProcessRequirementsOf<M> = M extends ProcessModule<string, any, string, any, Capability, infer R> ? R
   : never
 
 /** @since 0.0.1 */
 export type AnyModule = AnySetupModule | AnyProcessModule
 
-/** @internal */
+/** @since 0.0.1 */
 export type ApplyContribution<
   C extends Contribution,
   Id extends string,
@@ -232,45 +232,45 @@ export type ApplyContribution<
   Options
 > = C & { readonly DevnetId: Id; readonly Chain: K; readonly Family: F; readonly Options: Options }
 
-/** @internal */
+/** @since 0.0.1 */
 export type NameOf<M> = M extends { readonly name: infer N extends string } ? N : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type DataOf<M> = M extends ModuleRef<string, infer D, any> ? D : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type ApiOf<M> = M extends ModuleRef<string, any, infer A> ? A : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type DepsOf<M> = M extends SetupModule<string, any, any, infer D, string, any, any> ? D : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type ModuleChainsOf<M> = M extends { readonly chains: ReadonlyArray<infer C extends string> } ? C : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type RequiresOf<M> = M extends ProcessModule<string, any, string, any, infer Caps, any> ? Caps : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type SetupErrorOf<M> = M extends SetupModule<string, any, any, string, string, infer E, any> ? E : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type SetupRequirementsOf<M> = M extends SetupModule<string, any, any, string, string, any, infer R> ? R : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type ContributionOf<M> = M extends ProcessModule<string, infer C, string, any, Capability, any> ? C : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type OptionsOf<M> = M extends ProcessModule<string, Contribution, string, infer O, Capability, any> ? O : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type Output<M> = Rehydrate<DataOf<M>> & Promisify<ApiOf<M>>
 
-/** @internal */
+/** @since 0.0.1 */
 export type OutputsOf<Deps extends ReadonlyArray<AnyModuleRef>> = {
   readonly [M in Deps[number] as NameOf<M>]: Output<M>
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type Effectify<Api> = {
   readonly [K in keyof Api]: Api[K] extends (...args: infer A) => Effect.Effect<infer X, infer E, infer R>
     ? (...args: A) => Effect.Effect<X, E, R>
@@ -278,14 +278,14 @@ export type Effectify<Api> = {
     : Api[K]
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type Promisify<Api> = {
   readonly [K in keyof Api]: Api[K] extends (...args: infer A) => Effect.Effect<infer X, any, any>
     ? (...args: A) => Promise<X>
     : Api[K]
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type DeployParams<abi extends Abi> =
   & {
     readonly label: string
@@ -297,7 +297,7 @@ export type DeployParams<abi extends Abi> =
     | { readonly artifact: { readonly abi: abi; readonly bytecode: Hex } }
   )
 
-/** @internal */
+/** @since 0.0.1 */
 export interface ModuleContext<Modules> {
   readonly chain: { readonly name: string; readonly chainId: number; readonly family: FamilyName }
   readonly client: Client
@@ -329,7 +329,7 @@ export interface ModuleContext<Modules> {
   readonly signal: AbortSignal
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export interface ExposeContext<Modules> {
   readonly chain: { readonly name: string; readonly chainId: number; readonly family: FamilyName }
   readonly client: Client
@@ -337,7 +337,7 @@ export interface ExposeContext<Modules> {
   readonly modules: Modules
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type SetupResult<Data, Name extends string, E, R> =
   | PromiseLike<Data & Serializable<Data, Name>>
   | Effect.Effect<Data & Serializable<Data, Name>, E, R>
@@ -348,7 +348,7 @@ interface SetupModuleRuntime {
   readonly options: unknown
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export const module = <
   const Name extends string,
   const Chains extends string,
@@ -371,7 +371,7 @@ export const module = <
     options: undefined
   })
 
-/** @internal */
+/** @since 0.0.1 */
 export interface ModuleFactory<Name extends string, Options, Data, Api, Deps extends string, E, R> {
   <const Chains extends string>(
     options: Options & { readonly chains: ReadonlyArray<Chains> }
@@ -379,7 +379,7 @@ export interface ModuleFactory<Name extends string, Options, Data, Api, Deps ext
   readonly ref: ModuleRef<Name, Data, Api>
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export const defineModule = <
   const Name extends string,
   Options = {},
@@ -435,7 +435,7 @@ const makeSetupModule = (
  * Defines a process module: `define<Contribution>()({ name, start, … })` returns a factory taking the module's
  * options and its chains.
  *
- * @internal
+ * @since 0.0.1
  */
 export const define =
   <C extends Contribution>() =>

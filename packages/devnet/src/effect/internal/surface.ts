@@ -32,40 +32,40 @@ import type {
 } from "./moduleTypes.ts"
 import type { DevnetTypeError } from "./typeError.ts"
 
-/** @internal */
+/** @since 0.0.1 */
 export type IdOf<D> = D extends Devnet<infer Id, any, any> ? Id : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type ChainsOf<D> = D extends Devnet<string, infer C, any> ? C : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type ModulesOf<D> = D extends Devnet<string, any, infer M> ? M : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type ChainNames<D> = keyof ChainsOf<D> & string
 
-/** @internal */
+/** @since 0.0.1 */
 export type FamilyOf<D, K extends string> = ChainsOf<D>[K] extends ChainConfig<infer F> ? F : FamilyName
 
-/** @internal */
+/** @since 0.0.1 */
 export type ChainIdOf<D, K extends string> = ChainsOf<D>[K] extends ChainConfig<FamilyName, infer Id> ? Id : number
 
 type ParentsOfOpChains<Cs> = {
   [J in keyof Cs]: Cs[J] extends ChainConfig<OpFamily, number, infer P extends string> ? P : never
 }[keyof Cs]
 
-/** @internal */
+/** @since 0.0.1 */
 export type IsParent<D, K extends string> = K extends ParentsOfOpChains<ChainsOf<D>> ? true : false
 
 type TemplateFor<F> = F extends OpFamily ? typeof base : F extends "tempo" ? typeof tempoLocalnet : typeof mainnet
 
-/** @internal */
+/** @since 0.0.1 */
 export type ViemChainOf<D, K extends string> = LocalChain<TemplateFor<FamilyOf<D, K>>, ChainIdOf<D, K>>
 
 /**
  * The client of chain `K`: the real client type of its family, on its local chain, signing with a dev account.
  *
- * @internal
+ * @since 0.0.1
  */
 export type ClientOf<D, K extends string> = ClientFor<
   FamilyOf<D, K>,
@@ -74,15 +74,15 @@ export type ClientOf<D, K extends string> = ClientFor<
   PrivateKeyAccount
 >
 
-/** @internal */
+/** @since 0.0.1 */
 export type ModulesOn<D, K extends string> = ModulesOf<D> extends infer M
   ? M extends AnyModule ? K extends ModuleChainsOf<M> ? M : never : never
   : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type SetupModulesOn<D, K extends string> = Extract<ModulesOn<D, K>, { readonly _tag: "SetupModule" }>
 
-/** @internal */
+/** @since 0.0.1 */
 export type ProcessModulesOn<D, K extends string> = Extract<ModulesOn<D, K>, { readonly _tag: "ProcessModule" }>
 
 type ContractEntries<M> = M extends AnySetupModule
@@ -94,13 +94,13 @@ type ContractEntries<M> = M extends AnySetupModule
 /**
  * Every `ContractRef` under a module's `data.contracts` on chain `K`, keyed by label and rehydrated.
  *
- * @internal
+ * @since 0.0.1
  */
 export type ContractsOf<D, K extends string> = {
   readonly [E in ContractEntries<SetupModulesOn<D, K>> as E[0]]: Rehydrate<E[1]>
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type Mode = "promise" | "effect"
 
 type SetupSurface<D, K extends string, M extends Mode> = {
@@ -116,12 +116,12 @@ type ProcessSurface<D, K extends string, M extends Mode> = Types.UnionToIntersec
     : never
 >
 
-/** @internal */
+/** @since 0.0.1 */
 export type ChainSurface<D, K extends string, M extends Mode = "promise"> =
   & SetupSurface<D, K, M>
   & ProcessSurface<D, K, M>
 
-/** @internal */
+/** @since 0.0.1 */
 export interface ChainHandle<D, K extends string> {
   readonly name: K
   readonly chainId: ChainIdOf<D, K>
@@ -145,7 +145,7 @@ export interface ChainHandle<D, K extends string> {
 /**
  * The Effect service of chain `K`: the running handle, with the chain's literal id, family, client and contracts.
  *
- * @internal
+ * @since 0.0.1
  */
 export type ChainService<D, K extends string> = Chain.Handle<K, ClientOf<D, K>> & {
   readonly chainId: ChainIdOf<D, K>
@@ -154,18 +154,18 @@ export type ChainService<D, K extends string> = Chain.Handle<K, ClientOf<D, K>> 
   readonly contracts: ContractsOf<D, K>
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type PromiseChain<D, K extends string> = ChainHandle<D, K> & ChainSurface<D, K, "promise">
 
 /** @since 0.0.1 */
 export type EffectChain<D, K extends string> = ChainService<D, K> & ChainSurface<D, K, "effect">
 
-/** @internal */
+/** @since 0.0.1 */
 export interface Snapshot {
   readonly id: string
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export interface CoreMembers {
   readonly accounts: ReadonlyArray<Account>
   readonly snapshot: () => Promise<Snapshot>
@@ -183,7 +183,7 @@ export interface CoreMembers {
 /**
  * The Promise handle of a started devnet: chains at the top level and in `chains`, plus devnet members.
  *
- * @internal
+ * @since 0.0.1
  */
 export type DevnetHandle<D> =
   & { readonly [K in ChainNames<D>]: PromiseChain<D, K> }
@@ -212,7 +212,7 @@ export type EffectModuleOutput<D, K extends string, M extends string> = Extract<
 /** @since 0.0.1 */
 export type Requirements<D> = SetupRequirementsOf<ModulesOf<D>>
 
-/** @internal */
+/** @since 0.0.1 */
 export type SetupErrors<D> = SetupErrorOf<ModulesOf<D>>
 
 type Differs<Path extends string> = DevnetTypeError<`parity: member "${Path}" differs`>
@@ -250,7 +250,7 @@ type Mirrored<E, P, Path extends string> = P extends (...args: infer A) => Promi
  * verb without parameters, by an `Effect` field. `use` is excluded because it is generic and checked by
  * its own tests. Otherwise a union of `DevnetTypeError`s naming each member path that differs.
  *
- * @internal
+ * @since 0.0.1
  */
 export type Parity<E, P> = [ParityMembers<E, P, "">] extends [never] ? true : ParityMembers<E, P, "">
 

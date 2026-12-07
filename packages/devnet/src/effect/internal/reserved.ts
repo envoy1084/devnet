@@ -1,4 +1,4 @@
-/** @internal */
+/** @since 0.0.1 */
 export const reservedChainNames = [
   "id",
   "chains",
@@ -33,10 +33,10 @@ export const reservedChainNames = [
   "pipe"
 ] as const
 
-/** @internal */
+/** @since 0.0.1 */
 export type ReservedChainName = typeof reservedChainNames[number]
 
-/** @internal */
+/** @since 0.0.1 */
 export const reservedModuleNames = [
   "name",
   "client",
@@ -69,13 +69,13 @@ export const reservedModuleNames = [
   "pipe"
 ] as const
 
-/** @internal */
+/** @since 0.0.1 */
 export type ReservedModuleName = typeof reservedModuleNames[number]
 
-/** @internal */
+/** @since 0.0.1 */
 export const isReservedChainName = (name: string): boolean =>
   (reservedChainNames as ReadonlyArray<string>).includes(name)
 
-/** @internal */
+/** @since 0.0.1 */
 export const isReservedModuleName = (name: string): boolean =>
   (reservedModuleNames as ReadonlyArray<string>).includes(name)

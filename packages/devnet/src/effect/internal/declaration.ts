@@ -32,7 +32,7 @@ export interface DevnetOptions {
   readonly accounts?: Pick<AccountsOptions, "count" | "mnemonic" | "balance"> | undefined
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type Merge<A, B> = {
   readonly [K in keyof A | keyof B]: K extends keyof B ? B[K] : K extends keyof A ? A[K] : never
 }
@@ -60,7 +60,7 @@ export interface Devnet<Id extends string, Chains extends ChainRecord, Modules e
   ): Devnet<Id, Chains, Modules | A[number]>
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type AnyDevnet = Devnet<string, any, any>
 
 const Proto = {
@@ -95,7 +95,7 @@ const makeDevnet = (
   return Object.assign(Devnet, { identifier, chains, modules, options }) as never
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export const make = <const Id extends string>(identifier: Id, options: DevnetOptions = {}): Devnet<Id, {}, never> =>
   makeDevnet(identifier, {}, [], options)
 
@@ -103,7 +103,7 @@ export const make = <const Id extends string>(identifier: Id, options: DevnetOpt
  * The record form. It is the builder underneath (`make(id, options).add(chains).enable(...modules)`), so both
  * forms give equal values.
  *
- * @internal
+ * @since 0.0.1
  */
 export const defineDevnet = <
   const Chains extends ChainRecord,
@@ -122,7 +122,7 @@ export const defineDevnet = <
   return (modules.length === 0 ? declared : declared.enable(...(modules as never))) as never
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export const isDevnet = (u: unknown): u is AnyDevnet => typeof u === "function" && TypeId in u
 
 const keys = new Map<string, Context.Service<unknown, unknown>>()
@@ -130,7 +130,7 @@ const keys = new Map<string, Context.Service<unknown, unknown>>()
 /**
  * The one `Context.Service` for a key string, so keys built in separate calls share a slot.
  *
- * @internal
+ * @since 0.0.1
  */
 export const keyFor = (key: string) => {
   const existing = keys.get(key)
@@ -140,22 +140,22 @@ export const keyFor = (key: string) => {
   return created
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export const devnetKey = (devnet: string) => `devnet/Devnet/${devnet}`
 
-/** @internal */
+/** @since 0.0.1 */
 export const isolationKey = (devnet: string) => `devnet/Isolation/${devnet}`
 
-/** @internal */
+/** @since 0.0.1 */
 export const chainKey = (devnet: string, chain: string) => `devnet/Chain/${devnet}/${chain}`
 
-/** @internal */
+/** @since 0.0.1 */
 export const moduleKey = (devnet: string, chain: string, module: string) => `devnet/Module/${devnet}/${chain}/${module}`
 
 /**
  * The keyed Effect service of one chain of a declaration.
  *
- * @internal
+ * @since 0.0.1
  */
 export const chain = <D extends AnyDevnet, const K extends ChainNames<D>>(
   devnet: D,
@@ -165,7 +165,7 @@ export const chain = <D extends AnyDevnet, const K extends ChainNames<D>>(
 /**
  * The keyed Effect service of one module's outputs on one chain.
  *
- * @internal
+ * @since 0.0.1
  */
 export const module = <D extends AnyDevnet, const K extends ChainNames<D>, const M extends ModuleNamesOn<D, K>>(
   devnet: D,
