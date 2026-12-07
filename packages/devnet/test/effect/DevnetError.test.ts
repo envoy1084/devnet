@@ -108,6 +108,14 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
   ],
   [new DevnetError.ContractReverted({ address: "0x01" }), "0x01 reverted: without a reason"],
   [
+    new DevnetError.TransactionRejected({ kind: "NonceTooLow", description: "nonce 3 is lower than the account's 5" }),
+    "transaction rejected: nonce 3 is lower than the account's 5"
+  ],
+  [
+    new DevnetError.ViemFailed({ errorName: "InvalidAddressError", description: "Address \"0x1\" is invalid." }),
+    "InvalidAddressError: Address \"0x1\" is invalid."
+  ],
+  [
     new DevnetError.OperationTimeout({ operation: "waiting for the user operation receipt", timeoutMillis: 5000 }),
     "waiting for the user operation receipt timed out after 5000ms"
   ],
@@ -204,7 +212,7 @@ describe("DevnetError", () => {
       assert.strictEqual(reason.message, message, reason._tag)
     }
 
-    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 34)
+    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 36)
   })
 
   it.effect("catchReason narrows to the matching reason", () =>

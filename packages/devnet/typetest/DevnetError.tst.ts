@@ -44,6 +44,8 @@ describe("DevnetError", () => {
       | "RpcFailed"
       | "TransportFailed"
       | "ContractReverted"
+      | "TransactionRejected"
+      | "ViemFailed"
       | "OperationTimeout"
       | "ModuleFailed"
       | "DeployFailed"

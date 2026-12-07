@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Family from "devnet/effect/Family"
+import { use } from "devnet/effect/internal/chainUse"
 import { createDevnetClient, devnetTransport, localChain, makeTransportHandle, mirrorChain } from "devnet/viem"
 import * as Effect from "effect/Effect"
 import * as Redacted from "effect/Redacted"
@@ -19,9 +20,9 @@ describe("createDevnetClient", () => {
         transport: devnetTransport(handle)
       })
 
-      const before = yield* Effect.promise(() => client.getBlockNumber())
-      yield* Effect.promise(() => client.mine({ blocks: 1 }))
-      const after = yield* Effect.promise(() => client.getBlockNumber())
+      const before = yield* use(client, (c) => c.getBlockNumber())
+      yield* use(client, (c) => c.mine({ blocks: 1 }))
+      const after = yield* use(client, (c) => c.getBlockNumber())
 
       assert.strictEqual(before, BigInt(0))
       assert.strictEqual(after, BigInt(1))
@@ -42,8 +43,9 @@ describe("createDevnetClient", () => {
         account
       })
 
-      const receipt = yield* Effect.promise(() =>
-        client.sendTransactionSync({ to: anvil.accounts[1]!.address, value: BigInt(1) })
+      const receipt = yield* use(
+        client,
+        (c) => c.sendTransactionSync({ to: anvil.accounts[1]!.address, value: BigInt(1) })
       )
 
       assert.strictEqual(receipt.status, "success")
@@ -62,7 +64,7 @@ describe("createDevnetClient", () => {
         family: "tempo"
       })
 
-      const blockNumber = yield* Effect.promise(() => client.getBlockNumber())
+      const blockNumber = yield* use(client, (c) => c.getBlockNumber())
 
       assert.strictEqual(blockNumber, BigInt(0))
       assert.isObject(client.faucet)

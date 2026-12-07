@@ -420,6 +420,7 @@ export class ContractReverted extends Data.TaggedError("ContractReverted")<{
   readonly reason?: string | undefined
   readonly data?: string | undefined
   readonly trace?: string | undefined
+  readonly cause?: unknown
 }> {
   /**
    * Names the call, the decoded revert and, when known, where it reverted.
@@ -434,6 +435,55 @@ export class ContractReverted extends Data.TaggedError("ContractReverted")<{
       : `${this.errorName}(${Arr.join(Arr.map(this.args ?? [], formatArgument), ", ")})`
     const at = this.trace === undefined ? "" : ` at ${this.trace}`
     return `${call} reverted: ${revert}${at}`
+  }
+}
+
+/**
+ * A node refused a transaction before running it: the sender cannot pay, or its nonce, gas or fee cap is wrong.
+ *
+ * @see {@link DevnetError} for the wrapper that carries this reason
+ *
+ * @stability unstable
+ * @category reasons
+ * @since 0.0.1
+ */
+export class TransactionRejected extends Data.TaggedError("TransactionRejected")<{
+  readonly kind: "InsufficientFunds" | "NonceTooLow" | "NonceTooHigh" | "IntrinsicGasTooLow" | "FeeCapTooLow" | "Other"
+  readonly description: string
+  readonly cause?: unknown
+}> {
+  /**
+   * Names why the transaction was rejected.
+   *
+   * @since 0.0.1
+   */
+  override get message(): string {
+    return `transaction rejected: ${this.description}`
+  }
+}
+
+/**
+ * A viem call failed in a way no other reason describes, such as invalid parameters caught before any request.
+ *
+ * @see {@link DevnetError} for the wrapper that carries this reason
+ *
+ * @stability unstable
+ * @category reasons
+ * @since 0.0.1
+ */
+export class ViemFailed extends Data.TaggedError("ViemFailed")<{
+  /** The viem error's `name`, such as `"InvalidAddressError"`. */
+  readonly errorName: string
+  readonly description: string
+  readonly cause?: unknown
+}> {
+  /**
+   * Names the viem error and its short message.
+   *
+   * @since 0.0.1
+   */
+  override get message(): string {
+    return `${this.errorName}: ${this.description}`
   }
 }
 
@@ -940,6 +990,8 @@ export type Reason =
   | RpcFailed
   | TransportFailed
   | ContractReverted
+  | TransactionRejected
+  | ViemFailed
   | OperationTimeout
   | ModuleFailed
   | DeployFailed

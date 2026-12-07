@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { use } from "devnet/effect/internal/chainUse"
 import {
   ClientClosedError,
   devnetTransport,
@@ -7,6 +8,8 @@ import {
   type TransportHandle
 } from "devnet/viem"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Schedule from "effect/Schedule"
 import * as net from "node:net"
 import { createTestClient, publicActions } from "viem"
 import { foundry } from "viem/chains"
@@ -44,7 +47,7 @@ describe("devnetTransport", () => {
       const handle = makeTransportHandle({ rpcUrl: anvil.rpcUrl, chain: "l1", chainId: 31337 })
 
       const client = clientOf(handle)
-      const blockNumber = yield* Effect.promise(() => client.getBlockNumber())
+      const blockNumber = yield* use(client, (c) => c.getBlockNumber())
 
       assert.strictEqual(client.transport.devnet, handle)
       assert.strictEqual(client.transport.retryCount, 0)
@@ -60,26 +63,26 @@ describe("devnetTransport", () => {
       const url = yield* Effect.scoped(Effect.map(startAnvil(), (anvil) => anvil.rpcUrl))
       const handle = makeTransportHandle({ rpcUrl: url, chain: "l1", chainId: 31337 })
 
-      const error = yield* Effect.flip(Effect.tryPromise(() => clientOf(handle).getBlockNumber()))
+      const error = yield* Effect.flip(use(clientOf(handle), (c) => c.getBlockNumber()))
 
-      assert.isDefined(error)
+      assert.strictEqual(error.reason._tag, "TransportFailed")
       assert.deepStrictEqual(handle.rpcLog.entries().map((entry) => entry.outcome), ["error"])
     }).pipe(Effect.provide(anvilServices)))
 
-  it.live("an aborted request rejects with the abort reason and is logged as aborted", () =>
+  it.live("interrupting a call aborts its request, which is logged as aborted", () =>
     Effect.gen(function*() {
       const silent = yield* silentServer
       const handle = makeTransportHandle({ rpcUrl: silent.url, chain: "l1", chainId: 31337 })
-      const controller = new AbortController()
-      const reason = new Error("test finished")
 
-      const pending = clientOf(handle).scope({ signal: controller.signal }).getBlockNumber()
-      const rejected = pending.then(() => undefined, (error: unknown) => error)
-      controller.abort(reason)
-      const error = yield* Effect.promise(() => rejected)
+      const result = yield* use(clientOf(handle), (c) => c.getBlockNumber()).pipe(Effect.timeoutOption("100 millis"))
+      // The abort settles the request on a later tick; wait for the log to record it.
+      const outcome = yield* Effect.sync(() => handle.rpcLog.entries()[0]?.outcome).pipe(
+        Effect.repeat({ until: (outcome) => outcome !== "pending", schedule: Schedule.spaced("5 millis") }),
+        Effect.timeout("2 seconds")
+      )
 
-      assert.strictEqual(error, reason)
-      assert.deepStrictEqual(handle.rpcLog.entries().map((entry) => entry.outcome), ["aborted"])
+      assert.isTrue(Option.isNone(result))
+      assert.strictEqual(outcome, "aborted")
     }).pipe(Effect.scoped))
 
   it.live("after close, requests throw ClientClosedError without being sent", () =>
@@ -88,14 +91,13 @@ describe("devnetTransport", () => {
       const handle = makeTransportHandle({ rpcUrl: anvil.rpcUrl, chain: "l1", chainId: 31337 })
 
       handle.close()
-      const error = yield* Effect.flip(Effect.tryPromise({
-        try: () => clientOf(handle).getBlockNumber(),
-        catch: (cause) => cause
-      }))
+      const error = yield* Effect.flip(use(clientOf(handle), (c) => c.getBlockNumber()))
 
       assert.isTrue(handle.closed)
-      assert.isTrue(error instanceof ClientClosedError)
-      assert.include((error as ClientClosedError).message, "chain l1 is closed")
+      assert.strictEqual(error.chain, "l1")
+      assert.strictEqual(error.reason._tag, "TransportFailed")
+      assert.isTrue(error.cause instanceof ClientClosedError)
+      assert.include(error.message, "chain l1 is closed")
       assert.deepStrictEqual(handle.rpcLog.entries(), [])
     }).pipe(Effect.scoped, Effect.provide(anvilServices)))
 
@@ -105,14 +107,13 @@ describe("devnetTransport", () => {
       const handle = makeTransportHandle({ rpcUrl: anvil.rpcUrl, chain: "l1", chainId: 31337, logSize: 3 })
       const client = clientOf(handle)
 
-      yield* Effect.promise(() =>
-        client.request({
+      yield* Effect.ignore(use(client, (c) =>
+        c.request({
           method: "anvil_setRpcUrl" as never,
           params: ["https://user:pass@rpc.example.com/v2/KEY0123456789?apikey=SECRET42"] as never
-        }).catch(() => undefined)
-      )
+        })))
       const redacted = handle.rpcLog.entries()[0]!.params
-      for (let index = 0; index < 4; index++) yield* Effect.promise(() => client.getChainId())
+      yield* Effect.repeat(use(client, (c) => c.getChainId()), { times: 3 })
 
       assert.strictEqual(redacted, `["https://rpc.example.com"]`)
       assert.deepStrictEqual(handle.rpcLog.entries().map((entry) => entry.method), [
