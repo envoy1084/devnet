@@ -17,6 +17,7 @@ import * as DevnetError from "../DevnetError.ts"
 import * as Isolation from "../Isolation.ts"
 import { attachChain } from "./chainAttach.ts"
 import { type RunningChain, startChain } from "./chainHandle.ts"
+import { chainParticipant } from "./chainParticipant.ts"
 import { type AnyDevnet, chainKey, devnetKey, isolationKey } from "./declaration.ts"
 import { fingerprint } from "./fingerprint.ts"
 import { describe, type Manifest } from "./manifest.ts"
@@ -254,7 +255,6 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
         : module.start(context).pipe(Effect.mapError((cause) => moduleFailed(module, cause)))).pipe(
           Effect.annotateLogs({ devnet: identifier, module: module.name })
         )
-      for (const participant of instance.participants ?? []) yield* registry.register(participant)
       instances.set(module.name, instance)
     })
   }))
@@ -282,6 +282,16 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
       if (observe !== undefined) yield* observe({ node: node.id, phase: "end" })
       yield* Deferred.succeed(done.get(node.id)!, undefined)
     }), { concurrency, discard: true })
+
+  // Participants register in declaration order once everything is up, so snapshots happen in a stable order.
+  if (mode._tag !== "attach") {
+    for (const name of names) {
+      yield* registry.register(chainParticipant(chains.get(name)!.handle, declarations[name]!.timestampInterval))
+    }
+  }
+  for (const module of modules) {
+    for (const participant of instances.get(module.name)!.participants ?? []) yield* registry.register(participant)
+  }
 
   // Fold module fields into the chain handles; the keyed chain services are the folded handles.
   const services: Record<string, Chain.Handle> = {}

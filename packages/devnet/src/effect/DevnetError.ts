@@ -701,16 +701,19 @@ export class SnapshotNotFound extends Data.TaggedError("SnapshotNotFound")<{
  */
 export class IsolationFailed extends Data.TaggedError("IsolationFailed")<{
   readonly participant: string
-  readonly operation: "Snapshot" | "Revert" | "Reset" | "Restore"
+  readonly operation: "Snapshot" | "Revert" | "Reset" | "Restore" | "Quiesce" | "Verify"
+  /** What went wrong, such as the requests still in flight. */
+  readonly detail?: string | undefined
   readonly cause?: unknown
 }> {
   /**
-   * Names the participant and the operation.
+   * Names the participant, the operation and, when known, what went wrong.
    *
    * @since 0.0.1
    */
   override get message(): string {
-    return `isolation participant ${this.participant} failed to ${Str.toLowerCase(this.operation)}`
+    const detail = this.detail === undefined ? "" : `: ${this.detail}`
+    return `isolation participant ${this.participant} failed to ${Str.toLowerCase(this.operation)}${detail}`
   }
 }
 

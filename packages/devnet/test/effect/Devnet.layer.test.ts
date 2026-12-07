@@ -113,7 +113,7 @@ describe("Devnet.layer", () => {
 
         assert.strictEqual(yield* status(devnet.op.sidecar.url, "/health"), 200)
         assert.isFalse("sidecar" in devnet.l1)
-        assert.deepStrictEqual(participants, ["module/op/sidecar"])
+        assert.deepStrictEqual(participants, ["chain/l1", "chain/op", "chain/app", "chain/t", "module/op/sidecar"])
       }))
   })
 
