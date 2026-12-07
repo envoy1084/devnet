@@ -1,0 +1,125 @@
+/**
+ * Building the Promise handles over the Effect ones.
+ *
+ * @stability unstable
+ * @since 0.0.1
+ */
+import type * as Chain from "../effect/Chain.ts"
+import type * as Devnet from "../effect/Devnet.ts"
+import { modulesOf } from "../effect/internal/startup.ts"
+import type { DevnetHandle } from "../effect/internal/surface.ts"
+import { clientDefaults } from "../viem/client.ts"
+import { toAsyncDisposable } from "./internal/disposable.ts"
+import { iterate } from "./internal/iterate.ts"
+import { type FacadeState, run, stop } from "./internal/runtime.ts"
+import type { CallOptions, ChainHandle } from "./types.ts"
+
+const DevnetHandleTypeId = "~devnet/promise/DevnetHandle"
+const ChainHandleTypeId = "~devnet/promise/ChainHandle"
+
+interface Internals {
+  readonly state: FacadeState
+  readonly handle: Devnet.HandleMembers<Devnet.Devnet.Any> & { readonly chains: Readonly<Record<string, Chain.Handle>> }
+}
+
+// The devnet handle's methods live on its prototype, so its own keys are its data and its chains only.
+const internals = new WeakMap<object, Internals>()
+const of = (self: object): Internals => internals.get(self)!
+
+const DevnetProto = {
+  [DevnetHandleTypeId]: DevnetHandleTypeId,
+  logs(this: object, options?: CallOptions & { readonly chain?: string | undefined }) {
+    const { handle, state } = of(this)
+    return iterate(state, options?.chain === undefined ? handle.logs : handle.chains[options.chain]!.logs, options)
+  },
+  manifest(this: object, options?: CallOptions) {
+    const { handle, state } = of(this)
+    return run(state, "manifest", handle.manifest, options)
+  },
+  status(this: object, options?: CallOptions) {
+    const { handle, state } = of(this)
+    return run(state, "status", handle.status, options)
+  },
+  restart(this: object, options?: CallOptions & { readonly chain?: string | undefined }) {
+    const { handle, state } = of(this)
+    return run(state, "restart", handle.restart({ chain: options?.chain }), options)
+  },
+  stop(this: object) {
+    return stop(of(this).state)
+  },
+  [Symbol.asyncDispose](this: object) {
+    return stop(of(this).state)
+  },
+  toJSON(this: { readonly id: string; readonly chains: Readonly<Record<string, unknown>> }) {
+    return { _id: "DevnetHandle", id: this.id, chains: Object.keys(this.chains) }
+  }
+}
+
+const chainHandle = (state: FacadeState, chain: Chain.Handle, fields: Readonly<Record<string, unknown>>) => {
+  const method = (name: string) => `${chain.name}.${name}`
+  const facade: ChainHandle & Record<PropertyKey, unknown> = {
+    [ChainHandleTypeId]: ChainHandleTypeId,
+    name: chain.name,
+    devnet: chain.devnet,
+    chainId: chain.chainId,
+    family: chain.family,
+    hardfork: chain.hardfork,
+    parent: chain.parent,
+    chain: chain.chain,
+    client: chain.client,
+    transport: chain.transport,
+    rpcUrl: chain.rpcUrl,
+    wsUrl: chain.wsUrl,
+    accounts: chain.accounts,
+    contracts: {},
+    logs: (options) => iterate(state, chain.logs, options),
+    status: (options) => run(state, method("status"), chain.status, options),
+    restart: (options) => run(state, method("restart"), chain.restart, options),
+    use: (f, options) => run(state, method("use"), chain.use(f), options),
+    mine: (params, options) => run(state, method("mine"), chain.mine(params), options),
+    setBalance: (params, options) => run(state, method("setBalance"), chain.setBalance(params), options),
+    impersonate: (params, options) =>
+      toAsyncDisposable(state, method("impersonate"), chain.impersonate(params), options),
+    dealErc20: (params, options) => run(state, method("dealErc20"), chain.dealErc20(params), options),
+    send: (request, options) => run(state, method("send"), chain.send(request), options)
+  }
+  for (const [key, value] of Object.entries(fields)) {
+    if (key in facade) throw new Error(`devnet: a module adds "${key}" to chain "${chain.name}", which already has it`)
+    facade[key] = value
+  }
+  return facade
+}
+
+/**
+ * Builds the Promise handle of a started devnet: one chain handle per chain, with its modules' Promise fields,
+ * at the top level and in `chains`.
+ *
+ * @internal
+ */
+export const makeDevnetHandle = <D extends Devnet.Devnet.Any>(
+  state: FacadeState,
+  handle: Devnet.Handle<D>
+): DevnetHandle<D> => {
+  const members = handle as unknown as Internals["handle"]
+  const { instances, modules } = modulesOf(handle)
+  const chains: Record<string, ChainHandle> = {}
+  for (const [name, chain] of Object.entries(members.chains)) {
+    const fields: Record<string, unknown> = {}
+    for (const module of modules) {
+      if (!module.chains.includes(name)) continue
+      const runner = <A, E>(effect: Parameters<typeof run<A, E>>[2], options?: CallOptions) =>
+        run(state, `${name}.${module.name}`, effect, options)
+      Object.assign(fields, instances.get(module.name)?.promise?.(name, runner as never) ?? {})
+    }
+    chains[name] = chainHandle(state, chain, fields)
+  }
+  const facade = Object.assign(Object.create(DevnetProto), {
+    id: members.identifier,
+    chains,
+    accounts: members.accounts,
+    clientDefaults,
+    ...chains
+  })
+  internals.set(facade, { state, handle: members })
+  return facade
+}

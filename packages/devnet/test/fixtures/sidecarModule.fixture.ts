@@ -11,7 +11,12 @@ import { fixture } from "../processes.test-utils.ts"
 
 export interface SidecarContribution extends Module.Contribution {
   readonly effect: { readonly sidecar: SidecarField }
-  readonly promise: { readonly sidecar: SidecarField }
+  readonly promise: { readonly sidecar: SidecarPromiseField }
+}
+
+export interface SidecarPromiseField {
+  readonly url: string
+  readonly snapshots: () => Promise<number>
 }
 
 export interface SidecarField {
@@ -44,6 +49,7 @@ export const sidecar = Module.define<SidecarContribution>()({
     const url = handle.endpoints["rpc"]!
     return {
       chain: () => ({ sidecar: { url, snapshots: Ref.get(snapshots) } }),
+      promise: (_chain: string, run: Module.Runner) => ({ sidecar: { url, snapshots: () => run(Ref.get(snapshots)) } }),
       participants: [{
         identifier: `module/${context.chains.join(",")}/sidecar`,
         kind: "module",
@@ -57,6 +63,9 @@ export const sidecar = Module.define<SidecarContribution>()({
   }),
   attach: (_context, _options, entries) =>
     Effect.succeed({
-      chain: (chain: string) => ({ sidecar: { url: String(entries[chain]?.["url"]), snapshots: Effect.succeed(0) } })
+      chain: (chain: string) => ({ sidecar: { url: String(entries[chain]?.["url"]), snapshots: Effect.succeed(0) } }),
+      promise: (chain: string) => ({
+        sidecar: { url: String(entries[chain]?.["url"]), snapshots: () => Promise.resolve(0) }
+      })
     })
 })

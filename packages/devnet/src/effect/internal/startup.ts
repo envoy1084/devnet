@@ -63,6 +63,18 @@ export const StartupObserver: Context.Reference<StartupObserver> = Context.Refer
 
 const DevnetHandleTypeId = "~devnet/effect/Devnet/Handle"
 
+const modulesByHandle = new WeakMap<object, {
+  readonly modules: ReadonlyArray<AnyProcessModule>
+  readonly instances: ReadonlyMap<string, ModuleInstance>
+}>()
+
+/**
+ * The process modules and their instances behind a devnet handle, for the Promise facade's module fields.
+ *
+ * @internal
+ */
+export const modulesOf = (handle: object) => modulesByHandle.get(handle) ?? { modules: [], instances: new Map() }
+
 const DevnetHandleProto = {
   ...Inspectable.BaseProto,
   [DevnetHandleTypeId]: DevnetHandleTypeId,
@@ -315,6 +327,8 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
       instances
     })
   })
+
+  modulesByHandle.set(handle, { modules, instances })
 
   let context = Context.makeUnsafe<never>(
     new Map<string, unknown>([

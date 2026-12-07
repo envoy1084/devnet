@@ -247,3 +247,49 @@ export {
    */
   clientDefaults
 } from "./viem/client.ts"
+
+export {
+  /**
+   * Starts a devnet and returns its handle once every chain and module is ready.
+   *
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  createDevnet,
+  /**
+   * The options of `createDevnet`.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type CreateDevnetOptions,
+  /**
+   * The handle of a running devnet.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type DevnetHandle
+} from "./promise/createDevnet.ts"
+
+export {
+  /**
+   * The trailing options of every async member (`{ signal }`).
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type CallOptions,
+  /**
+   * A chain of a running devnet.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type ChainHandle
+} from "./promise/types.ts"

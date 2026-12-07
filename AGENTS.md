@@ -175,6 +175,8 @@ signal), no polling races, no retries.
   interruption; raw HTTP and JSON-RPC go through `test/http.test-utils.ts` (`rpc`, `post`, `status`,
   `isRefused`). A test of the viem layer uses the shared anvil of `test/viem/chain.test-utils.ts`
   (`layer(TestChain.layer)`) and wraps each test in `isolated`, a snapshot reverted afterwards.
+  The exception is `test/promise/`: it tests the Promise API itself, so its tests are `async` bodies
+  calling the facade, with helpers in `test/promise/promise.test-utils.ts`.
 - Every test has Vitest's default 5 s, and `landmines/no-flake-masking` forbids raising it: a test
   that needs longer belongs in smaller tests or a hook. A timeout appears in a test only when its
   expiry is the behaviour under test.

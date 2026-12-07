@@ -1,17 +1,20 @@
 import type * as Effect from "effect/Effect"
+import type * as Scope from "effect/Scope"
+import type * as Stream from "effect/Stream"
 import type * as Types from "effect/Types"
-import type { Account, Address } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 import type { base, mainnet } from "viem/chains"
 import type { tempoLocalnet } from "viem/tempo/chains"
 
+import type * as PromiseTypes from "../../promise/types.ts"
 import type { LocalChain } from "../../viem/chain.ts"
 import type { ClientFor } from "../../viem/client.ts"
-import type { TransportHandle } from "../../viem/transport.ts"
 import type * as Chain from "../Chain.ts"
 import type { DevnetError } from "../DevnetError.ts"
+import type * as Logs from "../Logs.ts"
 import type { ChainConfig, FamilyName, OpFamily } from "./chainConfig.ts"
 import type { Devnet } from "./declaration.ts"
+import type { Manifest } from "./manifest.ts"
 import type {
   AnyModule,
   AnyProcessModule,
@@ -121,25 +124,16 @@ export type ChainSurface<D, K extends string, M extends Mode = "promise"> =
   & SetupSurface<D, K, M>
   & ProcessSurface<D, K, M>
 
-/** @since 0.0.1 */
-export interface ChainHandle<D, K extends string> {
-  readonly name: K
+/**
+ * The Promise handle of chain `K`: the running chain, with the chain's literal id, family, client and contracts.
+ *
+ * @since 0.0.1
+ */
+export type ChainHandle<D, K extends string> = PromiseTypes.ChainHandle<K, ClientOf<D, K>> & {
   readonly chainId: ChainIdOf<D, K>
   readonly family: FamilyOf<D, K>
-  readonly client: ClientOf<D, K>
   readonly chain: ViemChainOf<D, K>
-  readonly transport: TransportHandle
-  readonly rpcUrl: string
-  readonly wsUrl: string
   readonly contracts: ContractsOf<D, K>
-  readonly use: <A>(
-    f: (client: ClientOf<D, K>, signal: AbortSignal) => PromiseLike<A>,
-    options?: { readonly signal?: AbortSignal | undefined }
-  ) => Promise<A>
-  readonly mine: (
-    params?: { readonly blocks?: number | undefined; readonly interval?: number | undefined }
-  ) => Promise<void>
-  readonly setBalance: (params: { readonly address: Address; readonly value: bigint }) => Promise<void>
 }
 
 /**
@@ -160,24 +154,32 @@ export type PromiseChain<D, K extends string> = ChainHandle<D, K> & ChainSurface
 /** @since 0.0.1 */
 export type EffectChain<D, K extends string> = ChainService<D, K> & ChainSurface<D, K, "effect">
 
-/** @since 0.0.1 */
-export interface Snapshot {
-  readonly id: string
-}
-
-/** @since 0.0.1 */
-export interface CoreMembers {
-  readonly accounts: ReadonlyArray<Account>
-  readonly snapshot: () => Promise<Snapshot>
-  readonly revert: (snapshot: Snapshot) => Promise<void>
-  readonly reset: () => Promise<void>
-  readonly isolate: () => Promise<AsyncDisposable>
-  readonly clock: {
-    readonly now: (chain?: string) => Promise<bigint>
-    readonly advance: (by: string) => Promise<void>
-  }
+/**
+ * The members of a running devnet's Promise handle, next to its chains.
+ *
+ * @since 0.0.1
+ */
+export interface DevnetMembers<D> extends AsyncDisposable {
+  readonly id: IdOf<D>
+  /** The first declared chain's dev accounts. */
+  readonly accounts: ReadonlyArray<PrivateKeyAccount>
+  readonly clientDefaults: { readonly cacheTime: 0; readonly pollingInterval: 50 }
+  /** Every node's and module's log lines, or one chain's, until the devnet stops or `signal` aborts. */
+  readonly logs: (
+    options?: PromiseTypes.CallOptions & { readonly chain?: ChainNames<D> | undefined }
+  ) => AsyncIterable<Logs.LogLine>
+  /** Describes the devnet for another process. Counterpart: `Devnet.describe`. */
+  readonly manifest: (options?: PromiseTypes.CallOptions) => Promise<Manifest>
+  readonly status: (options?: PromiseTypes.CallOptions) => Promise<{ readonly [K in ChainNames<D>]: Chain.Status }>
+  /** Restarts one chain, or every chain in declaration order. */
+  readonly restart: (
+    options?: PromiseTypes.CallOptions & { readonly chain?: ChainNames<D> | undefined }
+  ) => Promise<void>
+  /**
+   * Stops every process of the devnet; every call returns the same promise. Iterators end, clients refuse further
+   * requests, and later calls reject with `Disposed`. `await using` calls it.
+   */
   readonly stop: () => Promise<void>
-  readonly [Symbol.asyncDispose]: () => Promise<void>
 }
 
 /**
@@ -188,7 +190,7 @@ export interface CoreMembers {
 export type DevnetHandle<D> =
   & { readonly [K in ChainNames<D>]: PromiseChain<D, K> }
   & { readonly chains: { readonly [K in ChainNames<D>]: PromiseChain<D, K> } }
-  & CoreMembers
+  & DevnetMembers<D>
 
 /** @since 0.0.1 */
 export interface ChainServiceId<out Id extends string, out K extends string> {
@@ -228,26 +230,41 @@ type Same<A, B> = [A] extends [B] ? [B] extends [A] ? true : false : false
 
 /**
  * The Effect mirror of a Promise verb resolving to `X`: the same success type, compared exactly so that
- * `void` does not absorb it, `DevnetError`, and no requirements.
+ * `void` does not absorb it, `DevnetError` (or no error: the Promise still rejects on abort and after stop), and no
+ * requirements; or, for a Promise of an `AsyncDisposable`, a scoped
+ * effect of the same value.
  */
 type MirrorsEffect<E, X> = E extends Effect.Effect<infer Y, infer Err, infer R>
-  ? Same<Y, X> extends true ? Same<Err, DevnetError> extends true ? [R] extends [never] ? true : false : false : false
+  ? ([Err] extends [never] ? true : Same<Err, DevnetError>) extends true ? [R] extends [never] ? Same<Y, X>
+    : Same<R, Scope.Scope> extends true ? Same<Y & AsyncDisposable, X>
+    : false
+  : false
   : false
 
+/** The Promise parameters are the Effect ones, or those plus a trailing `options?: CallOptions`. */
+type SameParameters<A, B extends ReadonlyArray<unknown>> = Same<A, B> extends true ? true
+  : Same<A, [...B, options?: PromiseTypes.CallOptions | undefined]>
+
+type OptionsOnly<A> = A extends readonly [] ? true : Same<A, [options?: PromiseTypes.CallOptions | undefined]>
+
 type Mirrored<E, P, Path extends string> = P extends (...args: infer A) => Promise<infer X>
-  ? E extends (...args: infer B) => infer Y ? Same<A, B> extends true ? MirrorsEffect<Y, X> extends true ? never
+  ? E extends (...args: infer B) => infer Y ?
+    SameParameters<A, B> extends true ? MirrorsEffect<Y, X> extends true ? never
       : Differs<Path>
     : Differs<Path>
-  : A extends readonly [] ? MirrorsEffect<E, X> extends true ? never : Differs<Path>
+  : OptionsOnly<A> extends true ? MirrorsEffect<E, X> extends true ? never : Differs<Path>
   : Differs<Path>
+  : P extends (...args: ReadonlyArray<never>) => AsyncIterable<infer X>
+    ? E extends Stream.Stream<infer Y, any, never> ? Same<Y, X> extends true ? never : Differs<Path> : Differs<Path>
   : P extends (...args: ReadonlyArray<never>) => unknown ? Differs<Path>
   : P extends object ? E extends object ? ParityMembers<E, P, `${Path}.`> : Differs<Path>
   : Differs<Path>
 
 /**
- * `true` when the Effect surface `E` mirrors the Promise surface `P`, recursively: identical data members,
- * and each Promise verb matched by an Effect verb with the same parameters and success type, or, for a
- * verb without parameters, by an `Effect` field. `use` is excluded because it is generic and checked by
+ * `true` when the Effect surface `E` mirrors the Promise surface `P`, recursively: identical data members, each
+ * Promise verb matched by an Effect verb with the same parameters (the Promise one may add a trailing
+ * `options?: CallOptions`) and success type, or, for a verb without other parameters, by an `Effect` field; a
+ * Promise of an `AsyncDisposable` by a scoped effect; an `AsyncIterable` member by a `Stream`. `use` is excluded because it is generic and checked by
  * its own tests. Otherwise a union of `DevnetTypeError`s naming each member path that differs.
  *
  * @since 0.0.1

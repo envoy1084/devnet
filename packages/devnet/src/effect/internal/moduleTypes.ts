@@ -140,6 +140,16 @@ export interface Contribution {
 export type ManifestEntry = { readonly [key: string]: unknown }
 
 /**
+ * Runs an effect for a module's Promise field, under the Promise handle's rejection contract.
+ *
+ * @since 0.0.1
+ */
+export type ModuleRunner = <A, E>(
+  effect: Effect.Effect<A, E>,
+  options?: { readonly signal?: AbortSignal | undefined }
+) => Promise<A>
+
+/**
  * What a started process module gives the devnet.
  *
  * @since 0.0.1
@@ -147,6 +157,8 @@ export type ManifestEntry = { readonly [key: string]: unknown }
 export interface ModuleInstance {
   /** The fields it adds to the handle of each of its chains, such as `{ sidecar: { url } }`. */
   readonly chain?: ((chain: string) => Readonly<Record<string, unknown>>) | undefined
+  /** The fields it adds to each of its chains' Promise handles; `run` turns its effects into Promises. */
+  readonly promise?: ((chain: string, run: ModuleRunner) => Readonly<Record<string, unknown>>) | undefined
   /** Services added to `Devnet.layer`'s output. */
   readonly services?: Context.Context<never> | undefined
   /** State to snapshot and revert with the chains. */

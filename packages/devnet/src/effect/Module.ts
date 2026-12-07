@@ -59,6 +59,15 @@ export type Instance = ModuleTypes.ModuleInstance
 export type StartContext = ModuleTypes.ModuleRuntimeContext
 
 /**
+ * Runs an effect for a module's Promise field, under the Promise handle's rejection contract.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Runner = ModuleTypes.ModuleRunner
+
+/**
  * What a module records about itself on one chain, for workers that attach.
  *
  * @stability unstable

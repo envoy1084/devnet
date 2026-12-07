@@ -1,0 +1,86 @@
+/**
+ * The types of the Promise handles.
+ *
+ * @stability unstable
+ * @since 0.0.1
+ */
+import type { Address, Chain as ViemChain, JsonRpcAccount } from "viem"
+import type { PrivateKeyAccount } from "viem/accounts"
+
+import type * as Chain from "../effect/Chain.ts"
+import type { FamilyName } from "../effect/internal/chainConfig.ts"
+import type * as Logs from "../effect/Logs.ts"
+import type { SendParameters, SendReturnType } from "../viem/actions/send.ts"
+import type { DevnetClient } from "../viem/client.ts"
+import type { TransportHandle } from "../viem/transport.ts"
+
+/**
+ * The trailing options of every async member: `signal` aborts the call, which then rejects with `signal.reason`.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface CallOptions {
+  readonly signal?: AbortSignal | undefined
+}
+
+/**
+ * A chain of a running devnet: its viem client and details, and Promise verbs for the anvil operations tests use
+ * most.
+ *
+ * **Details**
+ *
+ * `client`, `chain`, `transport` and `accounts` are the same objects as on the Effect handle. Every async member
+ * rejects with a `DevnetError` (`isDevnetError(error)`, then `error.reason._tag`), with `signal.reason` when its
+ * signal aborts, and with reason `Disposed` after the devnet stopped; the client's own calls reject with viem's
+ * errors, and with `ClientClosedError` after the devnet stopped.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface ChainHandle<out Name extends string = string, out Client = DevnetClient> {
+  readonly name: Name
+  readonly devnet: string
+  readonly chainId: number
+  readonly family: FamilyName
+  readonly hardfork: string
+  readonly parent: string | undefined
+  readonly chain: ViemChain
+  readonly client: Client
+  readonly transport: TransportHandle
+  readonly rpcUrl: string
+  readonly wsUrl: string
+  readonly accounts: ReadonlyArray<PrivateKeyAccount>
+  /** The node's log lines: the buffered ones, then new ones, until the devnet stops or `signal` aborts. */
+  readonly logs: (options?: CallOptions) => AsyncIterable<Logs.LogLine>
+  readonly status: (options?: CallOptions) => Promise<Chain.Status>
+  /** Restarts the node on the same port; the client keeps working. Counterpart: `Chain.Handle.restart`. */
+  readonly restart: (options?: CallOptions) => Promise<void>
+  /** Runs viem calls with a client bound to the call's signal, so aborting stops its requests and polling. */
+  readonly use: <A>(
+    f: (client: Client, signal: AbortSignal) => PromiseLike<A>,
+    options?: CallOptions
+  ) => Promise<A>
+  /** Mines `blocks` blocks (1 by default), `interval` seconds apart (0 by default). */
+  readonly mine: (
+    params?: { readonly blocks?: number | undefined; readonly interval?: number | undefined },
+    options?: CallOptions
+  ) => Promise<void>
+  readonly setBalance: (
+    params: { readonly address: Address; readonly value: bigint },
+    options?: CallOptions
+  ) => Promise<void>
+  /** Impersonates an address until the returned account is disposed (`await using`) or the devnet stops. */
+  readonly impersonate: (
+    params: { readonly address: Address },
+    options?: CallOptions
+  ) => Promise<JsonRpcAccount & AsyncDisposable>
+  readonly dealErc20: (
+    params: { readonly token: Address; readonly to: Address; readonly amount: bigint },
+    options?: CallOptions
+  ) => Promise<void>
+  /** Sends a transaction and returns its receipt; a revert rejects with `ContractReverted` naming the deepest call. */
+  readonly send: (request: SendParameters, options?: CallOptions) => Promise<SendReturnType>
+}
