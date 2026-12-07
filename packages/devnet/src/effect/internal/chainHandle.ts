@@ -13,12 +13,12 @@ import * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import * as SubscriptionRef from "effect/SubscriptionRef"
-import type { Hex } from "viem"
-import { privateKeyToAccount } from "viem/accounts"
+import type { Chain, Hex } from "viem"
+import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
 
 import { localChain, mirrorChain } from "../../viem/chain.ts"
-import { createDevnetClient } from "../../viem/client.ts"
-import { devnetTransport, makeTransportHandle } from "../../viem/transport.ts"
+import { createDevnetClient, type DevnetClient } from "../../viem/client.ts"
+import { devnetTransport, makeTransportHandle, type TransportHandle } from "../../viem/transport.ts"
 import * as Anvil from "../Anvil.ts"
 import * as Backend from "../Backend.ts"
 import * as Binary from "../Binary.ts"
@@ -64,6 +64,8 @@ export interface RunningChain {
   readonly anvil: { readonly version: string; readonly commit: string | undefined }
   /** The current node process. */
   readonly node: Effect.Effect<Backend.NodeHandle>
+  /** The dev accounts' keys, in the order of `handle.accounts`, for the manifest. */
+  readonly privateKeys: ReadonlyArray<Hex>
 }
 
 /** The services a chain needs to (re)start its node. */
@@ -94,6 +96,93 @@ const crashedStatus = (error: DevnetError.DevnetError): Status => {
   return reason._tag === "ProcessCrashed"
     ? { _tag: "Crashed", exitCode: reason.exitCode, signal: reason.signal, tail: reason.outputTail.slice(-50) }
     : { _tag: "Crashed", exitCode: undefined, signal: undefined, tail: [error.message] }
+}
+
+/**
+ * The viem side of a chain: its transport (with request spans when `RpcTracing` is on), client, accounts and chain.
+ *
+ * @internal
+ */
+export interface ViemSide {
+  readonly transport: TransportHandle
+  readonly client: DevnetClient
+  readonly accounts: ReadonlyArray<PrivateKeyAccount>
+  readonly chain: Chain
+}
+
+/** @internal */
+export const makeViemSide = Effect.fnUntraced(function*(params: {
+  readonly devnet: string
+  readonly name: string
+  readonly declaration: ChainConfig
+  readonly rpcUrl: string
+  readonly wsUrl: string
+  readonly chainId: number
+  readonly parentChainId: number | undefined
+  readonly isParent: boolean
+  readonly privateKeys: ReadonlyArray<Hex>
+}) {
+  const { declaration, name } = params
+  const tracing = yield* RpcTracing
+  const services = yield* Effect.context<never>()
+  const transport = makeTransportHandle({
+    rpcUrl: params.rpcUrl,
+    wsUrl: params.wsUrl,
+    chain: name,
+    chainId: params.chainId,
+    family: declaration.family,
+    devnet: params.devnet,
+    onRequest: tracing ? tracingHook(services, name) : undefined
+  })
+  const accounts = params.privateKeys.map((key) => privateKeyToAccount(key))
+  const urls = { rpcUrl: params.rpcUrl, wsUrl: params.wsUrl, id: params.chainId, sourceId: params.parentChainId }
+  const chain = Source.isFork(declaration.source)
+    ? mirrorChain(declaration.viemChain, { ...urls, forkBlock: declaration.source.blockNumber })
+    : localChain(declaration.viemChain, urls)
+  const client = createDevnetClient({
+    chain,
+    transport: devnetTransport(transport),
+    family: declaration.family,
+    l1: params.isParent,
+    account: accounts[0]
+  })
+  return { transport, client: client as DevnetClient, accounts, chain } satisfies ViemSide
+})
+
+/**
+ * A chain handle over a viem side: the details, the lifecycle members, and `use` and the verbs bound to the client.
+ *
+ * @internal
+ */
+export const makeHandle = (side: ViemSide, members: {
+  readonly devnet: string
+  readonly name: string
+  readonly family: ChainConfig["family"]
+  readonly hardfork: string
+  readonly parent: string | undefined
+  readonly rpcUrl: string
+  readonly wsUrl: string
+  readonly logs: Handle["logs"]
+  readonly status: Handle["status"]
+  readonly statusChanges: Handle["statusChanges"]
+  readonly restart: Handle["restart"]
+}): Handle => {
+  const { client } = side
+  return Object.assign(Object.create(HandleProto), {
+    ...members,
+    chainId: side.chain.id,
+    chain: side.chain,
+    client,
+    transport: side.transport,
+    accounts: side.accounts,
+    use: <A>(f: (scoped: DevnetClient, signal: AbortSignal) => PromiseLike<A>) =>
+      use(client, (scoped, signal) => Promise.resolve(f(scoped, signal))),
+    mine: (params?: Parameters<typeof Verbs.mine>[1]) => Verbs.mine(client, params),
+    setBalance: (params: Parameters<typeof Verbs.setBalance>[1]) => Verbs.setBalance(client, params),
+    impersonate: (params: Parameters<typeof Verbs.impersonate>[1]) => Verbs.impersonate(client, params),
+    dealErc20: (params: Parameters<typeof Verbs.dealErc20>[1]) => Verbs.dealErc20(client, params),
+    send: (request: Parameters<typeof Verbs.send>[1]) => Verbs.send(client, request)
+  })
 }
 
 /**
@@ -172,39 +261,18 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
   yield* watch(first)
 
   const { instance } = first
-  const tracing = yield* RpcTracing
-  const services = yield* Effect.context<never>()
-  const transport = makeTransportHandle({
+  const side = yield* makeViemSide({
+    devnet: plan.devnet,
+    name,
+    declaration,
     rpcUrl: instance.rpcUrl,
     wsUrl: instance.wsUrl,
-    chain: name,
     chainId: instance.chainId,
-    family: declaration.family,
-    devnet: plan.devnet,
-    onRequest: tracing ? tracingHook(services, name) : undefined
+    parentChainId: plan.parentChainId,
+    isParent: plan.isParent,
+    privateKeys: instance.accounts.map((account) => Redacted.value(account.privateKey))
   })
-  const accounts = instance.accounts.map((account) => privateKeyToAccount(Redacted.value(account.privateKey)))
-  const viemChain = Source.isFork(declaration.source)
-    ? mirrorChain(declaration.viemChain, {
-      rpcUrl: instance.rpcUrl,
-      wsUrl: instance.wsUrl,
-      id: instance.chainId,
-      sourceId: plan.parentChainId,
-      forkBlock: declaration.source.blockNumber
-    })
-    : localChain(declaration.viemChain, {
-      id: instance.chainId,
-      rpcUrl: instance.rpcUrl,
-      wsUrl: instance.wsUrl,
-      sourceId: plan.parentChainId
-    })
-  const client = createDevnetClient({
-    chain: viemChain,
-    transport: devnetTransport(transport),
-    family: declaration.family,
-    l1: plan.isParent,
-    account: accounts[0]
-  })
+  const { client, transport } = side
   // Registered after the first node, so it runs before that node's scope closes: requests are refused first.
   yield* Effect.addFinalizer(() =>
     SubscriptionRef.set(status, { _tag: "Stopped" }).pipe(Effect.andThen(Effect.sync(() => transport.close())))
@@ -234,35 +302,24 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
     )
   )
 
-  const handle: Handle = Object.assign(Object.create(HandleProto), {
-    name,
+  const handle = makeHandle(side, {
     devnet: plan.devnet,
-    chainId: instance.chainId,
+    name,
     family: declaration.family,
     hardfork: instance.hardfork.flag,
     parent: declaration.parent,
-    chain: viemChain,
-    client,
-    transport,
     rpcUrl: instance.rpcUrl,
     wsUrl: instance.wsUrl,
-    accounts,
     logs: Stream.unwrap(Effect.map(Ref.get(current), (live) => live.instance.node.logs.lines)),
     status: SubscriptionRef.get(status),
     statusChanges: SubscriptionRef.changes(status),
-    restart,
-    use: <A>(f: (scoped: typeof client, signal: AbortSignal) => PromiseLike<A>) =>
-      use(client, (scoped, signal) => Promise.resolve(f(scoped, signal))),
-    mine: (params?: Parameters<typeof Verbs.mine>[1]) => Verbs.mine(client, params),
-    setBalance: (params: Parameters<typeof Verbs.setBalance>[1]) => Verbs.setBalance(client, params),
-    impersonate: (params: Parameters<typeof Verbs.impersonate>[1]) => Verbs.impersonate(client, params),
-    dealErc20: (params: Parameters<typeof Verbs.dealErc20>[1]) => Verbs.dealErc20(client, params),
-    send: (request: Parameters<typeof Verbs.send>[1]) => Verbs.send(client, request)
+    restart
   })
   return {
     handle,
     instanceId: Ref.get(instanceId),
     node: Effect.map(Ref.get(current), (live) => live.instance.node),
+    privateKeys: instance.accounts.map((account) => Redacted.value(account.privateKey)),
     anvil: {
       version: instance.capabilities.binary.versionText,
       commit: instance.capabilities.binary.commit

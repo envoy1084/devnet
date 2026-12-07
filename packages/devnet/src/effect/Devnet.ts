@@ -26,6 +26,7 @@ import type * as DevnetError from "./DevnetError.ts"
 import type { ChainRecord } from "./internal/chainConfig.ts"
 import * as Declaration from "./internal/declaration.ts"
 import * as Fingerprint from "./internal/fingerprint.ts"
+import * as ManifestInternal from "./internal/manifest.ts"
 import type { AnyModule } from "./internal/moduleTypes.ts"
 import { DeclarationError as DeclarationErrorClass } from "./internal/names.ts"
 import { reservedChainNames } from "./internal/reserved.ts"
@@ -216,6 +217,8 @@ export interface HandleMembers<D> extends Inspectable.Inspectable {
     options?: { readonly chain?: Devnet.ChainName<D> | undefined }
   ) => Effect.Effect<void, DevnetError.DevnetError>
   readonly isolation: Isolation.Registry
+  /** Describes the devnet for another process, which can attach to it with `layerAttach`. */
+  readonly manifest: Effect.Effect<Manifest>
 }
 
 /**
@@ -288,7 +291,7 @@ export const layer = <D extends Devnet.Any>(
   self: D
 ): Layer.Layer<Services<D>, DevnetError.DevnetError, Requirements<D>> =>
   Layer.effectContext(
-    Startup.start(self, "start").pipe(
+    Startup.start(self, { _tag: "start" }).pipe(
       Effect.map((started) => started.context),
       Effect.withSpan("Devnet.layer", {
         attributes: { "devnet.id": self.identifier, "devnet.chains": Object.keys(self.chains).join(",") }
@@ -370,3 +373,76 @@ export const Concurrency: Context.Reference<number | "unbounded"> = Startup.Conc
  * @since 0.0.1
  */
 export const RpcTracing: Context.Reference<boolean> = RpcTracingInternal.RpcTracing
+
+/**
+ * A running devnet, described for another process: its fingerprint, and each chain's URLs, node identity, dev
+ * accounts and module entries. JSON and structured-clone safe; fork upstream URLs never appear in it.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Manifest = ManifestInternal.Manifest
+
+/**
+ * The schema of `Manifest`, to check one that crossed a process boundary.
+ *
+ * @stability unstable
+ * @category schemas
+ * @since 0.0.1
+ */
+export const Manifest = ManifestInternal.Manifest
+
+/**
+ * Describes the running devnet of a declaration.
+ *
+ * @stability unstable
+ * @category accessors
+ * @since 0.0.1
+ */
+export const describe = <D extends Devnet.Any>(
+  self: D
+): Effect.Effect<Manifest, never, DevnetServiceId<Devnet.Identifier<D>>> =>
+  Effect.flatMap(tag(self), (handle) => handle.manifest)
+
+/**
+ * Uses a devnet another process started, from its manifest, without starting anything.
+ *
+ * **When to use**
+ *
+ * Use when one Vitest global setup starts the devnet and passes its manifest to the workers.
+ *
+ * **Details**
+ *
+ * Every chain's handle talks to the manifest's URL after checking, with one `anvil_metadata` call, that the node there
+ * is the one the manifest describes (`ReadinessFailed` otherwise). Attached chains have the status `Attached`, no
+ * logs, and cannot be restarted. Modules attach from their manifest entries; a module without `attach` fails with
+ * `Unsupported`. `OnReady` hooks do not run: isolation belongs to the process that started the devnet.
+ *
+ * **Gotchas**
+ *
+ * A manifest from another declaration (a different fingerprint) is a defect: restart the run so the devnet and the
+ * workers agree.
+ *
+ * @stability unstable
+ * @category layers
+ * @since 0.0.1
+ */
+export const layerAttach = <D extends Devnet.Any>(
+  self: D,
+  manifest: Manifest
+): Layer.Layer<Services<D>, DevnetError.DevnetError, FileSystem.FileSystem | Path.Path> =>
+  Layer.effectContext(
+    Effect.suspend(() =>
+      fingerprint(self) === manifest.fingerprint
+        ? Startup.start(self, { _tag: "attach", manifest })
+        : Effect.die(
+          new Error(
+            `devnet: the manifest of devnet "${manifest.devnet}" was produced from a different declaration than "${self.identifier}"; restart the run`
+          )
+        )
+    ).pipe(
+      Effect.map((started) => started.context),
+      Effect.withSpan("Devnet.layerAttach", { attributes: { "devnet.id": self.identifier } })
+    )
+  ) as never

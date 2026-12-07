@@ -15,8 +15,11 @@ import * as os from "node:os"
 import type * as Chain from "../Chain.ts"
 import * as DevnetError from "../DevnetError.ts"
 import * as Isolation from "../Isolation.ts"
+import { attachChain } from "./chainAttach.ts"
 import { type RunningChain, startChain } from "./chainHandle.ts"
 import { type AnyDevnet, chainKey, devnetKey, isolationKey } from "./declaration.ts"
+import { fingerprint } from "./fingerprint.ts"
+import { describe, type Manifest } from "./manifest.ts"
 import type { AnyProcessModule, ModuleInstance, ModuleRuntimeContext } from "./moduleTypes.ts"
 import { resolveChainIds } from "./names.ts"
 
@@ -94,6 +97,41 @@ const moduleFailed = (module: AnyProcessModule, cause: unknown) =>
     reason: new DevnetError.ModuleFailed({ module: module.name, phase: "Start", cause })
   })
 
+const moduleAttachFailed = (module: AnyProcessModule, cause: unknown) =>
+  new DevnetError.DevnetError({
+    module: "Devnet",
+    method: "layerAttach",
+    reason: new DevnetError.ModuleFailed({ module: module.name, phase: "Attach", cause })
+  })
+
+const notAttachable = (module: AnyProcessModule) =>
+  new DevnetError.DevnetError({
+    module: "Devnet",
+    method: "layerAttach",
+    reason: new DevnetError.Unsupported({
+      capability: `attaching to module "${module.name}"`,
+      engine: module.identifier
+    })
+  })
+
+const attachModule = (module: AnyProcessModule, context: ModuleRuntimeContext, manifest: Manifest) => {
+  if (module.attach === undefined) return Effect.fail(notAttachable(module))
+  const entries = Object.fromEntries(
+    module.chains.map((chain) => [chain, manifest.chains[chain]?.modules[module.name] ?? {}])
+  )
+  return module.attach(context, entries).pipe(Effect.mapError((cause) => moduleAttachFailed(module, cause)))
+}
+
+/**
+ * How a devnet comes up: started here, a private copy started here, or attached to one another process runs.
+ *
+ * @internal
+ */
+export type Mode =
+  | { readonly _tag: "start" }
+  | { readonly _tag: "isolated" }
+  | { readonly _tag: "attach"; readonly manifest: Manifest }
+
 const unsupportedSetupModules = (devnet: AnyDevnet) =>
   new DevnetError.DevnetError({
     module: "Devnet",
@@ -114,7 +152,7 @@ const unsupportedSetupModules = (devnet: AnyDevnet) =>
  *
  * @internal
  */
-export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: "start" | "isolated") {
+export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) {
   if (devnet.modules.some((module: { readonly _tag: string }) => module._tag === "SetupModule")) {
     return yield* unsupportedSetupModules(devnet)
   }
@@ -150,17 +188,28 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: "start
       id: `chain:${name}`,
       after: declaration.parent === undefined ? [] : [`chain:${declaration.parent}`],
       run: Effect.gen(function*() {
-        const running = yield* startChain({
-          devnet: identifier,
-          name,
-          declaration,
-          chainId: ids[name],
-          parentChainId: declaration.parent === undefined ? undefined : chainHandle(declaration.parent).chainId,
-          isParent: parents.has(name),
-          directory: path.join(directory, name),
-          options: devnet.options,
-          onInvalidate: (cause) => registry.invalidate({ chain: name, cause })
-        })
+        const parentChainId = declaration.parent === undefined ? undefined : chainHandle(declaration.parent).chainId
+        const running = mode._tag === "attach"
+          ? yield* attachChain({
+            devnet: identifier,
+            name,
+            declaration,
+            entry: mode.manifest.chains[name]!,
+            anvil: mode.manifest.anvil,
+            parentChainId,
+            isParent: parents.has(name)
+          })
+          : yield* startChain({
+            devnet: identifier,
+            name,
+            declaration,
+            chainId: ids[name],
+            parentChainId,
+            isParent: parents.has(name),
+            directory: path.join(directory, name),
+            options: devnet.options,
+            onInvalidate: (cause) => registry.invalidate({ chain: name, cause })
+          })
         chains.set(name, running)
       })
     }
@@ -177,7 +226,7 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: "start
       yield* fs.makeDirectory(moduleDirectory, { recursive: true }).pipe(Effect.orDie)
       const context: ModuleRuntimeContext = {
         devnet: identifier,
-        mode,
+        mode: mode._tag,
         chains: module.chains,
         chain: chainHandle,
         dependency: (name) => {
@@ -188,10 +237,11 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: "start
         directory: moduleDirectory,
         isolation: registry
       }
-      const instance = yield* module.start(context).pipe(
-        Effect.mapError((cause) => moduleFailed(module, cause)),
-        Effect.annotateLogs({ devnet: identifier, module: module.name })
-      )
+      const instance = yield* (mode._tag === "attach"
+        ? attachModule(module, context, mode.manifest)
+        : module.start(context).pipe(Effect.mapError((cause) => moduleFailed(module, cause)))).pipe(
+          Effect.annotateLogs({ devnet: identifier, module: module.name })
+        )
       for (const participant of instance.participants ?? []) yield* registry.register(participant)
       instances.set(module.name, instance)
     })
@@ -255,7 +305,15 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: "start
         (chain) => chain.restart,
         { discard: true }
       ),
-    isolation: registry
+    isolation: registry,
+    manifest: describe({
+      identifier,
+      fingerprint: fingerprint(devnet),
+      order: names,
+      chains,
+      modules,
+      instances
+    })
   })
 
   let context = Context.makeUnsafe<never>(
@@ -269,6 +327,8 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: "start
     if (instance.services !== undefined) context = Context.merge(context, instance.services)
   }
 
+  // An attached devnet's isolation belongs to the process that started it: its hooks run there.
+  if (mode._tag === "attach") return { handle, context, chains, modules: instances, directory } satisfies Started
   const hooks = yield* Isolation.OnReady
   const runHooks = Effect.forEach(hooks, (hook) => hook(registry), { discard: true })
   yield* runHooks
