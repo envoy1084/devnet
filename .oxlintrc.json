@@ -90,6 +90,7 @@
     },
     {
       "files": [
+        "packages/devnet/src/promise/internal/attach.ts",
         "packages/devnet/src/viem/internal/clientFor.ts"
       ],
       "rules": {
