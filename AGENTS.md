@@ -237,6 +237,14 @@ Add a changeset for every change a consumer of a published package can observe.
 - Publish builds strip `@internal` declarations (`pnpm release:build` runs
   `node scripts/bin.ts release strip-internal`), so internal exports must carry `/** @internal */`
   and public signatures must never mention them.
+- Reserved names have one source, `src/effect/internal/reserved.ts`: the type-level checks
+  (`internal/validation.ts`) and the runtime ones (`internal/names.ts`) both read it, and a runtime
+  rule throws the same text as its type error. Adding a member to the chain or devnet handle means
+  adding its name there.
+- The devnet runtime is scope-driven: each startup node (`internal/startup.ts`) runs in a scope
+  forked from the layer scope after its predecessors finish, so teardown order follows dependencies
+  without bookkeeping; a chain's node lives in its own child scope so `restart` can replace it.
+  Assert ordering through `StartupObserver` events, never timing.
 - Plans, research and progress notes live in `research/` (never committed).
 
 ## Skills

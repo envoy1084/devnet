@@ -8,9 +8,9 @@ is written in Effect; most users work with the Promise API at the package root, 
 import from `devnet/effect`.
 
 > [!WARNING]
-> `devnet` is under active development. The current release contains the error model and the
-> process foundations (binaries, logs, ports, readiness); the chain lifecycle, viem helpers and
-> test-runner integrations are on the way.
+> `devnet` is under active development. The current release contains the Effect runtime (declaring
+> and starting multi-chain devnets, process modules, manifests) and the viem layer; the Promise API,
+> setup modules, snapshots and test-runner integrations are on the way.
 
 ## Install
 
@@ -102,6 +102,86 @@ only), or a fork (`Source.fork({ url, blockNumber })`, with `state` to load a du
 and headers stay `Redacted` and are removed from anvil's logs and devnet's errors. anvil reads the chain
 id from the first fork URL only, so that one must be reachable; anvil has no environment form for fork
 URLs, so they appear on its command line.
+
+## Declaring a devnet (Effect)
+
+A devnet is declared once, as data: chains in a record, by name, and the modules it enables. The
+record form and the builder give the same value:
+
+```ts
+import { Backend, Chain, Devnet } from "devnet/effect"
+import { Effect, Layer } from "effect"
+
+class Local extends Devnet.make("local")
+  .add({ l1: Chain.ethereum(), op: Chain.opStack({ parent: "l1" }), t: Chain.tempo() })
+{}
+
+// The same declaration: Devnet.define({ id: "local", chains: { l1: …, op: …, t: … } })
+
+const LocalLive = Devnet.layer(Local).pipe(Layer.provide(Backend.layerProcess))
+
+const program = Effect.gen(function*() {
+  const op = yield* Devnet.chain(Local, "op")
+  yield* op.setBalance({ address: "0x…", value: 10n ** 18n })
+  return yield* op.use((client) => client.getBlockNumber())
+})
+```
+
+- **Names.** Chain names are identifiers and become members of the devnet handle (`devnet.op`), so
+  names the handle already uses (`accounts`, `snapshot`, `then`, …, see `Devnet.reservedNames`) are
+  rejected, as type errors and, for declarations built at run time, as a `DeclarationError` with the
+  same text. An `opStack` or `base` chain's `parent` must be a declared Ethereum chain.
+- **Chain ids.** A chain without `chainId` gets its family's default (31337), or the next free id, so
+  fresh chains never share one. Forks keep the upstream's id.
+- **Startup.** Chains start after their parents and modules after their chains; everything else
+  starts at once (`Devnet.Concurrency` bounds it). The first failure stops the rest, and every process
+  stops with the layer: modules first, then children before parents.
+- **Chain handles.** `Devnet.chain(Local, "op")` is a running chain: its viem client (signing with the
+  first dev account), `use` to run viem calls as an effect (interrupting it aborts the requests; viem
+  errors become `DevnetError` reasons), the verbs `mine`, `setBalance`, `impersonate`, `dealErc20` and
+  `send` (which decodes a revert down to the call that failed), `logs`, `status` and `restart` (same
+  port, same client). `Devnet.RpcTracing` puts each JSON-RPC request in a span.
+- **Bind once.** Each layer value is one devnet. Bind `Devnet.layer(Local)` to a constant and reuse
+  it; `Layer.fresh(LocalLive)` makes a second, separate one.
+- **Workers.** `Devnet.describe(Local)` returns a JSON-safe `Manifest` (no fork URLs). Another
+  process uses the same devnet with `Devnet.layerAttach(Local, manifest)`, which starts nothing and
+  checks that each node is still the one described, or gets a private copy with
+  `Devnet.layerIsolated(Local, manifest)`. A manifest from a different declaration is refused.
+
+### Process modules
+
+A process module runs next to the chains (a bundler, a relayer, an indexer) and adds typed fields to
+its chains' handles:
+
+```ts
+import { Module, Sidecar } from "devnet/effect"
+import { Effect } from "effect"
+
+interface Indexer extends Module.Contribution {
+  readonly effect: { readonly indexer: { readonly url: string } }
+  readonly promise: { readonly indexer: { readonly url: string } }
+}
+
+export const indexer = Module.define<Indexer>()({
+  name: "indexer",
+  start: (context, options: { readonly image: string }) =>
+    Effect.gen(function*() {
+      const sidecar = yield* Sidecar.Sidecar
+      const handle = yield* sidecar.run() /* … the indexer's spec, pointed at context.chain("app").rpcUrl … */
+      return {
+        chain: () => ({ indexer: { url: handle.endpoints["http"]! } }),
+        manifest: () => ({ url: handle.endpoints["http"]! })
+      }
+    }),
+  attach: (_context, _options, entries) =>
+    Effect.succeed({ chain: (chain) => ({ indexer: { url: String(entries[chain]?.["url"]) } }) })
+})
+```
+
+`start` runs in a scope that lives as long as the devnet. Its instance can also register isolation
+participants (state snapshotted with the chains), merge logs into the devnet's, and add services.
+Setup modules, which deploy contracts and cache the result, arrive with a later release;
+`Devnet.layer` refuses them until then.
 
 ## Processes and cleanup
 
