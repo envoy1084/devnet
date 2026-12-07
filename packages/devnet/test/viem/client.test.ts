@@ -26,7 +26,7 @@ describe("createDevnetClient", () => {
       assert.strictEqual(before, BigInt(0))
       assert.strictEqual(after, BigInt(1))
       assert.strictEqual(client.mode, "anvil")
-      assert.deepStrictEqual(client.devnet, {})
+      assert.isFunction(client.devnet.mineAt)
     }).pipe(Effect.scoped, Effect.provide(anvilServices)))
 
   it.live("an OP Stack client sends and reads an EIP-1559 transaction through the OP formatters", () =>
@@ -66,7 +66,8 @@ describe("createDevnetClient", () => {
 
       assert.strictEqual(blockNumber, BigInt(0))
       assert.isObject(client.faucet)
-      assert.deepStrictEqual(client.devnet, { tempo: {} })
+      assert.deepStrictEqual(client.devnet.tempo, {})
+      assert.isFunction(client.devnet.mineAt)
     }).pipe(Effect.scoped, Effect.provide(anvilServices)))
 })
 

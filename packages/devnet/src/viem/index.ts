@@ -216,3 +216,180 @@ export {
    */
   type TransportHandle
 } from "./transport.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  addBalance,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  dealErc20,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  setErc20Allowance
+} from "./actions/balances.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  impersonate,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type ImpersonatedAccount,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  impersonateSignature,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  setAutoImpersonate
+} from "./actions/impersonation.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  getIntervalMining,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  getMiningPaused,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  mineAt,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  mineDetailed,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  setMiningPaused
+} from "./actions/mining.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  getGenesisTime,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  getLastBlockWallTime,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  setTime
+} from "./actions/time.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  setChainId,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  setNextBlockParentBeaconBlockRoot,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  setNextBlockPrevRandao
+} from "./actions/blockEnv.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  clearTxpool,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  dropAllTransactions,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  getTxpoolContentFrom,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  removePoolTransactions,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type TxpoolContentFrom
+} from "./actions/pool.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  dumpState,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  reorg,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  rollback
+} from "./actions/lifecycle.ts"
