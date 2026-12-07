@@ -248,7 +248,7 @@ export type DepsOf<M> = M extends SetupModule<string, any, any, infer D, string,
 export type ModuleChainsOf<M> = M extends { readonly chains: ReadonlyArray<infer C extends string> } ? C : never
 
 /** @internal */
-export type RequiresOf<M> = M extends ProcessModule<string, any, string, any, infer Caps> ? Caps : never
+export type RequiresOf<M> = M extends ProcessModule<string, any, string, any, infer Caps, any> ? Caps : never
 
 /** @internal */
 export type SetupErrorOf<M> = M extends SetupModule<string, any, any, string, string, infer E, any> ? E : never
@@ -257,10 +257,10 @@ export type SetupErrorOf<M> = M extends SetupModule<string, any, any, string, st
 export type SetupRequirementsOf<M> = M extends SetupModule<string, any, any, string, string, any, infer R> ? R : never
 
 /** @internal */
-export type ContributionOf<M> = M extends ProcessModule<string, infer C, string, any, Capability> ? C : never
+export type ContributionOf<M> = M extends ProcessModule<string, infer C, string, any, Capability, any> ? C : never
 
 /** @internal */
-export type OptionsOf<M> = M extends ProcessModule<string, Contribution, string, infer O, Capability> ? O : never
+export type OptionsOf<M> = M extends ProcessModule<string, Contribution, string, infer O, Capability, any> ? O : never
 
 /** @internal */
 export type Output<M> = Rehydrate<DataOf<M>> & Promisify<ApiOf<M>>

@@ -24,6 +24,7 @@ import type {
   ModuleChainsOf,
   NameOf,
   OptionsOf,
+  ProcessRequirementsOf,
   Promisify,
   Rehydrate,
   SetupErrorOf,
@@ -156,7 +157,7 @@ export type ChainService<D, K extends string> = Chain.Handle<K, ClientOf<D, K>> 
 /** @internal */
 export type PromiseChain<D, K extends string> = ChainHandle<D, K> & ChainSurface<D, K, "promise">
 
-/** @internal */
+/** @since 0.0.1 */
 export type EffectChain<D, K extends string> = ChainService<D, K> & ChainSurface<D, K, "effect">
 
 /** @internal */
@@ -189,26 +190,26 @@ export type DevnetHandle<D> =
   & { readonly chains: { readonly [K in ChainNames<D>]: PromiseChain<D, K> } }
   & CoreMembers
 
-/** @internal */
+/** @since 0.0.1 */
 export interface ChainServiceId<out Id extends string, out K extends string> {
   readonly "~devnet/Chain/Service": { readonly devnet: Id; readonly chain: K }
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export interface ModuleServiceId<out Id extends string, out K extends string, out M extends string> {
   readonly "~devnet/Module/Service": { readonly devnet: Id; readonly chain: K; readonly module: M }
 }
 
-/** @internal */
+/** @since 0.0.1 */
 export type ModuleNamesOn<D, K extends string> = NameOf<SetupModulesOn<D, K>>
 
-/** @internal */
+/** @since 0.0.1 */
 export type EffectModuleOutput<D, K extends string, M extends string> = Extract<
   SetupModulesOn<D, K>,
   { readonly name: M }
 > extends infer S ? Rehydrate<DataOf<S>> & Effectify<ApiOf<S>> : never
 
-/** @internal */
+/** @since 0.0.1 */
 export type Requirements<D> = SetupRequirementsOf<ModulesOf<D>>
 
 /** @internal */
@@ -252,3 +253,35 @@ type Mirrored<E, P, Path extends string> = P extends (...args: infer A) => Promi
  * @internal
  */
 export type Parity<E, P> = [ParityMembers<E, P, "">] extends [never] ? true : ParityMembers<E, P, "">
+
+/** @since 0.0.1 */
+export interface DevnetServiceId<out Id extends string> {
+  readonly "~devnet/Devnet/Service": { readonly devnet: Id }
+}
+
+/** @since 0.0.1 */
+export interface IsolationServiceId<out Id extends string> {
+  readonly "~devnet/Isolation/Service": { readonly devnet: Id }
+}
+
+type ProcessServicesOn<D, K extends string> = ProcessModulesOn<D, K> extends infer P
+  ? P extends AnyProcessModule
+    ? ApplyContribution<ContributionOf<P>, IdOf<D>, K, FamilyOf<D, K>, OptionsOf<P>>["services"] extends infer S
+      ? unknown extends S ? never : S
+    : never
+  : never
+  : never
+
+/**
+ * Every service `Devnet.layer` provides: the devnet, its isolation registry, each chain, and what process modules
+ * contribute.
+ *
+ * @since 0.0.1
+ */
+export type Services<D> =
+  | DevnetServiceId<IdOf<D>>
+  | IsolationServiceId<IdOf<D>>
+  | { readonly [K in ChainNames<D>]: ChainServiceId<IdOf<D>, K> | ProcessServicesOn<D, K> }[ChainNames<D>]
+
+/** @since 0.0.1 */
+export type ProcessRequirements<D> = ProcessRequirementsOf<ModulesOf<D>>

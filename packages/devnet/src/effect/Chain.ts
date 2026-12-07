@@ -11,6 +11,7 @@
 import * as Context from "effect/Context"
 import type * as Effect from "effect/Effect"
 import type * as Inspectable from "effect/Inspectable"
+import * as Layer from "effect/Layer"
 import * as Predicate from "effect/Predicate"
 import type * as Scope from "effect/Scope"
 import type * as Stream from "effect/Stream"
@@ -22,7 +23,9 @@ import type { DevnetClient } from "../viem/client.ts"
 import type { TransportHandle } from "../viem/transport.ts"
 import type * as DevnetError from "./DevnetError.ts"
 import * as ChainConfig from "./internal/chainConfig.ts"
+import { type AnyDevnet, chain as chainService } from "./internal/declaration.ts"
 import { reservedModuleNames } from "./internal/reserved.ts"
+import type { ChainNames, ChainServiceId, IdOf } from "./internal/surface.ts"
 import type * as Logs from "./Logs.ts"
 
 /**
@@ -264,6 +267,19 @@ export const isHandle = (u: unknown): u is Handle => Predicate.hasProperty(u, Ha
  * @since 0.0.1
  */
 export class Current extends Context.Service<Current, Handle>()("devnet/Chain/Current") {}
+
+/**
+ * Provides `Current` from one chain of a running devnet.
+ *
+ * @stability unstable
+ * @category layers
+ * @since 0.0.1
+ */
+export const layerCurrent = <D extends AnyDevnet, const K extends ChainNames<D>>(
+  devnet: D,
+  chain: K
+): Layer.Layer<Current, never, ChainServiceId<IdOf<D>, K>> =>
+  Layer.effect(Current, chainService(devnet, chain) as never) as never
 
 /** @internal */
 export const handleTypeId: typeof HandleTypeId = HandleTypeId

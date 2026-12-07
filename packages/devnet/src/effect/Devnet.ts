@@ -9,13 +9,43 @@
  * @stability unstable
  * @since 0.0.1
  */
+import type * as Context from "effect/Context"
+import * as Effect from "effect/Effect"
+import type * as FileSystem from "effect/FileSystem"
+import type * as HttpClient from "effect/http/HttpClient"
+import type * as Inspectable from "effect/Inspectable"
+import * as Layer from "effect/Layer"
+import type * as Path from "effect/Path"
+import type * as Stream from "effect/Stream"
+import type { PrivateKeyAccount } from "viem/accounts"
+
+import type * as Backend from "./Backend.ts"
+import type * as Binary from "./Binary.ts"
+import type * as Chain from "./Chain.ts"
+import type * as DevnetError from "./DevnetError.ts"
 import type { ChainRecord } from "./internal/chainConfig.ts"
 import * as Declaration from "./internal/declaration.ts"
 import * as Fingerprint from "./internal/fingerprint.ts"
 import type { AnyModule } from "./internal/moduleTypes.ts"
 import { DeclarationError as DeclarationErrorClass } from "./internal/names.ts"
 import { reservedChainNames } from "./internal/reserved.ts"
-import type { ChainNames, IdOf } from "./internal/surface.ts"
+import * as RpcTracingInternal from "./internal/rpcTracing.ts"
+import * as Startup from "./internal/startup.ts"
+import type {
+  ChainNames,
+  ChainServiceId,
+  DevnetServiceId,
+  EffectChain,
+  EffectModuleOutput,
+  IdOf,
+  ModuleNamesOn,
+  ModuleServiceId,
+  ProcessRequirements,
+  Requirements as SetupRequirements,
+  Services as LayerServices
+} from "./internal/surface.ts"
+import type * as Isolation from "./Isolation.ts"
+import type * as Logs from "./Logs.ts"
 
 /**
  * A devnet declaration: its identifier, its chains by name, and its modules. Pure data, and extendable as a class
@@ -164,3 +194,179 @@ export const fingerprint = (self: Devnet.Any): string => Fingerprint.fingerprint
  * @since 0.0.1
  */
 export const reservedNames: ReadonlySet<string> = new Set(reservedChainNames)
+
+/**
+ * The members of a running devnet, next to its chains.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface HandleMembers<D> extends Inspectable.Inspectable {
+  readonly identifier: Devnet.Identifier<D>
+  /** Every chain by name; each is also a member of the handle itself (`devnet.l1`). */
+  readonly chains: { readonly [K in Devnet.ChainName<D>]: EffectChain<D, K> }
+  /** The first declared chain's dev accounts. */
+  readonly accounts: ReadonlyArray<PrivateKeyAccount>
+  /** The log lines of every node and module, merged. */
+  readonly logs: Stream.Stream<Logs.LogLine>
+  readonly status: Effect.Effect<{ readonly [K in Devnet.ChainName<D>]: Chain.Status }>
+  /** Restarts one chain, or every chain in declaration order. */
+  readonly restart: (
+    options?: { readonly chain?: Devnet.ChainName<D> | undefined }
+  ) => Effect.Effect<void, DevnetError.DevnetError>
+  readonly isolation: Isolation.Registry
+}
+
+/**
+ * A running devnet: its members, and each chain at the top level (`devnet.l1`).
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Handle<D> = HandleMembers<D> & { readonly [K in Devnet.ChainName<D>]: EffectChain<D, K> }
+
+/**
+ * The services `layer(D)` provides: the devnet (`tag`), each chain (`chain`), the isolation registry and what process
+ * modules contribute.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Services<D> = LayerServices<D>
+
+/**
+ * What `layer(D)` needs: a process backend, the anvil binary resolver, the file system and HTTP, plus what its
+ * modules need.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Requirements<D> =
+  | Backend.Backend
+  | Binary.Binary
+  | FileSystem.FileSystem
+  | Path.Path
+  | HttpClient.HttpClient
+  | SetupRequirements<D>
+  | ProcessRequirements<D>
+
+/**
+ * Starts a devnet for the layer's lifetime and provides its services.
+ *
+ * **Details**
+ *
+ * Chains start after their parents, process modules after their chains and dependencies, and everything else at
+ * once (bounded by `Concurrency`). The first failure stops the rest, and every process stops with the layer: modules
+ * before chains, children before parents. `Isolation.OnReady` hooks run once everything is up.
+ *
+ * **Gotchas**
+ *
+ * Each call returns a new layer, and each layer value builds its own devnet: bind it once
+ * (`const LocalLive = Devnet.layer(Local)`) and reuse the value. Use `Layer.fresh(LocalLive)` for a second, separate
+ * devnet.
+ *
+ * **Example** (A test layer)
+ *
+ * ```ts
+ * import { Layer } from "effect"
+ * import { Backend, Binary, Chain, Devnet } from "devnet/effect"
+ *
+ * class Local extends Devnet.make("local").add({ l1: Chain.ethereum(), op: Chain.opStack({ parent: "l1" }) }) {}
+ *
+ * export const LocalLive = Devnet.layer(Local).pipe(Layer.provide(Backend.layerProcess))
+ * ```
+ *
+ * @stability unstable
+ * @category layers
+ * @since 0.0.1
+ */
+export const layer = <D extends Devnet.Any>(
+  self: D
+): Layer.Layer<Services<D>, DevnetError.DevnetError, Requirements<D>> =>
+  Layer.effectContext(
+    Startup.start(self, "start").pipe(
+      Effect.map((started) => started.context),
+      Effect.withSpan("Devnet.layer", {
+        attributes: { "devnet.id": self.identifier, "devnet.chains": Object.keys(self.chains).join(",") }
+      })
+    )
+  ) as never
+
+/**
+ * The service of a running devnet, provided by `layer`.
+ *
+ * @stability unstable
+ * @category services
+ * @since 0.0.1
+ */
+export const tag = <D extends Devnet.Any>(
+  self: D
+): Context.Service<DevnetServiceId<Devnet.Identifier<D>>, Handle<D>> =>
+  Declaration.keyFor(Declaration.devnetKey(self.identifier)) as never
+
+/**
+ * The service of one running chain, keyed by devnet and chain name.
+ *
+ * **Example** (Using a chain)
+ *
+ * ```ts
+ * const program = Effect.gen(function*() {
+ *   const op = yield* Devnet.chain(Local, "op")
+ *   return yield* op.use((client) => client.getBlockNumber())
+ * })
+ * ```
+ *
+ * @stability unstable
+ * @category services
+ * @since 0.0.1
+ */
+export const chain: <D extends Devnet.Any, const K extends Devnet.ChainName<D>>(
+  self: D,
+  chain: K
+) => Context.Service<ChainServiceId<Devnet.Identifier<D>, K>, EffectChain<D, K>> = Declaration.chain
+
+/**
+ * The service of one setup module's outputs on one chain.
+ *
+ * @stability unstable
+ * @category services
+ * @since 0.0.1
+ */
+export const module: <D extends Devnet.Any, const K extends Devnet.ChainName<D>, const M extends ModuleNamesOn<D, K>>(
+  self: D,
+  chain: K,
+  module: M
+) => Context.Service<ModuleServiceId<Devnet.Identifier<D>, K, M>, EffectModuleOutput<D, K, M>> = Declaration.module
+
+/**
+ * Where devnets keep their files (the system temp directory's `devnet` by default). Each running devnet gets a
+ * fresh directory inside, removed when it stops.
+ *
+ * @stability unstable
+ * @category references
+ * @since 0.0.1
+ */
+export const DataDir: Context.Reference<string> = Startup.DataDir
+
+/**
+ * How many chains and modules start at once: unbounded by default.
+ *
+ * @stability unstable
+ * @category references
+ * @since 0.0.1
+ */
+export const Concurrency: Context.Reference<number | "unbounded"> = Startup.Concurrency
+
+/**
+ * Whether each JSON-RPC request gets an `rpc <method>` span under the `use` that sent it. Off by default; read when a
+ * chain starts.
+ *
+ * @stability unstable
+ * @category references
+ * @since 0.0.1
+ */
+export const RpcTracing: Context.Reference<boolean> = RpcTracingInternal.RpcTracing

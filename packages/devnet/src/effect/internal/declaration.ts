@@ -127,13 +127,24 @@ export const isDevnet = (u: unknown): u is AnyDevnet => typeof u === "function" 
 
 const keys = new Map<string, Context.Service<unknown, unknown>>()
 
-const keyFor = (key: string) => {
+/**
+ * The one `Context.Service` for a key string, so keys built in separate calls share a slot.
+ *
+ * @internal
+ */
+export const keyFor = (key: string) => {
   const existing = keys.get(key)
   if (existing !== undefined) return existing
   const created = Context.Service<unknown, unknown>(key)
   keys.set(key, created)
   return created
 }
+
+/** @internal */
+export const devnetKey = (devnet: string) => `devnet/Devnet/${devnet}`
+
+/** @internal */
+export const isolationKey = (devnet: string) => `devnet/Isolation/${devnet}`
 
 /** @internal */
 export const chainKey = (devnet: string, chain: string) => `devnet/Chain/${devnet}/${chain}`

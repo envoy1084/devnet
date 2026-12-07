@@ -16,6 +16,8 @@ import * as Ref from "effect/Ref"
 import type * as Scope from "effect/Scope"
 
 import type * as DevnetError from "./DevnetError.ts"
+import { type AnyDevnet, isolationKey, keyFor } from "./internal/declaration.ts"
+import type { IdOf, IsolationServiceId } from "./internal/surface.ts"
 
 /**
  * Something with state that has to be snapshotted and reverted with the chains.
@@ -117,3 +119,13 @@ export const make: Effect.Effect<Registry, never, Scope.Scope> = Effect.gen(func
     subscribe: PubSub.subscribe(events)
   }
 })
+
+/**
+ * The isolation registry of a running devnet, provided by `Devnet.layer`.
+ *
+ * @stability unstable
+ * @category services
+ * @since 0.0.1
+ */
+export const registry = <D extends AnyDevnet>(devnet: D): Context.Service<IsolationServiceId<IdOf<D>>, Registry> =>
+  keyFor(isolationKey(devnet.identifier)) as never
