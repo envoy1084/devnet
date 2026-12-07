@@ -73,6 +73,22 @@
       }
     },
     {
+      "files": ["packages/devnet/src/viem/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["effect", "effect/*", "@effect/*", "**/effect/**"],
+                "message": "devnet/viem must not load Effect: it is for viem users without it (see plan 007)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": [
         "packages/devnet/src/effect/internal/{chainConfig,chainVerbs,declaration,moduleTypes,reserved,surface,typeError,validation}.ts",
         "packages/devnet/src/viem/internal/clientFor.ts"

@@ -74,6 +74,10 @@ jobs:
           cache: pnpm
       - run: pnpm build
       - run: pnpm check:dist
+      - name: Check that the built devnet/viem loads without Effect
+        run: pnpm vitest run packages/devnet/test/viem/effectFree.test.ts
+        env:
+          DEVNET_TEST_DIST: "1"
       - run: pnpm pack:check
 
   test:

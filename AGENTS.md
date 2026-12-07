@@ -208,7 +208,11 @@ Add a changeset for every change a consumer of a published package can observe.
   advances on its own.
 - Every failure of the devnet lifecycle is a reason of the single `DevnetError`; its reason union is
   open, so never promise exhaustive matching.
-- Errors from viem calls pass through unchanged; devnet never wraps viem.
+- `devnet/viem` is plain viem: its errors extend viem's `BaseError` and viem's own errors pass through
+  unchanged. It never imports Effect, which the lint override on `src/viem/**` and
+  `test/viem/effectFree.test.ts` (source, and `dist` in CI) enforce. On the Effect side, `use` maps
+  viem errors to `DevnetError` reasons by name (`internal/viemError.ts`), keeping the viem error as
+  the `cause`; anything else thrown inside `use` is a defect.
 - Redact before storing: build a `Redaction` from every URL and header that may hold a secret, hand it
   to `Logs.make`, and put only `Redaction.url(...)` hosts in error fields. No secret reaches a log
   line, an error or a failing test's output.
