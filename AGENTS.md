@@ -247,6 +247,17 @@ Add a changeset for every change a consumer of a published package can observe.
   forked from the layer scope after its predecessors finish, so teardown order follows dependencies
   without bookkeeping; a chain's node lives in its own child scope so `restart` can replace it.
   Assert ordering through `StartupObserver` events, never timing.
+- The Promise API (`src/promise/`) is a facade over the Effect core; every Promise surface follows
+  these rules:
+  1. A member is a one-liner over `run(state, method, effect, options)` (`promise/internal/runtime.ts`),
+     which owns the rejection contract; no other `runPromise` in facades.
+  2. Members are declared on hand-written types with TSDoc, and their parity with the Effect members
+     is checked by `Parity` (`effect/internal/surface.ts`) in a type test.
+  3. Every async member takes a trailing `options?: CallOptions` (`{ signal }`).
+  4. Streams become `iterate(state, stream, options)`; scoped effects become
+     `toAsyncDisposable(state, method, effect, options)`.
+  5. Errors are the core's classes; clients keep viem's errors.
+  6. Modules add Promise fields through `Module.Instance.promise(chain, run)`.
 - Plans, research and progress notes live in `research/` (never committed).
 
 ## Skills

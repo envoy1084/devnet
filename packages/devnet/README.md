@@ -8,9 +8,9 @@ is written in Effect; most users work with the Promise API at the package root, 
 import from `devnet/effect`.
 
 > [!WARNING]
-> `devnet` is under active development. The current release contains the Effect runtime (declaring
-> and starting multi-chain devnets, process modules, manifests) and the viem layer; the Promise API,
-> setup modules, snapshots and test-runner integrations are on the way.
+> `devnet` is under active development. The current release contains the Promise API, the Effect
+> runtime (declaring and starting multi-chain devnets, process modules, manifests) and the viem
+> layer; setup modules, snapshots and test-runner integrations are on the way.
 
 ## Install
 
@@ -102,6 +102,54 @@ only), or a fork (`Source.fork({ url, blockNumber })`, with `state` to load a du
 and headers stay `Redacted` and are removed from anvil's logs and devnet's errors. anvil reads the chain
 id from the first fork URL only, so that one must be reachable; anvil has no environment form for fork
 URLs, so they appear on its command line.
+
+## Promise API
+
+```ts
+import { createDevnet, defineDevnet, ethereum, isDevnetError, opStack } from "devnet"
+
+const Local = defineDevnet({ chains: { l1: ethereum(), op: opStack({ parent: "l1" }) } })
+
+await using devnet = await createDevnet(Local)
+
+await devnet.op.setBalance({ address: "0x…", value: 10n ** 18n })
+const block = await devnet.op.client.getBlockNumber() // a real viem client
+const { receipt } = await devnet.op.send({ to: "0x…", value: 1n })
+```
+
+- **Chains** are members of the handle (`devnet.op`, the same object as `devnet.chains.op`). Each has
+  its viem `client` (signing with the first dev account), `chain`, `rpcUrl`, `accounts`, and the verbs
+  `mine`, `setBalance`, `dealErc20`, `send`, `impersonate` (an `AsyncDisposable`: `await using
+  whale = await devnet.op.impersonate({ address })`), `use`, `status`, `restart` and `logs`.
+- **Stopping.** Leaving an `await using` block, or `devnet.stop()`, stops every process; `stop()` is
+  idempotent. Calls in flight and later calls reject with a `DevnetError` whose reason is
+  `Disposed`, and the clients refuse requests (`ClientClosedError`) without sending them, so nothing
+  reaches a port another process may reuse.
+- **Errors.** Every rejection is an `Error`: a `DevnetError` from devnet (`isDevnetError(error)`,
+  then `error.reason._tag`, such as `ContractReverted` or `ForkUnavailable`), or viem's own errors
+  from the client. A startup failure rejects from `createDevnet` and leaves no process running.
+- **Cancellation.** Every async member takes `{ signal }` last and rejects with `signal.reason` when it
+  aborts, as `fetch` does. `createDevnet`'s `signal` cancels startup only.
+- **Signals.** While a devnet is running, SIGINT and SIGTERM stop it and then end the process with the
+  same signal (a second Ctrl-C exits at once). Pass `handleSignals: false` to handle them yourself.
+- **Logs.** `devnet.logs({ chain })` and `devnet.op.logs()` are async iterables: they end when the
+  devnet stops, reject with `signal.reason` on abort, and `break` releases them.
+- **Options.** `createDevnet(Local, { dataDir, concurrency, logLevel, signal, handleSignals })`;
+  `logLevel` is `"warn"` by default. A devnet whose modules need services of their own is started
+  with `Devnet.layer` from `devnet/effect` instead (a type error says so).
+
+Every member is the Effect API behind a Promise:
+
+| Promise (`devnet`)                             | Effect (`devnet/effect`)                          |
+| ---------------------------------------------- | ------------------------------------------------- |
+| `defineDevnet(record)`                         | `Devnet.define(record)`, `Devnet.make(id).add(…)` |
+| `await createDevnet(D)`                        | `Devnet.layer(D)`                                 |
+| `devnet.op`                                    | `yield* Devnet.chain(D, "op")`                    |
+| `devnet.op.setBalance(p)`, `send(r)`, …        | `op.setBalance(p)`, `op.send(r)`, …               |
+| `devnet.op.impersonate(p)` (`AsyncDisposable`) | `op.impersonate(p)` (scoped)                      |
+| `devnet.logs()` (`AsyncIterable`)              | `devnet.logs` (`Stream`)                          |
+| `devnet.manifest()`                            | `Devnet.describe(D)`                              |
+| `devnet.stop()`                                | closing the layer's scope                         |
 
 ## Declaring a devnet (Effect)
 
