@@ -19,6 +19,7 @@ import type { Address, Chain as ViemChain, JsonRpcAccount } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
 import type { SendParameters, SendReturnType } from "../viem/actions/send.ts"
+import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simulateAt.ts"
 import type { DevnetClient } from "../viem/client.ts"
 import type { TransportHandle } from "../viem/transport.ts"
 import type * as DevnetError from "./DevnetError.ts"
@@ -249,6 +250,10 @@ export interface Handle<out Name extends string = string, out Client = DevnetCli
   ) => Effect.Effect<void, DevnetError.DevnetError>
   /** Sends a transaction and returns its receipt; a revert fails with `ContractReverted` naming the deepest call. */
   readonly send: (request: SendParameters) => Effect.Effect<SendReturnType, DevnetError.DevnetError>
+  /** Runs calls as if in the next block at a chosen time, without changing anything. */
+  readonly simulateAt: <const calls extends ReadonlyArray<unknown>>(
+    options: SimulateAtOptions<calls>
+  ) => Effect.Effect<SimulateAtResult<calls>, DevnetError.DevnetError>
   /** A snapshot of this chain only. */
   readonly snapshot: Effect.Effect<SnapshotValue, DevnetError.DevnetError>
   /** Reverts to a snapshot; the snapshot stays usable, the later ones are dropped. */

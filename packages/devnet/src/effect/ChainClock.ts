@@ -15,9 +15,10 @@ import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 
+import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simulateAt.ts"
 import * as Devnet from "./Devnet.ts"
 import type * as DevnetError from "./DevnetError.ts"
-import type { DevnetServiceId } from "./internal/surface.ts"
+import type { ChainServiceId, DevnetServiceId } from "./internal/surface.ts"
 
 type Service<D extends Devnet.Devnet.Any> = DevnetServiceId<Devnet.Devnet.Identifier<D>>
 
@@ -124,3 +125,22 @@ export const layerFollowChain = <D extends Devnet.Devnet.Any>(
       } satisfies Clock.Clock
     })
   ) as never
+
+/**
+ * Runs calls on one chain as if in the next block at a chosen time (`at` seconds, or `advance` seconds after the
+ * latest block), without mining, changing state or moving the clock.
+ *
+ * @stability unstable
+ * @category combinators
+ * @since 0.0.1
+ */
+export const simulateAt = <
+  D extends Devnet.Devnet.Any,
+  const K extends Devnet.Devnet.ChainName<D>,
+  const calls extends ReadonlyArray<unknown>
+>(
+  devnet: D,
+  chain: K,
+  options: SimulateAtOptions<calls>
+): Effect.Effect<SimulateAtResult<calls>, DevnetError.DevnetError, ChainServiceId<Devnet.Devnet.Identifier<D>, K>> =>
+  Effect.flatMap(Devnet.chain(devnet, chain), (handle) => handle.simulateAt(options))

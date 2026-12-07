@@ -16,6 +16,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef"
 import type { Chain, Hex } from "viem"
 import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
 
+import { simulateAt, type SimulateAtOptions } from "../../viem/actions/simulateAt.ts"
 import { localChain, mirrorChain } from "../../viem/chain.ts"
 import { createDevnetClient, type DevnetClient } from "../../viem/client.ts"
 import { devnetTransport, makeTransportHandle, type TransportHandle } from "../../viem/transport.ts"
@@ -181,7 +182,8 @@ export const makeHandle = (side: ViemSide, members: {
     setBalance: (params: Parameters<typeof Verbs.setBalance>[1]) => Verbs.setBalance(client, params),
     impersonate: (params: Parameters<typeof Verbs.impersonate>[1]) => Verbs.impersonate(client, params),
     dealErc20: (params: Parameters<typeof Verbs.dealErc20>[1]) => Verbs.dealErc20(client, params),
-    send: (request: Parameters<typeof Verbs.send>[1]) => Verbs.send(client, request)
+    send: (request: Parameters<typeof Verbs.send>[1]) => Verbs.send(client, request),
+    simulateAt: (options: SimulateAtOptions) => use(client, (scoped) => simulateAt(scoped, options), "simulateAt")
   })
 }
 

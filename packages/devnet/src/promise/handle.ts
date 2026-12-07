@@ -132,6 +132,7 @@ const chainHandle = (state: FacadeState, chain: Chain.Handle, fields: Readonly<R
       toAsyncDisposable(state, method("impersonate"), chain.impersonate(params), options),
     dealErc20: (params, options) => run(state, method("dealErc20"), chain.dealErc20(params), options),
     send: (request, options) => run(state, method("send"), chain.send(request), options),
+    simulateAt: (options, callOptions) => run(state, method("simulateAt"), chain.simulateAt(options), callOptions),
     snapshot: (options) => run(state, method("snapshot"), chain.snapshot, options),
     revert: (snapshot, options) => run(state, method("revert"), chain.revert(snapshot), options)
   }

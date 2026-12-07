@@ -258,10 +258,13 @@ export type SetupErrors<D> = SetupErrorOf<ModulesOf<D>>
 
 type Differs<Path extends string> = DevnetTypeError<`parity: member "${Path}" differs`>
 
+// `use` and `simulateAt` are generic: their parity is checked on concrete calls by their own tests.
+type Unchecked = "use" | "simulateAt"
+
 type ParityMembers<E, P, Prefix extends string> = {
-  [K in Exclude<keyof P, "use"> & string]: K extends keyof E ? MemberParity<E[K], P[K], `${Prefix}${K}`>
+  [K in Exclude<keyof P, Unchecked> & string]: K extends keyof E ? MemberParity<E[K], P[K], `${Prefix}${K}`>
     : DevnetTypeError<`parity: member "${Prefix}${K}" is missing`>
-}[Exclude<keyof P, "use"> & string]
+}[Exclude<keyof P, Unchecked> & string]
 
 type MemberParity<E, P, Path extends string> = Same<E, P> extends true ? never : Mirrored<E, P, Path>
 

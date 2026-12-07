@@ -15,6 +15,7 @@ import { getIntervalMining, getMiningPaused, mineAt, mineDetailed, setMiningPaus
 import { clearTxpool, dropAllTransactions, getTxpoolContentFrom, removePoolTransactions } from "./actions/pool.ts"
 import { send } from "./actions/send.ts"
 import { resend, sendRawTransactionConditional, sendTransactionSync } from "./actions/sends.ts"
+import { simulateAt } from "./actions/simulateAt.ts"
 import { callBundle, callMany } from "./actions/simulation.ts"
 import * as Tempo from "./actions/tempo.ts"
 import { getGenesisTime, getLastBlockWallTime, setTime } from "./actions/time.ts"
@@ -56,7 +57,8 @@ const actions = {
   callBundle,
   traceTransaction,
   traceCall,
-  send
+  send,
+  simulateAt
 }
 
 const tempoActions = {

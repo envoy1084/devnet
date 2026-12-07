@@ -586,6 +586,27 @@ export {
   type SendReturnType
 } from "./actions/send.ts"
 
+export {
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  simulateAt,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type SimulateAtOptions,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type SimulateAtResult
+} from "./actions/simulateAt.ts"
+
 /**
  * The Tempo actions behind `client.devnet.tempo`, standalone: `tempo.dealTip20(client, …)`.
  *

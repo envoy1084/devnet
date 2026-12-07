@@ -12,6 +12,7 @@ import type { FamilyName } from "../effect/internal/chainConfig.ts"
 import type { SnapshotValue } from "../effect/internal/snapshotStore.ts"
 import type * as Logs from "../effect/Logs.ts"
 import type { SendParameters, SendReturnType } from "../viem/actions/send.ts"
+import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simulateAt.ts"
 import type { DevnetClient } from "../viem/client.ts"
 import type { TransportHandle } from "../viem/transport.ts"
 
@@ -84,6 +85,11 @@ export interface ChainHandle<out Name extends string = string, out Client = Devn
   ) => Promise<void>
   /** Sends a transaction and returns its receipt; a revert rejects with `ContractReverted` naming the deepest call. */
   readonly send: (request: SendParameters, options?: CallOptions) => Promise<SendReturnType>
+  /** Runs calls as if in the next block at a chosen time, without changing anything. */
+  readonly simulateAt: <const calls extends ReadonlyArray<unknown>>(
+    options: SimulateAtOptions<calls>,
+    callOptions?: CallOptions
+  ) => Promise<SimulateAtResult<calls>>
   /** A snapshot of this chain only. Counterpart: `Chain.Handle.snapshot`. */
   readonly snapshot: (options?: CallOptions) => Promise<SnapshotValue>
   /** Reverts this chain to a snapshot; the snapshot stays usable, later ones are dropped. */
