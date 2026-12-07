@@ -1,9 +1,15 @@
-import type * as Effect from "effect/Effect"
+import type * as Context from "effect/Context"
+import * as Effect from "effect/Effect"
 import type * as Schema from "effect/Schema"
+import type * as Scope from "effect/Scope"
+import type * as Stream from "effect/Stream"
 import type * as Types from "effect/Types"
 import type { Abi, Account, Address, Client, GetContractReturnType, Hex, PublicClient, WalletClient } from "viem"
 
+import type * as Chain from "../Chain.ts"
 import type { DevnetError } from "../DevnetError.ts"
+import type * as Isolation from "../Isolation.ts"
+import type * as Logs from "../Logs.ts"
 import type { Capability, FamilyName } from "./chainConfig.ts"
 import type { DevnetTypeError } from "./typeError.ts"
 
@@ -110,7 +116,11 @@ export interface SetupModule<
 /** @internal */
 export type AnySetupModule = SetupModule<string, any, any, string, string, any, any>
 
-/** @internal */
+/**
+ * What a process module adds to its chains' handle types.
+ *
+ * @since 0.0.1
+ */
 export interface Contribution {
   readonly DevnetId: string
   readonly Chain: string
@@ -121,24 +131,94 @@ export interface Contribution {
   readonly services: unknown
 }
 
-/** @internal */
+/**
+ * What a process module records about itself on one chain, for workers that attach to the devnet: JSON-safe data
+ * such as an endpoint URL.
+ *
+ * @since 0.0.1
+ */
+export type ManifestEntry = { readonly [key: string]: unknown }
+
+/**
+ * What a started process module gives the devnet.
+ *
+ * @since 0.0.1
+ */
+export interface ModuleInstance {
+  /** The fields it adds to the handle of each of its chains, such as `{ sidecar: { url } }`. */
+  readonly chain?: ((chain: string) => Readonly<Record<string, unknown>>) | undefined
+  /** Services added to `Devnet.layer`'s output. */
+  readonly services?: Context.Context<never> | undefined
+  /** State to snapshot and revert with the chains. */
+  readonly participants?: ReadonlyArray<Isolation.Participant> | undefined
+  /** Its processes' log lines, merged into the devnet's logs. */
+  readonly logs?: Stream.Stream<Logs.LogLine> | undefined
+  /** What workers need to attach to it, per chain. */
+  readonly manifest?: ((chain: string) => ManifestEntry) | undefined
+}
+
+/**
+ * What a process module gets when it starts: its devnet's started chains, its dependencies and a directory.
+ *
+ * @since 0.0.1
+ */
+export interface ModuleRuntimeContext {
+  readonly devnet: string
+  /** `"attach"` in workers that use a devnet started elsewhere; `"isolated"` for a private copy of one. */
+  readonly mode: "start" | "attach" | "isolated"
+  /** The chains it is enabled on. */
+  readonly chains: ReadonlyArray<string>
+  /** A started chain of the devnet, by name. */
+  readonly chain: (name: string) => Chain.Handle
+  /** A started module it depends on, by name. */
+  readonly dependency: (name: string) => ModuleInstance
+  /** A directory of its own, removed with the devnet. */
+  readonly directory: string
+  readonly isolation: Isolation.Registry
+}
+
+/**
+ * A module that runs a process next to the chains (a bundler, a relayer, an indexer), typed by what it contributes
+ * to each chain handle (`C`), its options, the chain capabilities it needs and the services its start needs (`R`).
+ *
+ * @since 0.0.1
+ */
 export interface ProcessModule<
   out Name extends string,
   out C extends Contribution,
   out Chains extends string,
   out Options,
-  out Caps extends Capability
+  out Caps extends Capability,
+  out R = never
 > {
   readonly _tag: "ProcessModule"
-  readonly [ProcessModuleTypeId]: { readonly _C: Types.Covariant<C>; readonly _Caps: Types.Covariant<Caps> }
+  readonly [ProcessModuleTypeId]: {
+    readonly _C: Types.Covariant<C>
+    readonly _Caps: Types.Covariant<Caps>
+    readonly _R: Types.Covariant<R>
+  }
   readonly name: Name
+  /** Its identity in errors and manifests, such as `"devnet/aa"`. */
+  readonly identifier: string
   readonly chains: ReadonlyArray<Chains>
   readonly options: Options
   readonly requires: ReadonlyArray<Caps>
+  readonly dependsOn: ReadonlyArray<{ readonly name: string }>
+  readonly start: (context: ModuleRuntimeContext) => Effect.Effect<ModuleInstance, DevnetError, Scope.Scope | R>
+  readonly attach:
+    | ((
+      context: ModuleRuntimeContext,
+      entries: Readonly<Record<string, ManifestEntry>>
+    ) => Effect.Effect<ModuleInstance, DevnetError, Scope.Scope>)
+    | undefined
 }
 
 /** @internal */
-export type AnyProcessModule = ProcessModule<string, Contribution, string, any, Capability>
+export type AnyProcessModule = ProcessModule<string, Contribution, string, any, Capability, any>
+
+/** @internal */
+export type ProcessRequirementsOf<M> = M extends ProcessModule<string, any, string, any, Capability, infer R> ? R
+  : never
 
 /** @since 0.0.1 */
 export type AnyModule = AnySetupModule | AnyProcessModule
@@ -351,21 +431,51 @@ const makeSetupModule = (
     on: (...retargeted: ReadonlyArray<string>) => makeSetupModule(name, retargeted, dependsOn, version, runtime)
   }) as never
 
-/** @internal */
+/**
+ * Defines a process module: `define<Contribution>()({ name, start, … })` returns a factory taking the module's
+ * options and its chains.
+ *
+ * @internal
+ */
 export const define =
   <C extends Contribution>() =>
-  <const Name extends string, const Caps extends Capability = never>(spec: {
+  <const Name extends string, Options = {}, const Caps extends Capability = never, R = never>(spec: {
     readonly name: Name
+    /** Its identity in errors and manifests; the name by default. */
+    readonly identifier?: string | undefined
     readonly requires?: ReadonlyArray<Caps> | undefined
+    readonly dependsOn?: ReadonlyArray<{ readonly name: string }> | undefined
+    readonly start?:
+      | ((
+        context: ModuleRuntimeContext,
+        options: Options
+      ) => Effect.Effect<ModuleInstance, DevnetError, Scope.Scope | R>)
+      | undefined
+    readonly attach?:
+      | ((
+        context: ModuleRuntimeContext,
+        options: Options,
+        entries: Readonly<Record<string, ManifestEntry>>
+      ) => Effect.Effect<ModuleInstance, DevnetError, Scope.Scope>)
+      | undefined
   }) =>
-  <const Chains extends string, const Options>(
-    options: Options & { readonly chains: ReadonlyArray<Chains> }
-  ): ProcessModule<Name, C, Chains, Options, Caps> =>
-    ({
+  <const Chains extends string, const O extends Options>(
+    options: O & { readonly chains: ReadonlyArray<Chains> }
+  ): ProcessModule<Name, C, Chains, O, Caps, R> => {
+    const { attach, start } = spec
+    return {
       _tag: "ProcessModule",
-      [ProcessModuleTypeId]: { _C: identity, _Caps: identity },
+      [ProcessModuleTypeId]: { _C: identity, _Caps: identity, _R: identity },
       name: spec.name,
+      identifier: spec.identifier ?? spec.name,
       chains: options.chains,
       options,
-      requires: spec.requires ?? []
-    }) as never
+      requires: spec.requires ?? [],
+      dependsOn: spec.dependsOn ?? [],
+      start: (context: ModuleRuntimeContext) => start === undefined ? Effect.succeed({}) : start(context, options),
+      attach: attach === undefined
+        ? undefined
+        : (context: ModuleRuntimeContext, entries: Readonly<Record<string, ManifestEntry>>) =>
+          attach(context, options, entries)
+    } as never
+  }

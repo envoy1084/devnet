@@ -12,7 +12,7 @@ const ChainConfigTypeId = "~devnet/effect/Chain/Config"
 /** @since 0.0.1 */
 export type FamilyName = "ethereum" | "opStack" | "base" | "tempo" | "monad" | "celo" | "custom"
 
-/** @internal */
+/** @since 0.0.1 */
 export type Capability = "aa" | "deposit" | "blobs" | "tempoTransactions"
 
 /** @internal */

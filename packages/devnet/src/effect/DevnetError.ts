@@ -28,7 +28,14 @@ const digestPrefix = (digest: string | undefined) => digest === undefined ? "unk
 const formatArgument = (argument: unknown): string =>
   Predicate.isString(argument) || Predicate.isBigInt(argument) ? String(argument) : JSON.stringify(argument)
 
-const modulePhases = { Setup: "setup", Load: "load", AfterLoad: "after load", Expose: "expose" } as const
+const modulePhases = {
+  Setup: "setup",
+  Load: "load",
+  AfterLoad: "after load",
+  Expose: "expose",
+  Start: "start",
+  Attach: "attach"
+} as const
 
 const relayKinds = { L1ToL2: "deposit", L2ToL1: "withdrawal", L2ToL2: "message", Custom: "message" } as const
 
@@ -522,7 +529,7 @@ export class OperationTimeout extends Data.TaggedError("OperationTimeout")<{
 export class ModuleFailed extends Data.TaggedError("ModuleFailed")<{
   readonly module: string
   readonly chain?: string | undefined
-  readonly phase: "Setup" | "Load" | "AfterLoad" | "Expose"
+  readonly phase: "Setup" | "Load" | "AfterLoad" | "Expose" | "Start" | "Attach"
   readonly cause: unknown
 }> {
   /**
