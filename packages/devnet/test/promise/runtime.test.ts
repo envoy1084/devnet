@@ -31,10 +31,11 @@ describe("Promise handles", () => {
 
     it("a call in flight rejects with Disposed", async () => {
       const devnet = await createDevnet(single, { handleSignals: false })
-      const waiting = devnet.l1.use((client) => client.waitForTransactionReceipt({ hash: unknownHash }))
+      // The handler is attached now: the call rejects while `stop` is still running.
+      const waiting = rejection(devnet.l1.use((client) => client.waitForTransactionReceipt({ hash: unknownHash })))
       await devnet.stop()
 
-      assert.strictEqual(reasonOf(await rejection(waiting)), "Disposed")
+      assert.strictEqual(reasonOf(await waiting), "Disposed")
     })
 
     it("the client refuses requests afterwards, without sending them", async () => {
@@ -53,12 +54,14 @@ describe("Promise handles", () => {
       await using devnet = await createDevnet(single, { handleSignals: false })
       const controller = new AbortController()
       const reason = new Error("not waiting any more")
-      const waiting = devnet.l1.use((client) => client.waitForTransactionReceipt({ hash: unknownHash }), {
-        signal: controller.signal
-      })
+      const waiting = rejection(
+        devnet.l1.use((client) => client.waitForTransactionReceipt({ hash: unknownHash }), {
+          signal: controller.signal
+        })
+      )
       controller.abort(reason)
 
-      assert.strictEqual(await rejection(waiting), reason)
+      assert.strictEqual(await waiting, reason)
       assert.strictEqual(await devnet.l1.client.getChainId(), 31337)
     })
 
