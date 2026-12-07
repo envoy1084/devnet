@@ -169,6 +169,12 @@ signal), no polling races, no retries.
   (`devnet/effect/internal/ringBuffer`), and only when no public function carries the behaviour yet.
 - Failures: `const error = yield* Effect.flip(program)`, then assert on `error.reason._tag` and its
   fields.
+- **Effect API only.** Tests drive devnet through its Effect API, never by wrapping Promises in
+  `Effect.promise`/`Effect.tryPromise`. viem calls go through `use(client, (c) => …)` and the Effect
+  verbs (`mine`, `setBalance`, `impersonate`, …), so every test also exercises error mapping and
+  interruption; raw HTTP and JSON-RPC go through `test/http.test-utils.ts` (`rpc`, `post`, `status`,
+  `isRefused`). A test of the viem layer uses the shared anvil of `test/viem/chain.test-utils.ts`
+  (`layer(TestChain.layer)`) and wraps each test in `isolated`, a snapshot reverted afterwards.
 - Every test has Vitest's default 5 s, and `landmines/no-flake-masking` forbids raising it: a test
   that needs longer belongs in smaller tests or a hook. A timeout appears in a test only when its
   expiry is the behaviour under test.
