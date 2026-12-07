@@ -39,6 +39,12 @@ export * as Chain from "./Chain.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as ChainClock from "./ChainClock.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Devnet from "./Devnet.ts"
 
 /**

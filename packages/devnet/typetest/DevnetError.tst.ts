@@ -56,6 +56,7 @@ describe("DevnetError", () => {
       | "SnapshotNotFound"
       | "IsolationFailed"
       | "ClockDiverged"
+      | "ClockBackwards"
       | "UserOperationFailed"
       | "BundlerFailed"
       | "RelayFailed"

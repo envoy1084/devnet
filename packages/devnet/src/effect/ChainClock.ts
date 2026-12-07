@@ -1,0 +1,126 @@
+/**
+ * The devnet clock: chain time as a pure function of what tests do.
+ *
+ * Every chain starts at a pinned timestamp and advances a fixed interval per block, so block `n` is at the genesis
+ * time plus `n` intervals, whatever the wall clock says. `advance` and `warp` move every chain of a devnet to one
+ * shared timestamp by mining a block on each. `layerFollowChain` gives Effect code a `Clock` that reads chain time,
+ * so `DateTime.now` in the code under test agrees with `block.timestamp`.
+ *
+ * @stability unstable
+ * @since 0.0.1
+ */
+import * as Clock from "effect/Clock"
+import type * as DateTime from "effect/DateTime"
+import type * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
+
+import * as Devnet from "./Devnet.ts"
+import type * as DevnetError from "./DevnetError.ts"
+import type { DevnetServiceId } from "./internal/surface.ts"
+
+type Service<D extends Devnet.Devnet.Any> = DevnetServiceId<Devnet.Devnet.Identifier<D>>
+
+/**
+ * The latest (or pending) block timestamp of a chain, the first declared one by default, in seconds.
+ *
+ * @stability unstable
+ * @category accessors
+ * @since 0.0.1
+ */
+export const now = <D extends Devnet.Devnet.Any>(
+  devnet: D,
+  options?: { readonly chain?: Devnet.Devnet.ChainName<D> | undefined; readonly at?: "latest" | "pending" | undefined }
+): Effect.Effect<bigint, DevnetError.DevnetError, Service<D>> =>
+  Effect.flatMap(Devnet.tag(devnet), (handle) => handle.clock.now(options))
+
+/**
+ * Mines one block on every chain at the latest timestamp of all chains plus `by`, and returns that timestamp. With
+ * `mine: false`, only sets the next block's timestamp.
+ *
+ * **Details**
+ *
+ * `by` is a whole number of seconds (`InvalidConfig` otherwise). After it, every chain is at the same timestamp;
+ * between moves each chain advances by its own interval per block.
+ *
+ * **Example** (A day later on every chain)
+ *
+ * ```ts
+ * const later = yield* ChainClock.advance(Local, "1 day")
+ * ```
+ *
+ * @stability unstable
+ * @category combinators
+ * @since 0.0.1
+ */
+export const advance = <D extends Devnet.Devnet.Any>(
+  devnet: D,
+  by: Duration.Input,
+  options?: { readonly mine?: boolean | undefined }
+): Effect.Effect<bigint, DevnetError.DevnetError, Service<D>> =>
+  Effect.flatMap(Devnet.tag(devnet), (handle) => handle.clock.advance(by, options))
+
+/**
+ * Mines one block on every chain at exactly `to`; fails with `ClockBackwards` if any chain is already there or
+ * past it.
+ *
+ * @stability unstable
+ * @category combinators
+ * @since 0.0.1
+ */
+export const warp = <D extends Devnet.Devnet.Any>(
+  devnet: D,
+  to: bigint | DateTime.DateTime,
+  options?: { readonly mine?: boolean | undefined }
+): Effect.Effect<void, DevnetError.DevnetError, Service<D>> =>
+  Effect.flatMap(Devnet.tag(devnet), (handle) => handle.clock.warp(to, options))
+
+/**
+ * Reads every chain's latest timestamp again, for the synchronous reads of `layerFollowChain`'s clock.
+ *
+ * @stability unstable
+ * @category combinators
+ * @since 0.0.1
+ */
+export const sync = <D extends Devnet.Devnet.Any>(
+  devnet: D
+): Effect.Effect<void, DevnetError.DevnetError, Service<D>> =>
+  Effect.flatMap(Devnet.tag(devnet), (handle) => handle.clock.sync)
+
+/**
+ * Provides an Effect `Clock` that reads a chain's time: `DateTime.now` and `Clock.currentTimeMillis` return its
+ * latest block timestamp. Sleeping and monotonic time stay real, so timeouts and schedules keep working.
+ *
+ * **Gotchas**
+ *
+ * It replaces `TestClock`, so tests using it run with `it.live`. Its effectful reads send a request (a failed one is
+ * a defect); its synchronous reads (`currentTimeMillisUnsafe`, used by loggers and caches) return the last timestamp
+ * seen.
+ *
+ * @stability unstable
+ * @category layers
+ * @since 0.0.1
+ */
+export const layerFollowChain = <D extends Devnet.Devnet.Any>(
+  devnet: D,
+  options?: { readonly chain?: Devnet.Devnet.ChainName<D> | undefined; readonly at?: "latest" | "pending" | undefined }
+): Layer.Layer<never, never, Service<D>> =>
+  Layer.effect(
+    Clock.Clock,
+    Effect.gen(function*() {
+      const { clock } = yield* Devnet.tag(devnet)
+      const real = yield* Clock.Clock
+      const chain = options?.chain ?? Object.keys(devnet.chains)[0]!
+      const seconds = Effect.orDie(clock.now({ chain, at: options?.at }))
+      yield* Effect.orDie(clock.sync)
+      return {
+        currentTimeMillis: Effect.map(seconds, (value) => Number(value) * 1000),
+        currentTimeNanos: Effect.map(seconds, (value) => value * BigInt(1_000_000_000)),
+        currentTimeMillisUnsafe: () => Number(clock.observed(chain)) * 1000,
+        currentTimeNanosUnsafe: () => clock.observed(chain) * BigInt(1_000_000_000),
+        monotonicTimeNanos: real.monotonicTimeNanos,
+        monotonicTimeNanosUnsafe: () => real.monotonicTimeNanosUnsafe(),
+        sleep: (duration) => real.sleep(duration)
+      } satisfies Clock.Clock
+    })
+  ) as never

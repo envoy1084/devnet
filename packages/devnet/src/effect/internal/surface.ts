@@ -1,3 +1,4 @@
+import type * as Duration from "effect/Duration"
 import type * as Effect from "effect/Effect"
 import type * as Scope from "effect/Scope"
 import type * as Stream from "effect/Stream"
@@ -156,6 +157,33 @@ export type PromiseChain<D, K extends string> = ChainHandle<D, K> & ChainSurface
 export type EffectChain<D, K extends string> = ChainService<D, K> & ChainSurface<D, K, "effect">
 
 /**
+ * The devnet clock of a Promise handle: chain time, moved for every chain together.
+ *
+ * @since 0.0.1
+ */
+export interface PromiseClock<D> {
+  /** The latest (or pending) block timestamp of a chain, in seconds. Counterpart: `ChainClock.now`. */
+  readonly now: (
+    options?: PromiseTypes.CallOptions & {
+      readonly chain?: ChainNames<D> | undefined
+      readonly at?: "latest" | "pending" | undefined
+    }
+  ) => Promise<bigint>
+  /** Mines one block on every chain at the latest timestamp plus `by` (whole seconds), and returns it. */
+  readonly advance: (
+    by: Duration.Input,
+    options?: PromiseTypes.CallOptions & { readonly mine?: boolean | undefined }
+  ) => Promise<bigint>
+  /** Mines one block on every chain at exactly `to`; rejects with `ClockBackwards` if a chain is past it. */
+  readonly warp: (
+    to: bigint | Date,
+    options?: PromiseTypes.CallOptions & { readonly mine?: boolean | undefined }
+  ) => Promise<void>
+  /** Reads every chain's latest timestamp again. */
+  readonly sync: (options?: PromiseTypes.CallOptions) => Promise<void>
+}
+
+/**
  * The members of a running devnet's Promise handle, next to its chains.
  *
  * @since 0.0.1
@@ -182,6 +210,8 @@ export interface DevnetMembers<D> extends AsyncDisposable {
   readonly revert: (snapshot: SnapshotValue, options?: PromiseTypes.CallOptions) => Promise<void>
   /** Reverts to the baseline taken when the devnet became ready. Counterpart: `Snapshot.reset`. */
   readonly reset: (options?: PromiseTypes.CallOptions) => Promise<void>
+  /** The clock every chain shares. */
+  readonly clock: PromiseClock<D>
   /** A snapshot that reverts when disposed (`await using`). Counterpart: `Snapshot.scoped`. */
   readonly isolate: (options?: PromiseTypes.CallOptions) => Promise<PromiseTypes.Isolation>
   /**

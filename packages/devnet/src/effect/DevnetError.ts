@@ -718,6 +718,32 @@ export class IsolationFailed extends Data.TaggedError("IsolationFailed")<{
 }
 
 /**
+ * A clock move would take a chain back in time: anvil's block timestamps only increase.
+ *
+ * @see {@link DevnetError} for the wrapper that carries this reason
+ *
+ * @stability unstable
+ * @category reasons
+ * @since 0.0.1
+ */
+export class ClockBackwards extends Data.TaggedError("ClockBackwards")<{
+  readonly chain: string
+  /** The chain's latest block timestamp, in seconds. */
+  readonly latest: bigint
+  /** The timestamp asked for, in seconds. */
+  readonly target: bigint
+}> {
+  /**
+   * Names the chain, its latest timestamp and the target.
+   *
+   * @since 0.0.1
+   */
+  override get message(): string {
+    return `chain ${this.chain} is already at ${this.latest}, past ${this.target}`
+  }
+}
+
+/**
  * A chain's clock is not at the time devnet set it to.
  *
  * @see {@link DevnetError} for the wrapper that carries this reason
@@ -1012,6 +1038,7 @@ export type Reason =
   | SnapshotNotFound
   | IsolationFailed
   | ClockDiverged
+  | ClockBackwards
   | UserOperationFailed
   | BundlerFailed
   | RelayFailed

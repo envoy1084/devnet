@@ -1,0 +1,114 @@
+/**
+ * @since 0.0.1
+ */
+import * as DateTime from "effect/DateTime"
+import * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+
+import type * as Chain from "../Chain.ts"
+import * as DevnetError from "../DevnetError.ts"
+
+/**
+ * One clock for every chain of a devnet.
+ *
+ * @since 0.0.1
+ */
+export interface DevnetClock {
+  /** The latest (or pending) block timestamp of a chain, the first declared one by default, in seconds. */
+  readonly now: (
+    options?: { readonly chain?: string | undefined; readonly at?: "latest" | "pending" | undefined }
+  ) => Effect.Effect<bigint, DevnetError.DevnetError>
+  /** Moves every chain to one block at the latest timestamp of all chains plus `by`, and returns it. */
+  readonly advance: (
+    by: Duration.Input,
+    options?: { readonly mine?: boolean | undefined }
+  ) => Effect.Effect<bigint, DevnetError.DevnetError>
+  /** Moves every chain to one block at exactly `to` (seconds, or a `DateTime`). */
+  readonly warp: (
+    to: bigint | DateTime.DateTime,
+    options?: { readonly mine?: boolean | undefined }
+  ) => Effect.Effect<void, DevnetError.DevnetError>
+  /** Reads every chain's latest timestamp again. */
+  readonly sync: Effect.Effect<void, DevnetError.DevnetError>
+  /** The seconds between a chain's blocks, as configured. */
+  readonly interval: (chain: string) => number | "wall-clock"
+  /** The last timestamp seen on a chain, without a request. */
+  readonly observed: (chain: string) => bigint
+}
+
+const rpc = (chain: Chain.Handle, method: string, params: ReadonlyArray<unknown>) =>
+  chain.use((client) => client.request({ method: method as never, params: params as never }) as Promise<unknown>)
+
+const invalid = (description: string) =>
+  new DevnetError.DevnetError({
+    module: "ChainClock",
+    method: "advance",
+    reason: new DevnetError.InvalidConfig({ path: "by", description })
+  })
+
+const backwards = (chain: string, latest: bigint, target: bigint) =>
+  new DevnetError.DevnetError({
+    module: "ChainClock",
+    method: "warp",
+    chain,
+    reason: new DevnetError.ClockBackwards({ chain, latest, target })
+  })
+
+/**
+ * The clock of a devnet's chains. Time only moves with blocks: a pinned start, a fixed interval, and `advance` and
+ * `warp`, which mine every chain to one shared timestamp. The wall clock is never read.
+ *
+ * @internal
+ */
+export const makeClock = (
+  chains: ReadonlyArray<
+    { readonly name: string; readonly handle: Chain.Handle; readonly interval: number | "wall-clock" }
+  >
+): DevnetClock => {
+  const observed = new Map<string, bigint>()
+  const byName = new Map(chains.map((chain) => [chain.name, chain]))
+  const chainOf = (name: string | undefined) => (name === undefined ? chains[0]! : byName.get(name)!)
+
+  const latest = (chain: (typeof chains)[number], at: "latest" | "pending" = "latest") =>
+    Effect.map(chain.handle.use((client) => client.getBlock({ blockTag: at })), (block) => {
+      if (at === "latest") observed.set(chain.name, block.timestamp)
+      return block.timestamp
+    })
+
+  const warp = Effect.fnUntraced(
+    function*(to: bigint | DateTime.DateTime, options?: { readonly mine?: boolean | undefined }) {
+      const target = typeof to === "bigint" ? to : BigInt(Math.floor(DateTime.toEpochMillis(to) / 1000))
+      const heads = yield* Effect.forEach(chains, (chain) => latest(chain), { concurrency: "unbounded" })
+      const ahead = chains.findIndex((_, index) => heads[index]! >= target)
+      if (ahead !== -1) return yield* backwards(chains[ahead]!.name, heads[ahead]!, target)
+      yield* Effect.forEach(chains, (chain) =>
+        options?.mine === false
+          ? rpc(chain.handle, "evm_setNextBlockTimestamp", [Number(target)])
+          : Effect.andThen(
+            rpc(chain.handle, "evm_mine", [{ timestamp: Number(target) }]),
+            Effect.sync(() => observed.set(chain.name, target))
+          ), { concurrency: "unbounded", discard: true })
+    },
+    Effect.withSpan("ChainClock.warp")
+  )
+
+  const advance = Effect.fnUntraced(function*(by: Duration.Input, options?: { readonly mine?: boolean | undefined }) {
+    const millis = Duration.toMillis(Duration.fromInputUnsafe(by))
+    if (!(millis > 0) || millis % 1000 !== 0) {
+      return yield* invalid(`a clock moves by whole seconds; ${Duration.format(Duration.fromInputUnsafe(by))} is not`)
+    }
+    const heads = yield* Effect.forEach(chains, (chain) => latest(chain), { concurrency: "unbounded" })
+    const target = heads.reduce((max, head) => (head > max ? head : max), BigInt(0)) + BigInt(millis / 1000)
+    yield* warp(target, options)
+    return target
+  })
+
+  return {
+    now: (options) => latest(chainOf(options?.chain), options?.at),
+    warp,
+    advance,
+    sync: Effect.forEach(chains, (chain) => latest(chain), { concurrency: "unbounded", discard: true }),
+    interval: (chain) => chainOf(chain).interval,
+    observed: (chain) => observed.get(chain) ?? BigInt(0)
+  }
+}

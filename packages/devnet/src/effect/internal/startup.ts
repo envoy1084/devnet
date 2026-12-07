@@ -16,6 +16,7 @@ import type * as Chain from "../Chain.ts"
 import * as DevnetError from "../DevnetError.ts"
 import * as Isolation from "../Isolation.ts"
 import { attachChain } from "./chainAttach.ts"
+import { makeClock } from "./chainClock.ts"
 import { type RunningChain, startChain } from "./chainHandle.ts"
 import { chainParticipant } from "./chainParticipant.ts"
 import { type AnyDevnet, chainKey, devnetKey, isolationKey } from "./declaration.ts"
@@ -363,6 +364,13 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
     snapshot: isolationOf("snapshot") ?? store!.take(),
     revert: (snapshot: SnapshotValue) => isolationOf("revert") ?? store!.revert(snapshot),
     reset: isolationOf("reset") ?? store!.reset,
+    clock: makeClock(
+      names.map((name) => ({
+        name,
+        handle: services[name]!,
+        interval: declarations[name]!.timestampInterval
+      }))
+    ),
     manifest: describe({
       identifier,
       fingerprint: fingerprint(devnet),

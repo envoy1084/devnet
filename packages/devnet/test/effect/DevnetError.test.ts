@@ -203,7 +203,11 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
     "devnet-uniswap-v3: SeedFailed: pool USDC/WETH has no liquidity"
   ],
   [new DevnetError.Unsupported({ capability: "dealErc20", engine: "remote" }), "dealErc20 is not supported by remote"],
-  [new DevnetError.Disposed({ devnet: "local" }), "devnet \"local\" is disposed"]
+  [new DevnetError.Disposed({ devnet: "local" }), "devnet \"local\" is disposed"],
+  [
+    new DevnetError.ClockBackwards({ chain: "l1", latest: BigInt(200), target: BigInt(100) }),
+    "chain l1 is already at 200, past 100"
+  ]
 ]
 
 describe("DevnetError", () => {
@@ -212,7 +216,7 @@ describe("DevnetError", () => {
       assert.strictEqual(reason.message, message, reason._tag)
     }
 
-    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 36)
+    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 37)
   })
 
   it.effect("catchReason narrows to the matching reason", () =>

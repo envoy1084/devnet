@@ -4,6 +4,7 @@
  * @stability unstable
  * @since 0.0.1
  */
+import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 
 import type * as Chain from "../effect/Chain.ts"
@@ -73,6 +74,25 @@ const DevnetProto = {
       ),
       options
     )
+  },
+  get clock() {
+    const { handle, state } = of(this)
+    const { clock } = handle
+    return {
+      now: (
+        options?: CallOptions & { readonly chain?: string | undefined; readonly at?: "latest" | "pending" | undefined }
+      ) => run(state, "clock.now", clock.now(options), options),
+      advance: (by: Duration.Input, options?: CallOptions & { readonly mine?: boolean | undefined }) =>
+        run(state, "clock.advance", clock.advance(by, options), options),
+      warp: (to: bigint | Date, options?: CallOptions & { readonly mine?: boolean | undefined }) =>
+        run(
+          state,
+          "clock.warp",
+          clock.warp(typeof to === "bigint" ? to : BigInt(Math.floor(to.getTime() / 1000)), options),
+          options
+        ),
+      sync: (options?: CallOptions) => run(state, "clock.sync", clock.sync, options)
+    }
   },
   stop(this: object) {
     return stop(of(this).state)

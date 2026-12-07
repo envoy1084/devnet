@@ -23,6 +23,7 @@ import type * as Backend from "./Backend.ts"
 import type * as Binary from "./Binary.ts"
 import type * as Chain from "./Chain.ts"
 import type * as DevnetError from "./DevnetError.ts"
+import type { DevnetClock } from "./internal/chainClock.ts"
 import type { ChainRecord } from "./internal/chainConfig.ts"
 import * as Declaration from "./internal/declaration.ts"
 import * as Fingerprint from "./internal/fingerprint.ts"
@@ -224,6 +225,8 @@ export interface HandleMembers<D> extends Inspectable.Inspectable {
   readonly revert: (snapshot: SnapshotValue) => Effect.Effect<void, DevnetError.DevnetError>
   /** Reverts to the baseline taken when the devnet became ready, reloading in place when a chain was broken. */
   readonly reset: Effect.Effect<void, DevnetError.DevnetError>
+  /** The clock every chain shares: `now`, `advance`, `warp`. */
+  readonly clock: DevnetClock
   /** Describes the devnet for another process, which can attach to it with `layerAttach`. */
   readonly manifest: Effect.Effect<Manifest>
 }
