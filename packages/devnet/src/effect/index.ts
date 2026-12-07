@@ -63,6 +63,12 @@ export * as Hardfork from "./Hardfork.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as Isolation from "./Isolation.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Logs from "./Logs.ts"
 
 /**
