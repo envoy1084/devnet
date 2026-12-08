@@ -17,10 +17,13 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Layer from "effect/Layer"
 import type * as Path from "effect/Path"
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
+import type * as Redacted from "effect/Redacted"
 import * as Result from "effect/Result"
 import * as Os from "node:os"
 
 import * as DevnetError from "./DevnetError.ts"
+import { makeEndpoints } from "./internal/docker/client.ts"
 import { makeEngine } from "./internal/docker/engine.ts"
 import { candidates, contextHost, runtimeOf } from "./internal/docker/socket.ts"
 import { negotiate } from "./internal/docker/version.ts"
@@ -56,7 +59,172 @@ export interface Options {
 }
 
 /**
- * The Docker Engine devnet talks to.
+ * Labels on a container, network or volume.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export type Labels = Readonly<Record<string, string>>
+
+/**
+ * Resources to list: a label with a value, or a label set to anything (`true`).
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export type LabelFilter = Readonly<Record<string, string | true>>
+
+/**
+ * Registry credentials: a username and password, or an identity token. Secrets stay redacted.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export type RegistryAuth =
+  | { readonly username: string; readonly password: Redacted.Redacted<string>; readonly serveraddress: string }
+  | { readonly identitytoken: Redacted.Redacted<string> }
+
+/**
+ * How to get an image: pull it when missing (the default), always, or never; credentials default to the docker
+ * config's (`auths`, credential helpers).
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface PullOptions {
+  readonly policy?: "missing" | "always" | "never" | undefined
+  readonly auth?: RegistryAuth | undefined
+  readonly platform?: string | undefined
+}
+
+/**
+ * The body of `POST /containers/create`: the fields devnet sends, in the Engine's own shape.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface CreateContainer {
+  readonly Image: string
+  readonly Cmd?: ReadonlyArray<string> | undefined
+  readonly Entrypoint?: ReadonlyArray<string> | undefined
+  readonly Env?: ReadonlyArray<string> | undefined
+  readonly User?: string | undefined
+  readonly WorkingDir?: string | undefined
+  readonly Labels?: Labels | undefined
+  readonly Tty?: boolean | undefined
+  readonly ExposedPorts?: Readonly<Record<string, object>> | undefined
+  /** Durations in nanoseconds. */
+  readonly Healthcheck?: {
+    readonly Test: ReadonlyArray<string>
+    readonly Interval?: number | undefined
+    readonly Timeout?: number | undefined
+    readonly Retries?: number | undefined
+    readonly StartPeriod?: number | undefined
+  } | undefined
+  readonly HostConfig?: {
+    readonly PortBindings?:
+      | Readonly<Record<string, ReadonlyArray<{ readonly HostIp: string; readonly HostPort: string }>>>
+      | undefined
+    readonly ExtraHosts?: ReadonlyArray<string> | undefined
+    readonly Init?: boolean | undefined
+    readonly AutoRemove?: boolean | undefined
+    readonly Tmpfs?: Readonly<Record<string, string>> | undefined
+    readonly Mounts?:
+      | ReadonlyArray<{ readonly Type: "volume"; readonly Source: string; readonly Target: string }>
+      | undefined
+  } | undefined
+  readonly NetworkingConfig?: {
+    readonly EndpointsConfig: Readonly<Record<string, { readonly Aliases?: ReadonlyArray<string> | undefined }>>
+  } | undefined
+}
+
+/**
+ * What `GET /containers/{id}/json` answers, as far as devnet reads it.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface ContainerInspect {
+  readonly Id: string
+  readonly Name: string
+  readonly State: {
+    readonly Status: string
+    readonly Running: boolean
+    readonly ExitCode: number
+    readonly StartedAt: string
+    readonly FinishedAt: string
+    readonly Health?: { readonly Status: "starting" | "healthy" | "unhealthy" | "none" } | undefined
+  }
+  readonly Config: { readonly Image: string; readonly Labels?: Labels | null | undefined }
+  readonly NetworkSettings: {
+    readonly Ports?:
+      | Readonly<Record<string, ReadonlyArray<{ readonly HostIp: string; readonly HostPort: string }> | null>>
+      | null
+  }
+}
+
+/**
+ * A container in a list.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface ContainerSummary {
+  readonly Id: string
+  readonly Names: ReadonlyArray<string>
+  readonly Image: string
+  readonly State: string
+  readonly Labels: Labels
+}
+
+/**
+ * A network in a list.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface NetworkSummary {
+  readonly Id: string
+  readonly Name: string
+  readonly Labels: Labels
+}
+
+/**
+ * What `GET /networks/{id}` answers, as far as devnet reads it.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface NetworkInspect extends NetworkSummary {
+  readonly IPAM?:
+    | { readonly Config?: ReadonlyArray<{ readonly Gateway?: string; readonly Subnet?: string }> | null }
+    | undefined
+}
+
+/**
+ * A volume in a list.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface VolumeSummary {
+  readonly Name: string
+  readonly Labels: Labels | null
+}
+
+/**
+ * The Docker Engine devnet talks to, and the endpoints it uses. Every failure is a `DevnetError` with a
+ * `ContainerFailed` reason naming the phase and the Engine's message.
  *
  * @stability experimental
  * @category services
@@ -68,6 +236,50 @@ export class Docker extends Context.Service<Docker, {
   /** The API version in use. */
   readonly apiVersion: string
   readonly info: Info
+  /** Makes an image present; concurrent pulls of one image share one. */
+  readonly pull: (image: string, options?: PullOptions) => Effect.Effect<void, DevnetError.DevnetError>
+  /** Creates a container; its id. */
+  readonly createContainer: (
+    body: CreateContainer,
+    options?: { readonly name?: string | undefined }
+  ) => Effect.Effect<string, DevnetError.DevnetError>
+  readonly startContainer: (id: string) => Effect.Effect<void, DevnetError.DevnetError>
+  /** Sends SIGTERM, then SIGKILL after `timeoutSeconds` (5 by default); a stopped or gone container is fine. */
+  readonly stopContainer: (
+    id: string,
+    options?: { readonly timeoutSeconds?: number | undefined }
+  ) => Effect.Effect<void, DevnetError.DevnetError>
+  /** Waits for the condition (`not-running` by default); the exit code. */
+  readonly waitContainer: (
+    id: string,
+    options?: { readonly condition?: "not-running" | "next-exit" | "removed" | undefined }
+  ) => Effect.Effect<number, DevnetError.DevnetError>
+  readonly inspectContainer: (id: string) => Effect.Effect<ContainerInspect, DevnetError.DevnetError>
+  /** Removes a container, its anonymous volumes too (both by default); a gone container is fine. */
+  readonly removeContainer: (
+    id: string,
+    options?: { readonly force?: boolean | undefined; readonly volumes?: boolean | undefined }
+  ) => Effect.Effect<void, DevnetError.DevnetError>
+  /** Writes files (absolute container path → contents) into a container, created or running. */
+  readonly copyFiles: (
+    id: string,
+    files: Readonly<Record<string, string | Uint8Array>>
+  ) => Effect.Effect<void, DevnetError.DevnetError>
+  /** Runs a command in a running container, without a TTY; its exit code and output lines. */
+  readonly exec: (
+    id: string,
+    command: ReadonlyArray<string>
+  ) => Effect.Effect<{ readonly exitCode: number; readonly output: ReadonlyArray<string> }, DevnetError.DevnetError>
+  readonly createNetwork: (name: string, labels: Labels) => Effect.Effect<string, DevnetError.DevnetError>
+  readonly inspectNetwork: (idOrName: string) => Effect.Effect<NetworkInspect, DevnetError.DevnetError>
+  readonly removeNetwork: (idOrName: string) => Effect.Effect<void, DevnetError.DevnetError>
+  readonly createVolume: (name: string, labels: Labels) => Effect.Effect<string, DevnetError.DevnetError>
+  readonly removeVolume: (name: string) => Effect.Effect<void, DevnetError.DevnetError>
+  readonly listContainers: (
+    filter: LabelFilter
+  ) => Effect.Effect<ReadonlyArray<ContainerSummary>, DevnetError.DevnetError>
+  readonly listNetworks: (filter: LabelFilter) => Effect.Effect<ReadonlyArray<NetworkSummary>, DevnetError.DevnetError>
+  readonly listVolumes: (filter: LabelFilter) => Effect.Effect<ReadonlyArray<VolumeSummary>, DevnetError.DevnetError>
 }>()("devnet/effect/Docker") {}
 
 const unavailable = (tried: ReadonlyArray<string>) =>
@@ -109,7 +321,11 @@ interface VersionBody {
 export const layerClient = (
   makeClient: (socket: string) => Layer.Layer<HttpClient.HttpClient>,
   options: Options = {}
-): Layer.Layer<Docker, DevnetError.DevnetError, FileSystem.FileSystem | Path.Path> =>
+): Layer.Layer<
+  Docker,
+  DevnetError.DevnetError,
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+> =>
   Layer.effect(
     Docker,
     Effect.gen(function*() {
@@ -150,7 +366,9 @@ export const layerClient = (
             })
           })
         }
+        const endpoints = yield* makeEndpoints(makeEngine(client, candidate.path, negotiated.success))
         return Docker.of({
+          ...endpoints,
           socket: candidate.path,
           apiVersion: negotiated.success,
           info: {
@@ -191,5 +409,8 @@ export const layerClient = (
  */
 export const layer = (
   options?: Options
-): Layer.Layer<Docker, DevnetError.DevnetError, FileSystem.FileSystem | Path.Path> =>
-  layerClient((socket) => NodeHttpClient.layerUndiciOptions({ connect: { socketPath: socket } }), options)
+): Layer.Layer<
+  Docker,
+  DevnetError.DevnetError,
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+> => layerClient((socket) => NodeHttpClient.layerUndiciOptions({ connect: { socketPath: socket } }), options)
