@@ -21,6 +21,7 @@ import type * as Relayer from "../effect/Relayer.ts"
 import * as Route from "../effect/Route.ts"
 import type * as Source from "../effect/Source.ts"
 import type { DepositFields } from "../viem/actions/opStack.ts"
+import { type InboxMessage, inboxRoute, type OutboxMessage, outboxRoute } from "./internal/relayer/arbitrum/routes.ts"
 import { superchain as topology, type SuperchainL2 } from "./internal/relayer/genesis.ts"
 import { attachRelayer, type ModuleOptions, startRelayer } from "./internal/relayer/module.ts"
 import { depositsRoute } from "./internal/relayer/op/deposits.ts"
@@ -328,6 +329,33 @@ export const superchainInterop = <const C extends string>(options: {
       })
     })
   )
+
+/**
+ * Relays messages between an anvil L1 and an Arbitrum chain on nitro-devnode (`Container.nitroDevnode()`), which has
+ * no L1 of its own: two routes, `l1->l2` and `l2->l1`.
+ *
+ * **Details**
+ *
+ * At start devnet installs `DevnetArbBridge` on the L1 at `0x…a4b17`: its `depositEth` and `createRetryableTicket`
+ * (Arbitrum's Inbox signature) are executed on the L2 by the relayer's key, and `ArbSys.sendTxToL1` messages are
+ * executed on the L1 through it with `l2ToL1Sender()` set to the L2 sender, as Arbitrum's Outbox does. The relayer is
+ * funded on the L2 by nitro's dev key.
+ *
+ * **Gotchas**
+ *
+ * Experimental, with limits: a retryable's L2 call comes from the relayer's key (not the aliased L1 sender); there
+ * are no ticket ids, expiry, redeem or token gateways; nitro chains have no snapshots, so isolate tests per file.
+ *
+ * @stability experimental
+ * @category routes
+ * @since 0.0.1
+ */
+export const arbitrumMessaging = <const L1 extends string, const L2 extends string>(
+  options: { readonly l1: L1; readonly l2: L2 }
+): readonly [
+  Route.Route<`${L1}->${L2}`, InboxMessage, L1 | L2>,
+  Route.Route<`${L2}->${L1}`, OutboxMessage, L1 | L2>
+] => [inboxRoute(options), outboxRoute(options)]
 
 /**
  * An effect or a promise: what route functions may return.

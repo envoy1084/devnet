@@ -717,6 +717,20 @@
       },
       "kind": "solidity",
       "artifact": "DevnetDisputeGame.sol:DevnetDisputeGame"
+    },
+    {
+      "id": "devnet-arb-bridge",
+      "export": "devnetArbBridge",
+      "module": "relayer",
+      "license": "Apache-2.0",
+      "source": {
+        "repo": "https://github.com/envoy1084/devnet",
+        "commit": "HEAD",
+        "path": "packages/devnet/contracts/src/DevnetArbBridge.sol",
+        "copyright": "devnet contributors"
+      },
+      "kind": "solidity",
+      "artifact": "DevnetArbBridge.sol:DevnetArbBridge"
     }
   ]
 }

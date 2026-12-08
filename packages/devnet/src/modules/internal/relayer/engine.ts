@@ -339,6 +339,8 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
   yield* Effect.addFinalizer(() => Effect.sync(() => unwatch.forEach((stop) => stop())))
   for (const name of sources) {
     const handle = input.endpoint(name).handle
+    // anvil serves WebSocket subscriptions on its HTTP port; other engines are relayed on flush only.
+    if (handle.transport.engine !== undefined) continue
     const client = createPublicClient({ transport: webSocket(handle.wsUrl, { retryCount: 0 }) })
     unwatch.push(client.watchBlockNumber({
       emitOnBegin: false,

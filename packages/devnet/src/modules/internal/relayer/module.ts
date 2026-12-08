@@ -70,8 +70,11 @@ const start = Effect.fnUntraced(function*(context: ModuleRuntimeContext, options
     return { name, chainId: handle.chainId, handle }
   }
   if (fund) {
+    // Chains on another engine (nitro) have no balance cheats: their routes fund the relayer in their setup.
     for (const destination of new Set(options.routes.map((route) => route.destination))) {
-      yield* endpoint(destination).handle.setBalance({ address: relayerAccount.address, value: parseEther("10000") })
+      const handle = endpoint(destination).handle
+      if (handle.transport.engine !== undefined) continue
+      yield* handle.setBalance({ address: relayerAccount.address, value: parseEther("10000") })
     }
   }
   const engine = yield* makeEngine({
