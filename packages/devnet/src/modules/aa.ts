@@ -34,7 +34,7 @@ import type {
   UserOperationReceipt
 } from "viem/account-abstraction"
 
-import type * as Bundler from "../effect/Bundler.ts"
+import * as Bundler from "../effect/Bundler.ts"
 import type * as ContractRef from "../effect/ContractRef.ts"
 import type * as DevnetError from "../effect/DevnetError.ts"
 import type { DevnetTypeError } from "../effect/internal/typeError.ts"
@@ -77,6 +77,16 @@ export interface EntryPointAbi {
   readonly "0.8": typeof entryPoint08Abi
   readonly "0.9": typeof entryPoint09Abi
 }
+
+/**
+ * Pimlico's Alto as the bundler (`aa({ bundler: alto() })`): the user's `@pimlico/alto` 0.0.21, patched for anvil as
+ * it loads. See `Alto` in `devnet/effect`.
+ *
+ * @stability unstable
+ * @category bundlers
+ * @since 0.0.1
+ */
+export const alto: typeof Bundler.alto = Bundler.alto
 
 /**
  * The EntryPoints' canonical addresses.

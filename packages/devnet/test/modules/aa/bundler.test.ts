@@ -165,15 +165,15 @@ describe("aa bundler", () => {
 
   it.live("fails with Unsupported for a bundler kind no backend is registered for", () =>
     Effect.scoped(Effect.gen(function*() {
-      const alto = { ...Bundler.dev(), kind: "alto" as const }
-      class Alto extends Devnet.make("aa-alto").add({ l1: Chain.ethereum() }).enable(
-        aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"], paymaster: false, bundler: alto })
+      const unknown = { ...Bundler.dev(), kind: "custom" as unknown as Bundler.Kind }
+      class Unknown extends Devnet.make("aa-unknown").add({ l1: Chain.ethereum() }).enable(
+        aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"], paymaster: false, bundler: unknown })
       ) {}
-      const error = yield* Effect.flip(Layer.build(Devnet.layer(Alto)))
+      const error = yield* Effect.flip(Layer.build(Devnet.layer(Unknown)))
 
       const cause = (error.reason as { readonly cause?: { readonly reason?: unknown } }).cause
 
       assert.strictEqual(error.reason._tag, "ModuleFailed")
-      assert.deepInclude(cause?.reason, { _tag: "Unsupported", capability: "bundler:alto" })
+      assert.deepInclude(cause?.reason, { _tag: "Unsupported", capability: "bundler:custom" })
     })).pipe(Effect.provide(anvilServices)))
 })

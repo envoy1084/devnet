@@ -34,8 +34,9 @@ let last: number | undefined
   lastNow: (): number | undefined => (chainTime ? last : undefined),
   fullReset: process.env.DEVNET_ALTO_FULL_RESET === "1",
   host: process.env.DEVNET_ALTO_HOST,
-  // devnet starts Alto on port 0 and reads the bound port from this line.
-  listening: (port: number) => void process.stdout.write(`devnet:alto:listening ${port}\n`)
+  // devnet starts Alto on port 0 and reads the bound address from this line (its sidecars' listening format).
+  listening: (port: number) =>
+    void process.stdout.write(`devnet: alto listening on ${process.env.DEVNET_ALTO_HOST ?? "0.0.0.0"}:${port}\n`)
 }
 
 const sha256 = (text: string) => Crypto.createHash("sha256").update(text).digest("hex")

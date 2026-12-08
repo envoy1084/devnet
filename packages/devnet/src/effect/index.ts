@@ -15,6 +15,12 @@ export * as Accounts from "./Accounts.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as Alto from "./Alto.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Anvil from "./Anvil.ts"
 
 /**
