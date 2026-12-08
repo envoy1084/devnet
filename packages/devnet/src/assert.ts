@@ -164,6 +164,28 @@ export {
   userOpSucceeded
 } from "./internal/assert/userOpAssertions.ts"
 
+export {
+  /**
+   * Asserts the user operation keeps to ERC-7562's validation rules: the dev bundler's full validation finds no
+   * violation (the EntryPoint refusing it rejects as the bundler does). Returns the report; the error lists every
+   * violation with its rule.
+   *
+   * @stability unstable
+   * @category assertions
+   * @since 0.0.1
+   */
+  userOpCompliant,
+  /**
+   * What validates like the dev bundler: `createDevBundler`'s handle, or `devnet.<chain>.aa.bundler` of the dev
+   * bundler.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type Validator
+} from "./internal/assert/compliance.ts"
+
 /**
  * A predicate that accepts any value, for arguments an assertion does not care about.
  *

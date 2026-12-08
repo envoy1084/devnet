@@ -31,11 +31,13 @@ import type {
   entryPoint09Abi,
   PaymasterClient,
   SmartAccount,
+  UserOperation,
   UserOperationReceipt
 } from "viem/account-abstraction"
 
 import * as Bundler from "../effect/Bundler.ts"
 import type * as ContractRef from "../effect/ContractRef.ts"
+import type * as DevBundler from "../effect/DevBundler.ts"
 import type * as DevnetError from "../effect/DevnetError.ts"
 import type { DevnetTypeError } from "../effect/internal/typeError.ts"
 import type * as Module from "../effect/Module.ts"
@@ -160,6 +162,14 @@ export interface AaBundler {
   readonly entryPoints: ReadonlyArray<{ readonly version: EntryPointVersion; readonly address: Address }>
   /** Bundles every eligible queued operation now (nothing to do in `immediate` mode). */
   readonly flush: Effect.Effect<void, DevnetError.DevnetError>
+  /**
+   * Full ERC-7562 validation of an operation without sending it (the dev bundler only; others fail `Unsupported`):
+   * see `DevBundler.validate`.
+   */
+  readonly validate: (
+    userOperation: UserOperation,
+    options: { readonly entryPoint: Address }
+  ) => Effect.Effect<DevBundler.ValidationReport, DevnetError.DevnetError>
   /**
    * A viem bundler client on the chain's client and `transport`, polling every 50 ms. With `sponsor`, the mock
    * paymaster pays: `true` under the first policy, `{ policy }` under a named one, `{ token }` in an ERC-20 token.
@@ -297,8 +307,12 @@ type CallOptions = { readonly signal?: AbortSignal | undefined }
  * @category models
  * @since 0.0.1
  */
-export interface AaBundlerPromise extends Omit<AaBundler, "flush"> {
+export interface AaBundlerPromise extends Omit<AaBundler, "flush" | "validate"> {
   readonly flush: (options?: { readonly signal?: AbortSignal | undefined }) => Promise<void>
+  readonly validate: (
+    userOperation: UserOperation,
+    options: { readonly entryPoint: Address; readonly signal?: AbortSignal | undefined }
+  ) => Promise<DevBundler.ValidationReport>
 }
 
 /**

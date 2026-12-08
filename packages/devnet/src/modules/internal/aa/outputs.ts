@@ -5,11 +5,19 @@
  */
 import * as Effect from "effect/Effect"
 import { type Address, custom, type Transport } from "viem"
-import { createBundlerClient, createPaymasterClient, type SmartAccount } from "viem/account-abstraction"
+import {
+  createBundlerClient,
+  createPaymasterClient,
+  formatUserOperationRequest,
+  type SmartAccount,
+  type UserOperation
+} from "viem/account-abstraction"
 
 import type * as Bundler from "../../../effect/Bundler.ts"
 import type * as Chain from "../../../effect/Chain.ts"
-import type * as DevnetError from "../../../effect/DevnetError.ts"
+import type { ValidationReport } from "../../../effect/DevBundler.ts"
+import * as DevnetError from "../../../effect/DevnetError.ts"
+import { reportFromJson } from "../../../effect/internal/bundler/erc7562/report.ts"
 import type { ModuleRunner } from "../../../effect/internal/moduleTypes.ts"
 import type { AccountHelpers } from "./accounts/helpers.ts"
 import type * as Policies from "./paymaster/policies.ts"
@@ -98,15 +106,52 @@ export const clientOf =
 const member = <A, B, E>(run: ModuleRunner | undefined, f: (argument: A) => Effect.Effect<B, E>) =>
   run === undefined ? f : (argument: A, options?: CallOptions) => run(f(argument), options)
 
+// Full validation on the dev bundler, through its transport (so an attached worker reaches the main process's).
+const validateWith = (state: ChainState, started: Bundler.Started) =>
+(
+  userOperation: UserOperation,
+  options: { readonly entryPoint: Address }
+): Effect.Effect<ValidationReport, DevnetError.DevnetError> =>
+  state.kind !== "dev"
+    ? Effect.fail(
+      new DevnetError.DevnetError({
+        module: "aa",
+        method: "validate",
+        chain: state.chain.name,
+        reason: new DevnetError.Unsupported({ capability: "validate", engine: `the ${state.kind} bundler` })
+      })
+    )
+    : Effect.tryPromise({
+      try: () =>
+        started.transport({}).request({
+          method: "devnet_validateUserOperation" as never,
+          params: [formatUserOperationRequest(userOperation), options.entryPoint] as never
+        }),
+      catch: (cause) => {
+        const { code, details } = cause as { readonly code?: number; readonly details?: string }
+        return new DevnetError.DevnetError({
+          module: "aa",
+          method: "validate",
+          chain: state.chain.name,
+          reason: new DevnetError.UserOperationFailed({ code, reason: details, entryPoint: options.entryPoint, cause })
+        })
+      }
+    }).pipe(Effect.map(reportFromJson))
+
 const bundlerFields = (state: ChainState, run: ModuleRunner | undefined) => {
   const started = state.started
   if (started === undefined) return undefined
+  const validate = validateWith(state, started)
   return {
     kind: state.kind,
     url: state.url,
     transport: started.transport,
     entryPoints: started.entryPoints,
     flush: run === undefined ? started.flush : (options?: CallOptions) => run(started.flush, options),
+    validate: run === undefined
+      ? validate
+      : (userOperation: UserOperation, options: { readonly entryPoint: Address } & CallOptions) =>
+        run(validate(userOperation, options), options),
     client: clientOf(state, started)
   }
 }

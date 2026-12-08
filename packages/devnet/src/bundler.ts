@@ -22,7 +22,7 @@ import * as Layer from "effect/Layer"
 import * as ManagedRuntime from "effect/ManagedRuntime"
 import * as Scope from "effect/Scope"
 import type { Address, Hash, Transport } from "viem"
-import type { RpcUserOperation } from "viem/account-abstraction"
+import type { RpcUserOperation, UserOperation } from "viem/account-abstraction"
 
 import * as DevBundler from "./effect/DevBundler.ts"
 import { type FacadeState, run, settle, stop } from "./promise/internal/runtime.ts"
@@ -66,6 +66,14 @@ export interface DevBundlerHandle extends AsyncDisposable {
   readonly setBundling: (mode: DevBundler.Bundling, options?: CallOptions) => Promise<void>
   /** The queued ops in arrival order, for one EntryPoint or all. */
   readonly dumpMempool: (entryPoint?: Address, options?: CallOptions) => Promise<ReadonlyArray<RpcUserOperation>>
+  /**
+   * Full ERC-7562 validation of an operation without admitting it; an EntryPoint refusal rejects, broken rules are
+   * the report's `violations` (see `DevBundler.validate`).
+   */
+  readonly validate: (
+    userOperation: UserOperation,
+    options: { readonly entryPoint: Address } & CallOptions
+  ) => Promise<DevBundler.ValidationReport>
   /** Empties the mempool and forgets every op's status. */
   readonly clear: (options?: CallOptions) => Promise<void>
   readonly stop: () => Promise<void>
@@ -126,6 +134,7 @@ export const createDevBundler = async (options: CreateDevBundlerOptions): Promis
     flush: (call) => run(state, "flush", bundler.flush, call),
     setBundling: (mode, call) => run(state, "setBundling", bundler.setBundling(mode), call),
     dumpMempool: (entryPoint, call) => run(state, "dumpMempool", bundler.dumpMempool(entryPoint), call),
+    validate: (userOperation, call) => run(state, "validate", bundler.validate(userOperation, call), call),
     clear: (call) => run(state, "clear", bundler.clear, call),
     stop: () => stop(state),
     [Symbol.asyncDispose]: () => stop(state)
