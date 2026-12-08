@@ -1,0 +1,26 @@
+# Two services for the compose tests: a web server with a published port, and a worker with a health check.
+services:
+  web:
+    init: true
+    image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    command: ["sh", "-c", "mkdir -p /www && echo compose web > /www/index.html && exec httpd -f -p 8080 -h /www"]
+    ports:
+      - "127.0.0.1::8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:8080/"]
+      interval: 200ms
+      retries: 30
+  worker:
+    init: true
+    image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    command: ["sh", "-c", "echo worker up; touch /tmp/ready; exec sleep 600"]
+    labels:
+      - "app.role=worker"
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 200ms
+      retries: 30
+    volumes:
+      - cache:/cache
+volumes:
+  cache: {}

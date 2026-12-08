@@ -1,0 +1,82 @@
+{
+  "name": "devnet-fixture",
+  "networks": {
+    "default": {
+      "name": "devnet-fixture_default",
+      "ipam": {}
+    }
+  },
+  "services": {
+    "web": {
+      "command": [
+        "sh",
+        "-c",
+        "mkdir -p /www \u0026\u0026 echo compose web \u003e /www/index.html \u0026\u0026 exec httpd -f -p 8080 -h /www"
+      ],
+      "entrypoint": null,
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "wget",
+          "-q",
+          "-O-",
+          "http://127.0.0.1:8080/"
+        ],
+        "interval": "200ms",
+        "retries": 30
+      },
+      "image": "busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec",
+      "init": true,
+      "networks": {
+        "default": null
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "host_ip": "127.0.0.1",
+          "target": 8080,
+          "protocol": "tcp"
+        }
+      ]
+    },
+    "worker": {
+      "command": [
+        "sh",
+        "-c",
+        "echo worker up; touch /tmp/ready; exec sleep 600"
+      ],
+      "entrypoint": null,
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "test",
+          "-f",
+          "/tmp/ready"
+        ],
+        "interval": "200ms",
+        "retries": 30
+      },
+      "image": "busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec",
+      "init": true,
+      "labels": {
+        "app.role": "worker"
+      },
+      "networks": {
+        "default": null
+      },
+      "volumes": [
+        {
+          "type": "volume",
+          "source": "cache",
+          "target": "/cache",
+          "volume": {}
+        }
+      ]
+    }
+  },
+  "volumes": {
+    "cache": {
+      "name": "devnet-fixture_cache"
+    }
+  }
+}
