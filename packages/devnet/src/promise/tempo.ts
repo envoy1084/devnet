@@ -23,7 +23,15 @@ export const tempoHandle = (state: FacadeState, chain: Chain.Handle): TempoHandl
     setFeeTokenBalance: (parameters, options) =>
       run(state, method("setFeeTokenBalance"), verbs.setFeeTokenBalance(parameters), options),
     setFeeToken: (parameters, options) => run(state, method("setFeeToken"), verbs.setFeeToken(parameters), options),
+    setValidatorFeeToken: (parameters, options) =>
+      run(state, method("setValidatorFeeToken"), verbs.setValidatorFeeToken(parameters), options),
+    setFeeAmmLiquidity: (parameters, options) =>
+      run(state, method("setFeeAmmLiquidity"), verbs.setFeeAmmLiquidity(parameters), options),
     createToken: (parameters, options) => run(state, method("createToken"), verbs.createToken(parameters), options),
+    getFinalization: (parameters, options) =>
+      run(state, method("getFinalization"), verbs.getFinalization(parameters), options),
+    classifyTransaction: (parameters, options) =>
+      run(state, method("classifyTransaction"), verbs.classifyTransaction(parameters), options),
     consensusIdentity: (options) => run(state, method("consensusIdentity"), verbs.consensusIdentity, options),
     rotateConsensusIdentity: (options) =>
       run(state, method("rotateConsensusIdentity"), verbs.rotateConsensusIdentity, options),

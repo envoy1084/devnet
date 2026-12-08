@@ -9,6 +9,7 @@ import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import { type Address, type Client, erc20Abi } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
+import { Actions } from "viem/tempo"
 
 import { anvilServices } from "../anvil.test-utils.ts"
 
@@ -82,6 +83,57 @@ describe("Tempo", () => {
           assert.strictEqual(symbol, "MUSD")
           assert.notDeepEqual(scheduled, before)
         })))
+
+      it.effect("sets validator fee tokens and fee AMM liquidity, data-first and data-last", () =>
+        isolated(Effect.gen(function*() {
+          const pay = yield* Devnet.chain(Local, "pay")
+          const validator = privateKeyToAccount(`0x${"d4".padStart(64, "0")}`).address
+          const pool = pay.use((client) =>
+            Actions.amm.getPool(client, { userToken: alphaUsd, validatorToken: pathUsd })
+          )
+          const before = yield* pool
+          yield* Tempo.setValidatorFeeToken(pay, { validator, token: alphaUsd })
+          yield* Tempo.setFeeAmmLiquidity({ userToken: alphaUsd, validatorToken: pathUsd, amount: BigInt(5_000_000) })(
+            pay
+          )
+          const token = yield* pay.use((client) => Actions.fee.getValidatorToken(client, { validator }))
+          const after = yield* pool
+
+          assert.strictEqual(token?.address.toLowerCase(), alphaUsd)
+          assert.strictEqual(after.reserveValidatorToken - before.reserveValidatorToken, BigInt(5_000_000))
+        })))
+
+      it.effect("returns the finalization certificate of the latest block and of a height", () =>
+        isolated(Effect.gen(function*() {
+          const pay = yield* Devnet.chain(Local, "pay")
+          yield* pay.mine()
+          const height = yield* pay.use((client) => client.getBlockNumber())
+          const latest = yield* Tempo.getFinalization(pay)
+          const atHeight = yield* pay.tempo.getFinalization({ height })
+
+          assert.property(latest, "certificate")
+          assert.deepStrictEqual(atHeight, latest)
+        })))
+
+      it.effect("classifies a raw transaction into its lane", () =>
+        Effect.gen(function*() {
+          const pay = yield* Devnet.chain(Local, "pay")
+          const sender = privateKeyToAccount(`0x${"e5".padStart(64, "0")}`)
+          const serializedTransaction = yield* Effect.promise(() =>
+            sender.signTransaction({
+              chainId: pay.chainId,
+              type: "eip1559",
+              to: sender.address,
+              nonce: 0,
+              gas: BigInt(21_000),
+              maxFeePerGas: BigInt(1),
+              maxPriorityFeePerGas: BigInt(1)
+            })
+          )
+          const classification = yield* Tempo.classifyTransaction(pay, { serializedTransaction })
+
+          assert.deepStrictEqual(classification, { lane: "general", payment: false, reason: "not_payment_lane" })
+        }))
 
       it.effect("restores the previous sponsor when a withFeePayer scope closes", () =>
         Effect.gen(function*() {

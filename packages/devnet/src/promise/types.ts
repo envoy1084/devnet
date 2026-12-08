@@ -4,7 +4,7 @@
  * @stability unstable
  * @since 0.0.1
  */
-import type { Abi, Address, Chain as ViemChain, Client as ViemClient, JsonRpcAccount, LocalAccount } from "viem"
+import type { Abi, Address, Chain as ViemChain, Client as ViemClient, Hex, JsonRpcAccount, LocalAccount } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
 import type * as Chain from "../effect/Chain.ts"
@@ -163,8 +163,28 @@ export interface TempoHandle {
     parameters: { readonly account: Address; readonly token: Address },
     options?: CallOptions
   ) => Promise<void>
+  /** Sets the token a validator receives fees in, without a transaction. */
+  readonly setValidatorFeeToken: (
+    parameters: { readonly validator: Address; readonly token: Address },
+    options?: CallOptions
+  ) => Promise<void>
+  /** Mints fee AMM liquidity for a pair of user and validator fee tokens, without a transaction. */
+  readonly setFeeAmmLiquidity: (
+    parameters: { readonly userToken: Address; readonly validatorToken: Address; readonly amount: bigint },
+    options?: CallOptions
+  ) => Promise<void>
   /** Creates a TIP-20 token without a transaction and returns its address. */
   readonly createToken: (parameters: Tempo.CreateTokenParameters, options?: CallOptions) => Promise<Address>
+  /** Returns the finalization certificate of a block height, or of the latest certified block. */
+  readonly getFinalization: (
+    parameters?: { readonly height?: bigint | undefined },
+    options?: CallOptions
+  ) => Promise<Tempo.CertifiedBlock>
+  /** Classifies a raw transaction into Tempo's payment or general lane. */
+  readonly classifyTransaction: (
+    parameters: { readonly serializedTransaction: Hex },
+    options?: CallOptions
+  ) => Promise<Tempo.TransactionClassification>
   readonly consensusIdentity: (options?: CallOptions) => Promise<Tempo.ConsensusIdentity>
   /** Schedules a new development consensus identity and returns it. */
   readonly rotateConsensusIdentity: (options?: CallOptions) => Promise<Tempo.ConsensusIdentity>

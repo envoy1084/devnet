@@ -21,6 +21,13 @@ describe("Tempo", () => {
 
     expect(Tempo.fundFeeToken(pay, { to: holder, amount: BigInt(1) })).type.toBe<Funded>()
     expect(Tempo.fundFeeToken({ to: holder, amount: BigInt(1) })(pay)).type.toBe<Funded>()
+    expect(Tempo.getFinalization(pay)).type.toBe<Effect.Effect<Tempo.CertifiedBlock, DevnetError.DevnetError>>()
+    expect(Tempo.getFinalization({ height: BigInt(1) })(pay)).type.toBe<
+      Effect.Effect<Tempo.CertifiedBlock, DevnetError.DevnetError>
+    >()
+    expect(Tempo.classifyTransaction(pay, { serializedTransaction: "0x" })).type.toBe<
+      Effect.Effect<Tempo.TransactionClassification, DevnetError.DevnetError>
+    >()
     expect(Tempo.withFeePayer(pay, sponsor)).type.toBe<
       Effect.Effect<Tempo.SponsorChange, DevnetError.DevnetError, Scope.Scope>
     >()
@@ -29,12 +36,18 @@ describe("Tempo", () => {
   it("refuses a chain of another family", () => {
     expect(Tempo.consensusIdentity).type.not.toBeCallableWith(l1)
     expect(Tempo.withFeePayer).type.not.toBeCallableWith(l1, sponsor)
+    expect(Tempo.setFeeAmmLiquidity).type.not.toBeCallableWith(l1, {
+      userToken: holder,
+      validatorToken: holder,
+      amount: BigInt(1)
+    })
   })
 
   it("puts tempo verbs on Tempo chains only", () => {
     expect(pay.tempo).type.toBe<Tempo.Verbs>()
     expect(l1).type.not.toHaveProperty("tempo")
     expect(handle.t.tempo.withFeePayer(sponsor)).type.toBe<Promise<Tempo.SponsorChange & AsyncDisposable>>()
+    expect(handle.t.tempo.getFinalization()).type.toBe<Promise<Tempo.CertifiedBlock>>()
     expect(handle.l1).type.not.toHaveProperty("tempo")
   })
 })

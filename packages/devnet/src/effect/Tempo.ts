@@ -17,10 +17,10 @@
 import * as Effect from "effect/Effect"
 import { dual } from "effect/Function"
 import type * as Scope from "effect/Scope"
-import type { Address, LocalAccount } from "viem"
+import type { Address, Hex, LocalAccount } from "viem"
 
 import * as Actions from "../viem/actions/tempo.ts"
-import type * as Chain from "./Chain.ts"
+import * as Chain from "./Chain.ts"
 import * as DevnetError from "./DevnetError.ts"
 
 /**
@@ -40,6 +40,24 @@ export type TempoChain = Chain.Handle<string, any> & { readonly family: "tempo" 
  * @since 0.0.1
  */
 export type ConsensusIdentity = Actions.ConsensusIdentity
+
+/**
+ * A finalized block with its certificate, as Tempo's consensus RPC returns it.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type CertifiedBlock = Actions.CertifiedBlock
+
+/**
+ * How Tempo's payment-lane classifier sees a transaction.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type TransactionClassification = Actions.TransactionClassification
 
 /**
  * The parameters of `createToken`.
@@ -135,6 +153,48 @@ export const setFeeToken: {
 )
 
 /**
+ * Sets the token a validator receives fees in, without a transaction.
+ *
+ * @stability unstable
+ * @category actions
+ * @since 0.0.1
+ */
+export const setValidatorFeeToken: {
+  (
+    parameters: { readonly validator: Address; readonly token: Address }
+  ): (chain: TempoChain) => Effect.Effect<void, DevnetError.DevnetError>
+  (
+    chain: TempoChain,
+    parameters: { readonly validator: Address; readonly token: Address }
+  ): Effect.Effect<void, DevnetError.DevnetError>
+} = dual(
+  2,
+  (chain: TempoChain, parameters: Parameters<typeof Actions.setValidatorFeeToken>[1]) =>
+    onTempo(chain, "setValidatorFeeToken", (client) => Actions.setValidatorFeeToken(client, parameters))
+)
+
+/**
+ * Mints fee AMM liquidity for a pair of user and validator fee tokens, without a transaction.
+ *
+ * @stability unstable
+ * @category actions
+ * @since 0.0.1
+ */
+export const setFeeAmmLiquidity: {
+  (
+    parameters: { readonly userToken: Address; readonly validatorToken: Address; readonly amount: bigint }
+  ): (chain: TempoChain) => Effect.Effect<void, DevnetError.DevnetError>
+  (
+    chain: TempoChain,
+    parameters: { readonly userToken: Address; readonly validatorToken: Address; readonly amount: bigint }
+  ): Effect.Effect<void, DevnetError.DevnetError>
+} = dual(
+  2,
+  (chain: TempoChain, parameters: Parameters<typeof Actions.setFeeAmmLiquidity>[1]) =>
+    onTempo(chain, "setFeeAmmLiquidity", (client) => Actions.setFeeAmmLiquidity(client, parameters))
+)
+
+/**
  * Creates a TIP-20 token at an address, without a transaction, and returns its address.
  *
  * @stability unstable
@@ -171,6 +231,52 @@ export const rotateConsensusIdentity = (
   chain: TempoChain
 ): Effect.Effect<ConsensusIdentity, DevnetError.DevnetError> =>
   onTempo(chain, "rotateConsensusIdentity", Actions.rotateConsensusIdentity)
+
+/**
+ * Returns the finalization certificate of a block height, or of the latest certified block.
+ *
+ * **Gotchas**
+ *
+ * Fails until the chain has finalized a block: mine one first.
+ *
+ * @stability unstable
+ * @category getters
+ * @since 0.0.1
+ */
+export const getFinalization: {
+  (
+    parameters?: { readonly height?: bigint | undefined }
+  ): (chain: TempoChain) => Effect.Effect<CertifiedBlock, DevnetError.DevnetError>
+  (
+    chain: TempoChain,
+    parameters?: { readonly height?: bigint | undefined }
+  ): Effect.Effect<CertifiedBlock, DevnetError.DevnetError>
+} = dual(
+  (args) => Chain.isHandle(args[0]),
+  (chain: TempoChain, parameters?: Parameters<typeof Actions.getFinalization>[1]) =>
+    onTempo(chain, "getFinalization", (client) => Actions.getFinalization(client, parameters))
+)
+
+/**
+ * Classifies a raw transaction into Tempo's payment or general lane.
+ *
+ * @stability unstable
+ * @category getters
+ * @since 0.0.1
+ */
+export const classifyTransaction: {
+  (
+    parameters: { readonly serializedTransaction: Hex }
+  ): (chain: TempoChain) => Effect.Effect<TransactionClassification, DevnetError.DevnetError>
+  (
+    chain: TempoChain,
+    parameters: { readonly serializedTransaction: Hex }
+  ): Effect.Effect<TransactionClassification, DevnetError.DevnetError>
+} = dual(
+  2,
+  (chain: TempoChain, parameters: Parameters<typeof Actions.classifyTransaction>[1]) =>
+    onTempo(chain, "classifyTransaction", (client) => Actions.classifyTransaction(client, parameters))
+)
 
 /**
  * The account that sponsors this client's transactions, if one is set.
@@ -244,7 +350,19 @@ export interface Verbs {
   readonly setFeeToken: (
     parameters: { readonly account: Address; readonly token: Address }
   ) => Effect.Effect<void, DevnetError.DevnetError>
+  readonly setValidatorFeeToken: (
+    parameters: { readonly validator: Address; readonly token: Address }
+  ) => Effect.Effect<void, DevnetError.DevnetError>
+  readonly setFeeAmmLiquidity: (
+    parameters: { readonly userToken: Address; readonly validatorToken: Address; readonly amount: bigint }
+  ) => Effect.Effect<void, DevnetError.DevnetError>
   readonly createToken: (parameters: CreateTokenParameters) => Effect.Effect<Address, DevnetError.DevnetError>
+  readonly getFinalization: (
+    parameters?: { readonly height?: bigint | undefined }
+  ) => Effect.Effect<CertifiedBlock, DevnetError.DevnetError>
+  readonly classifyTransaction: (
+    parameters: { readonly serializedTransaction: Hex }
+  ) => Effect.Effect<TransactionClassification, DevnetError.DevnetError>
   readonly consensusIdentity: Effect.Effect<ConsensusIdentity, DevnetError.DevnetError>
   readonly rotateConsensusIdentity: Effect.Effect<ConsensusIdentity, DevnetError.DevnetError>
   readonly feePayer: Effect.Effect<LocalAccount | undefined, DevnetError.DevnetError>
@@ -262,7 +380,11 @@ export const verbs = (chain: TempoChain): Verbs => ({
   fundFeeToken: (parameters) => fundFeeToken(chain, parameters),
   setFeeTokenBalance: (parameters) => setFeeTokenBalance(chain, parameters),
   setFeeToken: (parameters) => setFeeToken(chain, parameters),
+  setValidatorFeeToken: (parameters) => setValidatorFeeToken(chain, parameters),
+  setFeeAmmLiquidity: (parameters) => setFeeAmmLiquidity(chain, parameters),
   createToken: (parameters) => createToken(chain, parameters),
+  getFinalization: (parameters) => getFinalization(chain, parameters),
+  classifyTransaction: (parameters) => classifyTransaction(chain, parameters),
   consensusIdentity: consensusIdentity(chain),
   rotateConsensusIdentity: rotateConsensusIdentity(chain),
   feePayer: feePayer(chain),

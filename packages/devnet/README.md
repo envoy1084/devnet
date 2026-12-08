@@ -623,9 +623,12 @@ await devnet.pay.client.token.transferSync({ token, to, amount: 1n, feePayer: tr
   address; the last dev account by default). Validation refuses a fee payer anvil holds no key for.
 - `withFeePayer(account)` sponsors every transaction of the chain's client until it is disposed, and
   restores the previous sponsor; reverting the devnet restores the sponsor of the snapshot's time.
-- `fundFeeToken`, `setFeeTokenBalance`, `setFeeToken` and `createToken` change state without a
-  transaction; `consensusIdentity` and `rotateConsensusIdentity` read and schedule the development
-  consensus key. Each Tempo chain gets its own consensus seed from its name.
+- `fundFeeToken`, `setFeeTokenBalance`, `setFeeToken`, `setValidatorFeeToken`, `setFeeAmmLiquidity`
+  and `createToken` change state without a transaction; `consensusIdentity` and
+  `rotateConsensusIdentity` read and schedule the development consensus key. Each Tempo chain gets
+  its own consensus seed from its name.
+- `getFinalization({ height? })` returns a block's finalization certificate (mine a block first), and
+  `classifyTransaction({ serializedTransaction })` the payment or general lane of a raw transaction.
 - In Effect, the same verbs are the `Tempo` module (`Tempo.fundFeeToken(pay, …)`, scoped
   `Tempo.withFeePayer(pay, sponsor)`) and `pay.tempo` on the chain's handle. On a chain of another
   family they are a type error, and fail with `Unsupported`.
