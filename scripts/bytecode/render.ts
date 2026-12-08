@@ -24,7 +24,12 @@ const valueOf = (entry: Entry, artifact: Artifact | undefined, data: Data | unde
       }
     }
     case "chain-code":
-      return { address: entry.address, runtime: data?.runtime ?? "0x", codeHash: entry.codeHash }
+      return {
+        address: entry.address,
+        runtime: data?.runtime ?? "0x",
+        codeHash: entry.codeHash,
+        ...(data?.presigned === undefined ? {} : { presigned: data.presigned })
+      }
     case "create2-calldata":
       return {
         factory: entry.factory,

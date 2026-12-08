@@ -128,9 +128,10 @@ export const fetchEntry = Effect.fnUntraced(function*(root: string, id: string, 
   const runtime = (yield* rpc(url, "eth_getCode", [entry.address, `0x${blockNumber.toString(16)}`])) as Hex
   if (runtime === "0x") return yield* SetupError.make({ message: `bytecode: no code at ${entry.address}` })
 
+  const { data } = yield* load(root)
   yield* fs.writeFileString(
     path.join(root, layout.contracts, "data", `${id}.json`),
-    `${JSON.stringify({ runtime }, null, 2)}\n`
+    `${JSON.stringify({ ...data.get(id), runtime }, null, 2)}\n`
   )
   const updated = {
     entries: sources.entries.map((candidate) =>

@@ -55,10 +55,12 @@ export type Entry = typeof Entry.Type
 export const Sources = Schema.Struct({ entries: Schema.Array(Entry) })
 export type Sources = typeof Sources.Type
 
-/** The data of record of a `chain-code` (`runtime`) or `create2-calldata` (`calldata`) entry. */
+/** The data of record of a `chain-code` (`runtime`, `presigned`) or `create2-calldata` (`calldata`) entry. */
 export const Data = Schema.Struct({
   runtime: Schema.optionalKey(Schema.String),
-  calldata: Schema.optionalKey(Schema.String)
+  calldata: Schema.optionalKey(Schema.String),
+  /** The canonical pre-EIP-155 deploy transaction, from the source's README, and its signer. */
+  presigned: Schema.optionalKey(Schema.Struct({ sender: Schema.String, transaction: Schema.String }))
 })
 export type Data = typeof Data.Type
 
