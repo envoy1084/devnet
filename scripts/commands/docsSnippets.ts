@@ -48,7 +48,7 @@ const tsconfig = {
 
 /** `node scripts/bin.ts docs-snippets [paths…]`: type-checks every TypeScript block of the docs and the README. */
 export const docsSnippets = Command.make("docs-snippets", {
-  paths: Argument.String("paths").pipe(Argument.variadic)
+  paths: Argument.String("paths").pipe(Argument.variadic())
 }, ({ paths }) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem

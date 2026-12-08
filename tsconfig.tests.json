@@ -12,7 +12,8 @@
     "./scripts/**/*.ts",
     "./packages/*/test/**/*.ts",
     "./packages/*/test/**/*.tsx",
-    "./packages/*/typetest/**/*.ts"
+    "./packages/*/typetest/**/*.ts",
+    "./packages/*/bench/**/*.ts"
   ],
   "exclude": [
     "**/node_modules/**",

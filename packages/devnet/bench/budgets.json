@@ -1,0 +1,12 @@
+{
+  "tolerance": 1.5,
+  "p50": {
+    "start and stop a one-chain devnet": 250,
+    "start and stop a three-chain devnet": 450,
+    "attach to a running devnet from its manifest": 10,
+    "snapshot and revert, nothing changed": 10,
+    "snapshot, send a transaction, revert": 60,
+    "send a transaction and get its receipt": 50,
+    "advance the devnet clock by an hour": 5
+  }
+}
