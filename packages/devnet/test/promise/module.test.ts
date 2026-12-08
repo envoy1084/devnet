@@ -4,8 +4,10 @@ import * as Effect from "effect/Effect"
 import { createDevnet, defineDevnet, ethereum, module } from "devnet"
 import * as SetupModule from "devnet/effect/SetupModule"
 
+import { attachDevnet } from "devnet/promise/internal/attach"
 import { tokenAbi, tokenBytecode } from "../fixtures/token.fixture.ts"
 import { vaultAbi, vaultBytecode } from "../fixtures/vault.fixture.ts"
+
 import { dataDirectory } from "./promise.test-utils.ts"
 
 // An Effect setup whose helper returns an effect, so the Promise handle must run it.
@@ -55,5 +57,19 @@ describe("module", () => {
       assert.deepStrictEqual(Object.keys(devnet.l1.contracts), [])
     }
     data.remove()
+  })
+
+  it("gives a worker attached from a cloned manifest the same outputs", async () => {
+    const declaration = defineDevnet({ id: "promise-attach", chains: { app: ethereum() }, modules: [tokens, vault] })
+    await using devnet = await createDevnet(declaration, { handleSignals: false })
+    const manifest = structuredClone(await devnet.manifest())
+
+    const attached = await attachDevnet(declaration, manifest)
+    const assets = await attached.app.vault.totalAssets()
+    const vaultAddress = attached.app.contracts.vault.address
+    await attached.stop()
+
+    assert.strictEqual(assets, BigInt(0))
+    assert.strictEqual(vaultAddress, devnet.app.contracts.vault.address)
   })
 })
