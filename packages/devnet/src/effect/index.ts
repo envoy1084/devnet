@@ -177,6 +177,12 @@ export * as StateFile from "./StateFile.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as Tempo from "./Tempo.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Trace from "./Trace.ts"
 
 /**

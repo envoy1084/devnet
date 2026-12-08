@@ -15,10 +15,11 @@ import type * as Chain from "../Chain.ts"
 import * as DevnetError from "../DevnetError.ts"
 import * as Isolation from "../Isolation.ts"
 import * as Source from "../Source.ts"
+import * as Tempo from "../Tempo.ts"
 import { attachChain } from "./chainAttach.ts"
 import { makeClock } from "./chainClock.ts"
 import { type RunningChain, startChain } from "./chainHandle.ts"
-import { chainParticipant } from "./chainParticipant.ts"
+import { chainParticipant, feePayerParticipant } from "./chainParticipant.ts"
 import { DataDir } from "./dataDir.ts"
 import { type AnyDevnet, chainKey, devnetKey, isolationKey, moduleKey } from "./declaration.ts"
 import { canonicalChain, fingerprint } from "./fingerprint.ts"
@@ -427,6 +428,7 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
       const chainHandle = chains.get(name)!.handle
       const participant = chainParticipant(chainHandle, declaration.timestampInterval)
       yield* registry.register(participant)
+      if (declaration.family === "tempo") yield* registry.register(feePayerParticipant(chainHandle))
       storeChains.push({ name, handle: chainHandle, declaration, participant })
     }
   }
@@ -452,6 +454,7 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
       snapshot: isolationOf("snapshot") ?? store!.take([`chain/${name}`]),
       revert: (snapshot: SnapshotValue) => isolationOf("revert") ?? store!.revert(snapshot)
     }
+    if (base.family === "tempo") fields.tempo = Tempo.verbs(base as Tempo.TempoChain)
     for (const outputs of loaded.get(name)?.values() ?? []) {
       const started = modules.find((module) => module.kind === "setup" && module.name === outputs.name)
       fields[outputs.name] = {

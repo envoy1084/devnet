@@ -5,12 +5,14 @@ import * as Effect from "effect/Effect"
 import { encodePacked, keccak256, parseEther, stringToHex } from "viem"
 import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
 
+import { fundFeeToken } from "../../viem/actions/tempo.ts"
 import type * as Chain from "../Chain.ts"
 import type * as DevnetError from "../DevnetError.ts"
 
 /**
  * The options of `derive`: which key of a label (`index`), and where to fund it with how much ether (100 on every
- * chain by default; `false` for none).
+ * chain by default; `false` for none). On Tempo chains it gets the chain's fee token too: `feeToken` units, by
+ * default the ether amount at the token's 6 decimals (100 tokens for 100 ether).
  *
  * @since 0.0.1
  */
@@ -18,7 +20,11 @@ export interface DeriveOptions<Name extends string = string> {
   readonly index?: number | undefined
   readonly fund?:
     | false
-    | { readonly chains?: ReadonlyArray<Name> | undefined; readonly ether?: bigint | undefined }
+    | {
+      readonly chains?: ReadonlyArray<Name> | undefined
+      readonly ether?: bigint | undefined
+      readonly feeToken?: bigint | undefined
+    }
     | undefined
 }
 
@@ -42,10 +48,17 @@ export const derive = (
     if (options.fund !== false) {
       const names = options.fund?.chains ?? Object.keys(devnet.chains)
       const ether = options.fund?.ether ?? parseEther("100")
-      yield* Effect.forEach(names, (name) => devnet.chains[name]!.fund({ address: account.address, ether }), {
-        concurrency: "unbounded",
-        discard: true
-      })
+      const feeToken = options.fund?.feeToken ?? ether / BigInt(10) ** BigInt(12)
+      yield* Effect.forEach(names, (name) => {
+        const chain = devnet.chains[name]!
+        const funded = chain.fund({ address: account.address, ether })
+        return chain.family === "tempo"
+          ? Effect.andThen(
+            funded,
+            chain.use((client) => fundFeeToken(client, { to: account.address, amount: feeToken }))
+          )
+          : funded
+      }, { concurrency: "unbounded", discard: true })
     }
     return account
   })

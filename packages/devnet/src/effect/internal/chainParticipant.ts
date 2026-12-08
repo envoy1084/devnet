@@ -132,3 +132,20 @@ export const chainParticipant = (
     clear: () => void live.splice(0)
   }
 }
+
+/**
+ * The sponsor a Tempo chain's client signs fees with (`Tempo.withFeePayer`): client state, so a revert restores the
+ * sponsor of the snapshot's time like any other state.
+ *
+ * @internal
+ */
+export const feePayerParticipant = (chain: Chain.Handle): Isolation.Participant => ({
+  identifier: `tempo/${chain.name}`,
+  kind: "custom",
+  chains: [chain.name],
+  snapshot: Effect.sync(() => chain.transport.feePayer.current),
+  revert: (token) =>
+    Effect.sync(() => {
+      chain.transport.feePayer.current = token as typeof chain.transport.feePayer.current
+    })
+})

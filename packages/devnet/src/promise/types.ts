@@ -4,13 +4,14 @@
  * @stability unstable
  * @since 0.0.1
  */
-import type { Abi, Address, Chain as ViemChain, Client as ViemClient, JsonRpcAccount } from "viem"
+import type { Abi, Address, Chain as ViemChain, Client as ViemClient, JsonRpcAccount, LocalAccount } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
 import type * as Chain from "../effect/Chain.ts"
 import type { FamilyName } from "../effect/internal/chainConfig.ts"
 import type { SnapshotValue } from "../effect/internal/snapshotStore.ts"
 import type * as Logs from "../effect/Logs.ts"
+import type * as Tempo from "../effect/Tempo.ts"
 import type { DeployArtifactParameters, DeployArtifactReturnType } from "../viem/actions/deploy.ts"
 import type { SendParameters, SendReturnType } from "../viem/actions/send.ts"
 import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simulateAt.ts"
@@ -136,4 +137,45 @@ export interface Isolation extends AsyncDisposable {
   readonly snapshot: SnapshotValue
   /** Reverts to the snapshot now; disposing reverts again. */
   readonly revert: (options?: CallOptions) => Promise<void>
+}
+
+/**
+ * The Tempo verbs of a Tempo chain's handle, `devnet.<chain>.tempo`. Counterparts: the `Tempo` module of
+ * `devnet/effect`.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface TempoHandle {
+  /** Adds to an address's fee-token balance without a transaction, and returns the token and the new balance. */
+  readonly fundFeeToken: (
+    parameters: { readonly to: Address; readonly amount: bigint; readonly token?: Address | undefined },
+    options?: CallOptions
+  ) => Promise<{ readonly token: Address; readonly balance: bigint }>
+  /** Sets an address's fee-token balance exactly, without a transaction. */
+  readonly setFeeTokenBalance: (
+    parameters: { readonly address: Address; readonly amount: bigint; readonly token?: Address | undefined },
+    options?: CallOptions
+  ) => Promise<void>
+  /** Sets the token an account pays fees in, without a transaction. */
+  readonly setFeeToken: (
+    parameters: { readonly account: Address; readonly token: Address },
+    options?: CallOptions
+  ) => Promise<void>
+  /** Creates a TIP-20 token without a transaction and returns its address. */
+  readonly createToken: (parameters: Tempo.CreateTokenParameters, options?: CallOptions) => Promise<Address>
+  readonly consensusIdentity: (options?: CallOptions) => Promise<Tempo.ConsensusIdentity>
+  /** Schedules a new development consensus identity and returns it. */
+  readonly rotateConsensusIdentity: (options?: CallOptions) => Promise<Tempo.ConsensusIdentity>
+  /** The account that sponsors the client's transactions, if one is set. */
+  readonly feePayer: (options?: CallOptions) => Promise<LocalAccount | undefined>
+  /**
+   * Sponsors the client's transactions with `account` until the result is disposed (`await using`), then restores
+   * the previous sponsor; `null` sends unsponsored meanwhile.
+   */
+  readonly withFeePayer: (
+    account: LocalAccount | null,
+    options?: CallOptions
+  ) => Promise<Tempo.SponsorChange & AsyncDisposable>
 }

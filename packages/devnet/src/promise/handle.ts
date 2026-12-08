@@ -18,6 +18,7 @@ import { clientDefaults } from "../viem/client.ts"
 import { toAsyncDisposable } from "./internal/disposable.ts"
 import { iterate } from "./internal/iterate.ts"
 import { type FacadeState, run, stop } from "./internal/runtime.ts"
+import { tempoHandle } from "./tempo.ts"
 import type { CallOptions, ChainHandle, Isolation } from "./types.ts"
 
 const DevnetHandleTypeId = "~devnet/promise/DevnetHandle"
@@ -147,6 +148,7 @@ const chainHandle = (
     snapshot: (options) => run(state, method("snapshot"), chain.snapshot, options),
     revert: (snapshot, options) => run(state, method("revert"), chain.revert(snapshot), options)
   }
+  if (chain.family === "tempo") facade.tempo = tempoHandle(state, chain)
   for (const [key, value] of Object.entries(fields)) {
     if (key in facade) throw new Error(`devnet: a module adds "${key}" to chain "${chain.name}", which already has it`)
     facade[key] = value

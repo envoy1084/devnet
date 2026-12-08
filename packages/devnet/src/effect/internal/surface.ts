@@ -15,6 +15,7 @@ import type * as Chain from "../Chain.ts"
 import type * as ContractRefModule from "../ContractRef.ts"
 import type { DevnetError } from "../DevnetError.ts"
 import type * as Logs from "../Logs.ts"
+import type * as Tempo from "../Tempo.ts"
 import type { DeriveOptions } from "./accounts.ts"
 import type { ChainConfig, FamilyName, OpFamily } from "./chainConfig.ts"
 import type { Devnet } from "./declaration.ts"
@@ -133,24 +134,30 @@ export type ChainSurface<D, K extends string, M extends Mode = "promise"> =
  *
  * @since 0.0.1
  */
-export type ChainHandle<D, K extends string> = PromiseTypes.ChainHandle<K, ClientOf<D, K>> & {
-  readonly chainId: ChainIdOf<D, K>
-  readonly family: FamilyOf<D, K>
-  readonly chain: ViemChainOf<D, K>
-  readonly contracts: ContractsOf<D, K>
-}
+export type ChainHandle<D, K extends string> =
+  & PromiseTypes.ChainHandle<K, ClientOf<D, K>>
+  & {
+    readonly chainId: ChainIdOf<D, K>
+    readonly family: FamilyOf<D, K>
+    readonly chain: ViemChainOf<D, K>
+    readonly contracts: ContractsOf<D, K>
+  }
+  & (FamilyOf<D, K> extends "tempo" ? { readonly tempo: PromiseTypes.TempoHandle } : unknown)
 
 /**
  * The Effect service of chain `K`: the running handle, with the chain's literal id, family, client and contracts.
  *
  * @since 0.0.1
  */
-export type ChainService<D, K extends string> = Chain.Handle<K, ClientOf<D, K>> & {
-  readonly chainId: ChainIdOf<D, K>
-  readonly family: FamilyOf<D, K>
-  readonly chain: ViemChainOf<D, K>
-  readonly contracts: ContractsOf<D, K>
-}
+export type ChainService<D, K extends string> =
+  & Chain.Handle<K, ClientOf<D, K>>
+  & {
+    readonly chainId: ChainIdOf<D, K>
+    readonly family: FamilyOf<D, K>
+    readonly chain: ViemChainOf<D, K>
+    readonly contracts: ContractsOf<D, K>
+  }
+  & (FamilyOf<D, K> extends "tempo" ? { readonly tempo: Tempo.Verbs } : unknown)
 
 /** @since 0.0.1 */
 export type PromiseChain<D, K extends string> = ChainHandle<D, K> & ChainSurface<D, K, "promise">
