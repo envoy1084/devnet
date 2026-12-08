@@ -254,6 +254,15 @@ Add a changeset for every change a consumer of a published package can observe.
   isolated devnets never run setup. Tests that start setup modules run with `DEVNET_CACHE=off`
   (the devnet project's env) unless they provide `SetupModule.CacheMode` and a temporary
   `SetupModule.CacheDirectory`.
+- Contract bytecode is generated, never hand-edited: `pnpm bytecode` compiles
+  `packages/devnet/contracts` (shipped mocks, vendored Solady) and `test/fixtures/contracts` (test
+  contracts) with forge and writes `src/modules/internal/*/bytecode.ts`, the fixture modules next to
+  their `.sol` files and `THIRD_PARTY_NOTICES.md` (all excluded from dprint). Third-party runtime code
+  is data of record in `contracts/data/<id>.json` with its source, license and hash in
+  `contracts/bytecode.sources.json`; `pnpm bytecode --check` runs in CI.
+- Built-in modules (`src/modules/*.ts`, exported as `devnet/modules/<name>`) are setup modules whose
+  helpers write storage instead of sending transactions where they can, on chain time, and run one
+  at a time per contract (`internal/serial.ts`).
 - The Promise API (`src/promise/`) is a facade over the Effect core; every Promise surface follows
   these rules:
   1. A member is a one-liner over `run(state, method, effect, options)` (`promise/internal/runtime.ts`),

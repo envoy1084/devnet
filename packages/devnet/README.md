@@ -214,6 +214,60 @@ devnet.app.vault.fee // the data itself
 - **Workers** (`layerAttach`, `attachDevnet`) and isolated devnets load the modules' data from the
   manifest and run `expose`; they never run setup.
 
+## Built-in modules
+
+Four setup modules ship with devnet, each in its own file so a bundler keeps only the ones you import:
+
+```ts
+import { canonical } from "devnet/modules/canonical"
+import { capture } from "devnet/modules/capture"
+import { feeds } from "devnet/modules/feeds"
+import { tokens } from "devnet/modules/tokens"
+
+const Local = defineDevnet({
+  chains: { l1: ethereum(), op: opStack({ parent: "l1" }) },
+  modules: [
+    canonical({ chains: ["l1", "op"] }),
+    tokens({ chains: ["l1", "op"], tokens: { USDC: { decimals: 6 }, DAI: { decimals: 18 } } }),
+    feeds({ chains: ["op"], feeds: { "ETH/USD": { decimals: 8, answer: 3000_00000000n } } })
+  ]
+})
+
+await devnet.op.tokens.fund(alice, { USDC: devnet.op.tokens.units("USDC", "100") }) // no transaction
+await devnet.op.feeds.setPrice("ETH/USD", 2500_00000000n) // no block
+await devnet.op.feeds.stale("ETH/USD", "2 hours")
+```
+
+- **`canonical`**: the CREATE2 deployer, Multicall3, Permit2, WETH and the Safe singleton factory at
+  their canonical addresses, written in place when the address is empty (no transaction, no block),
+  their code hash checked where code already exists (`onExisting: "keep"` accepts any).
+  `install: "presigned"` sends the canonical pre-EIP-155 deploys of Multicall3 and the CREATE2
+  deployer instead (anvil 1.10.1 accepts them). WETH is Solady's, ABI- and event-compatible with
+  WETH9 (which is GPL), at `0x4200…0006` on OP Stack and Base chains. `client.multicall` works.
+- **`tokens`**: mock ERC-20s (Solady's ERC20 with EIP-2612 `permit` and open `mint`/`burn`) deployed
+  by CREATE2, or existing tokens adopted by `address`. `fund` and `approve` write storage directly
+  (a mock's `totalSupply` stays the sum of balances); `transfer` sends from a local account or an
+  impersonated address; `mint`/`burn` send transactions; `balances` and `units` read and convert.
+- **`feeds`**: Chainlink `AggregatorV3Interface` mocks with a fixed storage layout (documented in the
+  module), so `setPrice`, `touch`, `stale`, `pause` and `resume` write storage on chain time; `emit:
+  true` sends `setAnswer` for tests that watch events. `address` puts a feed at a real feed's
+  address; `sequencer` adds an L2 sequencer-uptime feed. Feeds go stale when the clock advances.
+- **`capture`**: forks a chain at a pinned block during setup, traces sample calls with
+  `prestateTracer`, copies the code and storage they read to the same addresses, runs `install`, and
+  checks that each sample answers as on the source (`CaptureMismatch` names the one that does not).
+  The fork stops after setup, the result is cached (keyed by block and samples, never the URL), and
+  `runCapture` does the same into a running chain.
+
+### Bytecode and licenses
+
+devnet's own contracts (`packages/devnet/contracts`, a Foundry project with a vendored Solady
+subset) and the third-party runtime code it ships (Multicall3, Permit2, the Safe singleton factory,
+the CREATE2 deployer, as data with source, commit, license and code hash) become the generated
+`src/modules/internal/*/bytecode.ts` files and `THIRD_PARTY_NOTICES.md` through
+`pnpm bytecode`. `pnpm bytecode --check` (in CI) recompiles and fails on any drift;
+`pnpm bytecode --fetch <id> --rpc-url <url>` refreshes one entry from a live chain. The same command
+regenerates the test fixtures in `test/fixtures/contracts`.
+
 ## Isolation
 
 A devnet takes a **baseline** snapshot once it is ready (after its modules and `Isolation.OnReady`

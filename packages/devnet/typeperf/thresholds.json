@@ -30,5 +30,9 @@
   "abis/viemBaseline": {
     "types": 16530,
     "instantiations": 55285
+  },
+  "declaration/builtins": {
+    "types": 36904,
+    "instantiations": 207317
   }
 }

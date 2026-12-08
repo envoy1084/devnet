@@ -5,7 +5,8 @@
       "checkMillis": {
         "realistic": 1000,
         "large": 3000,
-        "effect": 1000
+        "effect": 1000,
+        "builtins": 2000
       }
     },
     "abis": {
@@ -48,6 +49,13 @@
       "name": "effect consumption over record (yield* resolves every member of a yielded surface)",
       "metric": "instantiations",
       "numerator": "declaration/effect",
+      "denominator": "declaration/realistic",
+      "max": 3
+    },
+    {
+      "name": "built-in modules over realistic declaration",
+      "metric": "instantiations",
+      "numerator": "declaration/builtins",
       "denominator": "declaration/realistic",
       "max": 3
     }
