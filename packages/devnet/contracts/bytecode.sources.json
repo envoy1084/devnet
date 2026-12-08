@@ -383,6 +383,326 @@
       "kind": "creation-code",
       "npm": "@pimlico/alto@0.0.21#contracts/EntryPointSimulations.sol/EntryPointSimulations09.json",
       "codeHash": "0x3822120e98fcc2d8ce3d8679d75df35f7cdfd258c804058b122586b0ae8495af"
+    },
+    {
+      "id": "kernel-ecdsa-validator@0.3.1",
+      "export": "kernelEcdsaValidator031",
+      "module": "aa",
+      "file": "kernel",
+      "license": "MIT",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/kernel.ts",
+        "copyright": "Copyright (c) ZeroDev (Kernel); calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x845ADb2C711129d4f3966735eD98a9F09fC4cE57",
+      "constant": "KERNEL_V07_V3_1_ECDSA_VALIDATOR_V3_CREATECALL"
+    },
+    {
+      "id": "kernel@0.3.3",
+      "export": "kernel033",
+      "module": "aa",
+      "file": "kernel",
+      "license": "MIT",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/kernel.ts",
+        "copyright": "Copyright (c) ZeroDev (Kernel); calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0xd6CEDDe84be40893d153Be9d467CD6aD37875b28",
+      "constant": "KERNEL_V07_V3_3_ACCOUNT_V3_LOGIC_CREATECALL"
+    },
+    {
+      "id": "kernel-factory@0.3.3",
+      "export": "kernelFactory033",
+      "module": "aa",
+      "file": "kernel",
+      "license": "MIT",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/kernel.ts",
+        "copyright": "Copyright (c) ZeroDev (Kernel); calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x2577507b78c2008Ff367261CB6285d44ba5eF2E9",
+      "constant": "KERNEL_V07_V3_3_FACTORY_CREATECALL"
+    },
+    {
+      "id": "kernel-factory-staker",
+      "export": "kernelFactoryStaker",
+      "module": "aa",
+      "file": "kernel",
+      "license": "MIT",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/kernel.ts",
+        "copyright": "Copyright (c) ZeroDev (Kernel); calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0xd703aaE79538628d27099B8c4f621bE4CCd142d5",
+      "constant": "KERNEL_V07_META_FACTORY_CREATECALL"
+    },
+    {
+      "id": "safe-singleton@1.4.1",
+      "export": "safeSingleton141",
+      "module": "aa",
+      "file": "safe",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x41675C099F32341bf84BFc5382aF534df5C7461a",
+      "constant": "SAFE_SINGLETON_CREATECALL"
+    },
+    {
+      "id": "safe-proxy-factory@1.4.1",
+      "export": "safeProxyFactory141",
+      "module": "aa",
+      "file": "safe",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+      "constant": "SAFE_PROXY_FACTORY_CREATECALL"
+    },
+    {
+      "id": "safe-multi-send@1.4.1",
+      "export": "safeMultiSend141",
+      "module": "aa",
+      "file": "safe",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x38869bf66a61cF6bDB996A6aE40D5853Fd43B526",
+      "constant": "SAFE_MULTI_SEND_CREATECALL"
+    },
+    {
+      "id": "safe-multi-send-call-only@1.4.1",
+      "export": "safeMultiSendCallOnly141",
+      "module": "aa",
+      "file": "safe",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x9641d764fc13c8B624c04430C7356C1C7C8102e2",
+      "constant": "SAFE_MULTI_SEND_CALL_ONLY_CREATECALL"
+    },
+    {
+      "id": "safe-4337-module@0.6",
+      "export": "safe4337Module06",
+      "module": "aa",
+      "file": "safe",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0xa581c4A4DB7175302464fF3C06380BC3270b4037",
+      "constant": "SAFE_V06_MODULE_CREATECALL"
+    },
+    {
+      "id": "safe-module-setup@0.6",
+      "export": "safeModuleSetup06",
+      "module": "aa",
+      "file": "safe",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x8EcD4ec46D4D2a6B64fE960B3D64e8B94B2234eb",
+      "constant": "SAFE_V06_MODULE_SETUP_CREATECALL"
+    },
+    {
+      "id": "safe-4337-module@0.7",
+      "export": "safe4337Module07",
+      "module": "aa",
+      "file": "safe",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x75cf11467937ce3F2f357CE24ffc3DBF8fD5c226",
+      "constant": "SAFE_V07_MODULE_CREATECALL"
+    },
+    {
+      "id": "safe-module-setup@0.7",
+      "export": "safeModuleSetup07",
+      "module": "aa",
+      "file": "safe",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x2dd68b007B46fBe91B9A7c3EDa5A7a1063cB5b47",
+      "constant": "SAFE_V07_MODULE_SETUP_CREATECALL"
+    },
+    {
+      "id": "erc7484-registry",
+      "export": "erc7484Registry",
+      "module": "aa",
+      "file": "safe7579",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Rhinestone (Safe7579, ERC-7484 registry); calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x000000000069E2a187AEFFb852bF3cCdC95151B2",
+      "constant": "SAFE_7579_REGISTRY_CREATECALL",
+      "children": [
+        {
+          "label": "constructorChild",
+          "nonce": 1,
+          "address": "0x5f5e3201DE0550d370641F7aFb0B987a29B51ecb"
+        }
+      ]
+    },
+    {
+      "id": "safe7579-adapter",
+      "export": "safe7579Adapter",
+      "module": "aa",
+      "file": "safe7579",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Rhinestone (Safe7579, ERC-7484 registry); calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x7579EE8307284F293B1927136486880611F20002",
+      "constant": "SAFE_7579_MODULE_CREATECALL",
+      "children": [
+        {
+          "label": "constructorChild",
+          "nonce": 1,
+          "address": "0x45D7deB1229E0254a0561a2769B4A28e4e67Df00"
+        }
+      ]
+    },
+    {
+      "id": "safe7579-launchpad",
+      "export": "safe7579Launchpad",
+      "module": "aa",
+      "file": "safe7579",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Rhinestone (Safe7579, ERC-7484 registry); calldata from Pimlico's permissionless.js"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x7579011aB74c46090561ea277Ba79D510c6C00ff",
+      "constant": "SAFE_7579_LAUNCHPAD_CREATECALL"
+    },
+    {
+      "id": "singleton-paymaster@0.6",
+      "export": "singletonPaymaster06",
+      "module": "aa",
+      "file": "paymasters",
+      "license": "MIT",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "npm-0.0.8",
+        "path": "packages/mock-paymaster/constants.ts",
+        "copyright": "Copyright (c) Pimlico (singleton-paymaster); creation code from @pimlico/mock-paymaster"
+      },
+      "kind": "creation-code",
+      "npm": "@pimlico/mock-paymaster@0.0.8#constants.ts",
+      "constant": "getSingletonPaymaster06InitCode",
+      "codeHash": "0xaced3156b56ced198981d4824a9b2a7a9c63f488d4f6ef59e25f36d57b3500ba"
+    },
+    {
+      "id": "singleton-paymaster@0.7",
+      "export": "singletonPaymaster07",
+      "module": "aa",
+      "file": "paymasters",
+      "license": "MIT",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "npm-0.0.8",
+        "path": "packages/mock-paymaster/constants.ts",
+        "copyright": "Copyright (c) Pimlico (singleton-paymaster); creation code from @pimlico/mock-paymaster"
+      },
+      "kind": "creation-code",
+      "npm": "@pimlico/mock-paymaster@0.0.8#constants.ts",
+      "constant": "getSingletonPaymaster07InitCode",
+      "codeHash": "0x0329e8936cfb17a3cd4b7e8f7cc8e8a2125bf60b35d5adccb25dd388c1e78d55"
+    },
+    {
+      "id": "singleton-paymaster@0.8",
+      "export": "singletonPaymaster08",
+      "module": "aa",
+      "file": "paymasters",
+      "license": "MIT",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "npm-0.0.8",
+        "path": "packages/mock-paymaster/constants.ts",
+        "copyright": "Copyright (c) Pimlico (singleton-paymaster); creation code from @pimlico/mock-paymaster"
+      },
+      "kind": "creation-code",
+      "npm": "@pimlico/mock-paymaster@0.0.8#constants.ts",
+      "constant": "getSingletonPaymaster08InitCode",
+      "codeHash": "0x15c11917be18e7de602c399bb98b160f51f70ef261c6a8bc18510d4a5e509315"
     }
   ]
 }

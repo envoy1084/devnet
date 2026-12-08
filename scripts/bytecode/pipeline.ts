@@ -153,13 +153,30 @@ const get = Effect.fnUntraced(function*(url: string) {
   return yield* response.text
 })
 
+const artifactCode = (artifact: {
+  readonly abi: ReadonlyArray<unknown>
+  readonly bytecode: { readonly object: string } | string
+}) => ({
+  abi: artifact.abi,
+  bytecode: typeof artifact.bytecode === "string" ? artifact.bytecode : artifact.bytecode.object
+})
+
+// The first hex literal after `name`, such as the creation code a TypeScript source concatenates with arguments.
+const literalAfter = (text: string, name: string, file: string) => {
+  const match = new RegExp(`${name}[\\s\\S]*?"(0x[0-9a-fA-F]+)"`).exec(text)
+  return match === null
+    ? SetupError.make({ message: `bytecode: ${file} has no hex literal after ${name}` })
+    : Effect.succeed(match[1]!)
+}
+
 /**
  * Refreshes one entry's data of record from its source:
  *
  * - `chain-code`: the runtime code at the latest block of the chain at `url` (these contracts are immutable, so any
  *   block after their deploy has the same code), the block it was read at, and its code hash;
  * - `create2-calldata`: the exported `constant` of the source file at its pinned commit on GitHub;
- * - `creation-code`: the creation code and ABI of the artifact in the published npm package.
+ * - `creation-code`: the creation code and ABI of the artifact in the published npm package, or the hex literal after
+ *   `constant` in one of its TypeScript files.
  */
 export const fetchEntry = Effect.fnUntraced(function*(root: string, id: string, url: string | undefined) {
   const { sources } = yield* load(root)
@@ -187,12 +204,11 @@ export const fetchEntry = Effect.fnUntraced(function*(root: string, id: string, 
     const [spec, file] = entry.npm.split("#") as [string, string]
     const tarball = (yield* tools.run("npm", ["pack", spec, "--silent", "--pack-destination", scratch])).trim()
     yield* tools.run("tar", ["-xzf", path.join(scratch, tarball), "-C", scratch])
-    const artifact = JSON.parse(yield* fs.readFileString(path.join(scratch, "package", file))) as {
-      readonly abi: ReadonlyArray<unknown>
-      readonly bytecode: { readonly object: string } | string
-    }
-    const bytecode = typeof artifact.bytecode === "string" ? artifact.bytecode : artifact.bytecode.object
-    yield* writeData(root, id, { bytecode, abi: artifact.abi })
+    const text = yield* fs.readFileString(path.join(scratch, "package", file))
+    const { abi, bytecode } = entry.constant === undefined
+      ? artifactCode(JSON.parse(text))
+      : { abi: [], bytecode: yield* literalAfter(text, entry.constant, file) }
+    yield* writeData(root, id, { bytecode, abi })
     yield* updateEntry(root, id, { codeHash: keccak256(bytecode as Hex) })
     return { from: entry.npm, bytes: (bytecode.length - 2) / 2 }
   }

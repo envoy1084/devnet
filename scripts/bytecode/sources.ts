@@ -67,6 +67,8 @@ const CreationCode = Schema.Struct({
   ...common,
   kind: Schema.Literal("creation-code"),
   npm: Schema.String,
+  /** For a `.ts` file in the package: the function or constant whose first hex literal is the creation code. */
+  constant: Schema.optionalKey(Schema.String),
   codeHash: Schema.String
 })
 
