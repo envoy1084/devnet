@@ -131,8 +131,17 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
             }).then(() => undefined, (error: unknown) => error as BaseError)
           const plain = yield* Effect.promise(() => read(client))
           const withTrace = yield* Effect.promise(() => read(traced))
+          // A send is filled first (eth_fillTransaction), which runs the call.
+          const sent = yield* Effect.promise(() =>
+            send(traced, {
+              account: client.account,
+              to: errors.address,
+              data: encodeFunctionData({ abi: errorsAbi, functionName: "custom", args: [BigInt(1), BigInt(2)] })
+            }).then(() => undefined, (error: unknown) => error)
+          )
 
           assert.strictEqual(withTrace?.constructor, plain?.constructor)
+          assert.deepInclude(getTrace(sent)?.revert, { kind: "custom", errorName: "Insufficient" })
           assert.isUndefined(getTrace(plain))
           assert.deepInclude(getTrace(withTrace)?.revert, { kind: "custom", errorName: "Insufficient" })
         })

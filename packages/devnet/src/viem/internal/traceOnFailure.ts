@@ -7,8 +7,17 @@ import { decodeTrace, deepestRevert, formatTrace } from "../actions/tracing.ts"
 import { attachTrace } from "../decode.ts"
 import type { AbiRegistry } from "../registry.ts"
 
-/** The methods whose reverts are traced: calls and the sends a node estimates first. */
-const traced = new Set(["eth_call", "eth_estimateGas", "eth_sendTransaction", "eth_sendTransactionSync"])
+/**
+ * The methods whose reverts are traced: calls, and what a node runs before a send (viem fills a transaction with
+ * `eth_fillTransaction`, which estimates its gas).
+ */
+const traced = new Set([
+  "eth_call",
+  "eth_estimateGas",
+  "eth_fillTransaction",
+  "eth_sendTransaction",
+  "eth_sendTransactionSync"
+])
 
 const reverted = (error: unknown): boolean => {
   for (let cause = error; cause instanceof Error; cause = cause.cause) {
