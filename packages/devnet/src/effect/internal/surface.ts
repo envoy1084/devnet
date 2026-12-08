@@ -344,15 +344,20 @@ type ProcessServicesOn<D, K extends string> = ModulesOn<D, K> extends infer P
   : never
 
 /**
- * Every service `Devnet.layer` provides: the devnet, its isolation registry, each chain, and what process modules
- * contribute.
+ * Every service `Devnet.layer` provides: the devnet, its isolation registry, each chain, each setup module's outputs,
+ * and what modules contribute.
  *
  * @since 0.0.1
  */
 export type Services<D> =
   | DevnetServiceId<IdOf<D>>
   | IsolationServiceId<IdOf<D>>
-  | { readonly [K in ChainNames<D>]: ChainServiceId<IdOf<D>, K> | ProcessServicesOn<D, K> }[ChainNames<D>]
+  | {
+    readonly [K in ChainNames<D>]:
+      | ChainServiceId<IdOf<D>, K>
+      | ProcessServicesOn<D, K>
+      | (ModuleNamesOn<D, K> extends infer M ? M extends string ? ModuleServiceId<IdOf<D>, K, M> : never : never)
+  }[ChainNames<D>]
 
 /** @since 0.0.1 */
 export type ProcessRequirements<D> = ProcessRequirementsOf<ModulesOf<D>>

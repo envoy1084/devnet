@@ -20,11 +20,19 @@ import { makeClock } from "./chainClock.ts"
 import { type RunningChain, startChain } from "./chainHandle.ts"
 import { chainParticipant } from "./chainParticipant.ts"
 import { DataDir } from "./dataDir.ts"
-import { type AnyDevnet, chainKey, devnetKey, isolationKey } from "./declaration.ts"
+import { type AnyDevnet, chainKey, devnetKey, isolationKey, moduleKey } from "./declaration.ts"
 import { fingerprint } from "./fingerprint.ts"
 import { describe, type Manifest } from "./manifest.ts"
-import type { AnyProcessModule, ModuleInstance, ModuleRuntimeContext } from "./moduleTypes.ts"
+import type {
+  AnyProcessModule,
+  AnySetupModule,
+  ManifestEntry,
+  ModuleInstance,
+  ModuleRuntimeContext
+} from "./moduleTypes.ts"
 import { resolveChainIds } from "./names.ts"
+import { runtimeOf } from "./setupModule.ts"
+import { contractsOf, effectSurface, loadChain, type LoadedModule, runChain, type SetupEntry } from "./setupPipeline.ts"
 import { makeStore, type SnapshotValue, type Store, type StoreChain } from "./snapshotStore.ts"
 
 /** @internal */
@@ -57,10 +65,22 @@ export const StartupObserver: Context.Reference<StartupObserver> = Context.Refer
 
 const DevnetHandleTypeId = "~devnet/effect/Devnet/Handle"
 
-const modulesByHandle = new WeakMap<object, {
-  readonly modules: ReadonlyArray<AnyProcessModule>
+/**
+ * The modules behind a devnet handle, for the Promise facade's module fields.
+ *
+ * @internal
+ */
+export interface StartedModules {
+  /** Process modules, and setup modules that have a `start` half. */
+  readonly modules: ReadonlyArray<AnyProcessModule | AnySetupModule>
   readonly instances: ReadonlyMap<string, ModuleInstance>
-}>()
+  /** Each chain's loaded setup modules, by name, in dependency order. */
+  readonly setup: ReadonlyMap<string, ReadonlyMap<string, LoadedModule>>
+  /** Each chain's labelled contracts. */
+  readonly contracts: ReadonlyMap<string, Readonly<Record<string, unknown>>>
+}
+
+const modulesByHandle = new WeakMap<object, StartedModules>()
 
 const storesByHandle = new WeakMap<object, Store>()
 
@@ -79,11 +99,12 @@ const unsupportedIsolation = (devnet: string, method: string) =>
   })
 
 /**
- * The process modules and their instances behind a devnet handle, for the Promise facade's module fields.
+ * The modules behind a devnet handle, for the Promise facade's module fields.
  *
  * @internal
  */
-export const modulesOf = (handle: object) => modulesByHandle.get(handle) ?? { modules: [], instances: new Map() }
+export const modulesOf = (handle: object): StartedModules =>
+  modulesByHandle.get(handle) ?? { modules: [], instances: new Map(), setup: new Map(), contracts: new Map() }
 
 const DevnetHandleProto = {
   ...Inspectable.BaseProto,
@@ -112,21 +133,21 @@ interface Node {
   readonly run: Effect.Effect<void, DevnetError.DevnetError, any>
 }
 
-const moduleFailed = (module: AnyProcessModule, cause: unknown) =>
+const moduleFailed = (module: StartModule, cause: unknown) =>
   new DevnetError.DevnetError({
     module: "Devnet",
     method: "layer",
     reason: new DevnetError.ModuleFailed({ module: module.name, phase: "Start", cause })
   })
 
-const moduleAttachFailed = (module: AnyProcessModule, cause: unknown) =>
+const moduleAttachFailed = (module: StartModule, cause: unknown) =>
   new DevnetError.DevnetError({
     module: "Devnet",
     method: "layerAttach",
     reason: new DevnetError.ModuleFailed({ module: module.name, phase: "Attach", cause })
   })
 
-const notAttachable = (module: AnyProcessModule) =>
+const notAttachable = (module: StartModule) =>
   new DevnetError.DevnetError({
     module: "Devnet",
     method: "layerAttach",
@@ -136,10 +157,56 @@ const notAttachable = (module: AnyProcessModule) =>
     })
   })
 
-const attachModule = (module: AnyProcessModule, context: ModuleRuntimeContext, manifest: Manifest) => {
+/** A module that runs in each process: a process module, or the `start` half of a setup module. */
+interface StartModule {
+  /** A setup module's `start` half adds its chain fields to the module's outputs, not to the chain handle. */
+  readonly kind: "process" | "setup"
+  readonly name: string
+  readonly identifier: string
+  readonly chains: ReadonlyArray<string>
+  readonly dependsOn: ReadonlyArray<{ readonly name: string }>
+  readonly start: (context: ModuleRuntimeContext) => Effect.Effect<ModuleInstance, DevnetError.DevnetError, any>
+  readonly attach:
+    | ((
+      context: ModuleRuntimeContext,
+      entries: Readonly<Record<string, ManifestEntry>>
+    ) => Effect.Effect<ModuleInstance, DevnetError.DevnetError, Scope.Scope>)
+    | undefined
+  /** Where its manifest entry sits in the chain's module entry: the whole entry, or `start` for a setup module. */
+  readonly entryOf: (entry: ManifestEntry | undefined) => ManifestEntry
+}
+
+const fromProcess = (module: AnyProcessModule): StartModule => ({
+  kind: "process",
+  name: module.name,
+  identifier: module.identifier,
+  chains: module.chains,
+  dependsOn: module.dependsOn,
+  start: module.start,
+  attach: module.attach,
+  entryOf: (entry) => entry ?? {}
+})
+
+const fromSetup = (module: AnySetupModule): StartModule | undefined => {
+  const runtime = runtimeOf(module)
+  const { attach, start } = runtime
+  if (start === undefined) return undefined
+  return {
+    kind: "setup",
+    name: module.name,
+    identifier: module.identifier,
+    chains: module.chains,
+    dependsOn: module.dependsOn,
+    start: (context) => start(context, runtime.options),
+    attach: attach === undefined ? undefined : (context, entries) => attach(context, runtime.options, entries),
+    entryOf: (entry) => (entry?.start ?? {}) as ManifestEntry
+  }
+}
+
+const attachModule = (module: StartModule, context: ModuleRuntimeContext, manifest: Manifest) => {
   if (module.attach === undefined) return Effect.fail(notAttachable(module))
   const entries = Object.fromEntries(
-    module.chains.map((chain) => [chain, manifest.chains[chain]?.modules[module.name] ?? {}])
+    module.chains.map((chain) => [chain, module.entryOf(manifest.chains[chain]?.modules[module.name])])
   )
   return module.attach(context, entries).pipe(Effect.mapError((cause) => moduleAttachFailed(module, cause)))
 }
@@ -157,19 +224,6 @@ export type Mode =
 const isolatedState = (mode: Mode, chain: string): string | undefined =>
   mode._tag === "isolated" ? mode.manifest.chains[chain]?.state : undefined
 
-const unsupportedSetupModules = (devnet: AnyDevnet) =>
-  new DevnetError.DevnetError({
-    module: "Devnet",
-    method: "layer",
-    reason: new DevnetError.Unsupported({
-      capability: `setup modules (${
-        devnet.modules.filter((module: { readonly _tag: string }) => module._tag === "SetupModule")
-          .map((module: { readonly name: string }) => module.name).join(", ")
-      })`,
-      engine: "devnet 0.0.1"
-    })
-  })
-
 /**
  * Starts a devnet in the current scope: chains after their parents, process modules after their chains and
  * dependencies, everything else at once. The first failure interrupts the rest, and every started process stops with
@@ -178,13 +232,15 @@ const unsupportedSetupModules = (devnet: AnyDevnet) =>
  * @internal
  */
 export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) {
-  if (devnet.modules.some((module: { readonly _tag: string }) => module._tag === "SetupModule")) {
-    return yield* unsupportedSetupModules(devnet)
-  }
   const identifier: string = devnet.identifier
   const declarations = devnet.chains as Readonly<Record<string, AnyDevnet["chains"][string]>>
   const names = Object.keys(declarations)
-  const modules = devnet.modules as ReadonlyArray<AnyProcessModule>
+  const allModules = devnet.modules as ReadonlyArray<AnyProcessModule | AnySetupModule>
+  const setupModules = allModules.filter((module): module is AnySetupModule => module._tag === "SetupModule")
+  const modules: ReadonlyArray<StartModule> = allModules.flatMap((module) => {
+    const started = module._tag === "ProcessModule" ? fromProcess(module) : fromSetup(module)
+    return started === undefined ? [] : [started]
+  })
   const ids = resolveChainIds(declarations)
   const parents = new Set(names.map((name) => declarations[name]!.parent).filter((parent) => parent !== undefined))
 
@@ -201,6 +257,10 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
 
   const chains = new Map<string, RunningChain>()
   const instances = new Map<string, ModuleInstance>()
+  const loaded = new Map<string, ReadonlyMap<string, LoadedModule>>()
+  const setupEntries = new Map<string, ReadonlyMap<string, SetupEntry>>()
+  // Helpers of Promise setups run with the layer's services, but never in its scope.
+  const layerServices = Context.omit(Scope.Scope)(yield* Effect.context<never>())
   const chainHandle = (name: string): Chain.Handle => {
     const running = chains.get(name)
     if (running === undefined) throw new Error(`devnet: chain "${name}" is not started`)
@@ -243,11 +303,44 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
     }
   })
 
+  const setupChains = names.filter((name) => setupModules.some((module) => module.chains.includes(name)))
+  const setupNodes: ReadonlyArray<Node> = setupChains.map((name) => ({
+    id: `setup:${name}`,
+    after: [`chain:${name}`],
+    run: Effect.gen(function*() {
+      const handle = chainHandle(name)
+      const declaration = declarations[name]!
+      const run = {
+        handle,
+        chain: { name, chainId: handle.chainId, family: handle.family, forked: Source.isFork(declaration.source) },
+        interval: declaration.timestampInterval,
+        services: layerServices
+      }
+      if (mode._tag === "start") {
+        const result = yield* runChain(setupModules, run)
+        setupEntries.set(name, result.entries)
+        loaded.set(name, result.loaded)
+        return
+      }
+      // A worker or an isolated copy: the chain already has the modules' state; only their outputs are loaded.
+      const manifestModules = mode.manifest.chains[name]?.modules ?? {}
+      const entries = new Map<string, SetupEntry>()
+      for (const module of setupModules) {
+        const entry = manifestModules[module.name]?.setup as SetupEntry | undefined
+        if (module.chains.includes(name) && entry !== undefined) entries.set(module.name, entry)
+      }
+      setupEntries.set(name, entries)
+      loaded.set(name, yield* loadChain(setupModules, run, (module) => entries.get(module)))
+    })
+  }))
+  const startNodes = new Set(modules.map((module) => `module:${module.name}`))
+
   const moduleNodes: ReadonlyArray<Node> = modules.map((module) => ({
     id: `module:${module.name}`,
     after: [
       ...module.chains.map((chain) => `chain:${chain}`),
-      ...module.dependsOn.map((dependency) => `module:${dependency.name}`)
+      ...module.chains.filter((chain) => setupChains.includes(chain)).map((chain) => `setup:${chain}`),
+      ...module.dependsOn.map((dependency) => `module:${dependency.name}`).filter((node) => startNodes.has(node))
     ],
     run: Effect.gen(function*() {
       const moduleDirectory = path.join(directory, `module-${module.name}`)
@@ -263,7 +356,9 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
           return instance
         },
         outputs: (name, chain) => {
-          throw new Error(`devnet: module "${name}" has no outputs on chain "${chain}"`)
+          const outputs = loaded.get(chain)?.get(name)
+          if (outputs === undefined) throw new Error(`devnet: module "${name}" has no outputs on chain "${chain}"`)
+          return effectSurface(outputs, chainHandle(chain).client)
         },
         directory: moduleDirectory,
         isolation: registry
@@ -277,7 +372,7 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
     })
   }))
 
-  const nodes = [...chainNodes, ...moduleNodes]
+  const nodes = [...chainNodes, ...setupNodes, ...moduleNodes]
   const done = new Map<string, Deferred.Deferred<void>>()
   for (const node of nodes) done.set(node.id, yield* Deferred.make<void>())
   const observe = yield* StartupObserver
@@ -301,6 +396,23 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
       yield* Deferred.succeed(done.get(node.id)!, undefined)
     }), { concurrency, discard: true })
 
+  // A setup may have moved one chain's clock: before the baseline, every chain catches up with the latest one, so
+  // the devnet clock starts aligned.
+  if (mode._tag === "start" && setupChains.length > 0 && names.length > 1) {
+    const heads = yield* Effect.forEach(
+      names,
+      (name) => Effect.map(chainHandle(name).use((client) => client.getBlock()), (block) => block.timestamp),
+      { concurrency: "unbounded" }
+    )
+    const latest = heads.reduce((max, head) => (head > max ? head : max))
+    yield* Effect.forEach(names, (name, index) =>
+      heads[index]! < latest
+        ? chainHandle(name).use((client) =>
+          client.request({ method: "evm_mine", params: [{ timestamp: Number(latest) }] } as never)
+        )
+        : Effect.void, { concurrency: "unbounded", discard: true })
+  }
+
   // Participants register in declaration order once everything is up, so snapshots happen in a stable order.
   const storeChains: Array<StoreChain> = []
   if (mode._tag !== "attach") {
@@ -322,17 +434,27 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
   const isolationOf = (method: string) =>
     store === undefined ? Effect.fail(unsupportedIsolation(identifier, method)) : undefined
 
+  const contracts = new Map<string, Readonly<Record<string, unknown>>>()
+  for (const [name, modulesOnChain] of loaded) contracts.set(name, yield* contractsOf(name, modulesOnChain))
+
   // Fold module fields into the chain handles; the keyed chain services are the folded handles.
   const services: Record<string, Chain.Handle> = {}
   for (const name of names) {
     const base = chains.get(name)!.handle
     const fields: Record<string, unknown> = {
-      contracts: {},
+      contracts: contracts.get(name) ?? {},
       snapshot: isolationOf("snapshot") ?? store!.take([`chain/${name}`]),
       revert: (snapshot: SnapshotValue) => isolationOf("revert") ?? store!.revert(snapshot)
     }
+    for (const outputs of loaded.get(name)?.values() ?? []) {
+      const started = modules.find((module) => module.kind === "setup" && module.name === outputs.name)
+      fields[outputs.name] = {
+        ...effectSurface(outputs, base.client),
+        ...(started === undefined ? {} : instances.get(started.name)!.chain?.(name))
+      }
+    }
     for (const module of modules) {
-      if (!module.chains.includes(name)) continue
+      if (!module.chains.includes(name) || module.kind === "setup") continue
       for (const [key, value] of Object.entries(instances.get(module.name)!.chain?.(name) ?? {})) {
         if (key in base || key in fields) {
           return yield* Effect.die(
@@ -343,6 +465,19 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
       }
     }
     services[name] = Object.assign(Object.create(Object.getPrototypeOf(base)), base, fields)
+  }
+
+  // What workers need of each module on a chain: a setup module's stored data and its `start` half's entry.
+  const moduleEntries = (chain: string): Record<string, ManifestEntry> => {
+    const entries: Record<string, ManifestEntry> = {}
+    for (const [name, entry] of setupEntries.get(chain) ?? []) entries[name] = { setup: entry }
+    for (const module of modules) {
+      if (!module.chains.includes(chain)) continue
+      const own = instances.get(module.name)?.manifest?.(chain)
+      if (own === undefined) continue
+      entries[module.name] = module.kind === "setup" ? { ...entries[module.name], start: own } : own
+    }
+    return entries
   }
 
   const handles = names.map((name) => services[name]!)
@@ -384,19 +519,31 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
       fingerprint: fingerprint(devnet),
       order: names,
       chains,
-      modules,
-      instances
+      modules: (chain) => moduleEntries(chain)
     })
   })
 
-  modulesByHandle.set(handle, { modules, instances })
+  modulesByHandle.set(handle, {
+    modules: allModules.filter((module) => modules.some((started) => started.name === module.name)),
+    instances,
+    setup: loaded,
+    contracts
+  })
   if (store !== undefined) storesByHandle.set(handle, store)
 
   let context = Context.makeUnsafe<never>(
     new Map<string, unknown>([
       [devnetKey(identifier), handle],
       [isolationKey(identifier), registry],
-      ...names.map((name) => [chainKey(identifier, name), services[name]] as const)
+      ...names.map((name) => [chainKey(identifier, name), services[name]] as const),
+      ...[...loaded].flatMap(([chain, modulesOnChain]) =>
+        [...modulesOnChain.keys()].map((module) =>
+          [
+            moduleKey(identifier, chain, module),
+            (services[chain] as unknown as Record<string, unknown>)[module]
+          ] as const
+        )
+      )
     ])
   )
   for (const instance of instances.values()) {

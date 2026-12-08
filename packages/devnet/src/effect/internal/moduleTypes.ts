@@ -293,11 +293,17 @@ export type ContributionOf<M> = M extends ProcessModule<string, infer C, string,
 /** @since 0.0.1 */
 export type OptionsOf<M> = M extends ProcessModule<string, Contribution, string, infer O, Capability, any> ? O : never
 
-/** @since 0.0.1 */
+/**
+ * A module's helpers on the Effect handle: every function returns an effect, run when the effect runs; a Promise
+ * rejection becomes a `DevnetError`.
+ *
+ * @since 0.0.1
+ */
 export type Effectify<Api> = {
   readonly [K in keyof Api]: Api[K] extends (...args: infer A) => Effect.Effect<infer X, infer E, infer R>
     ? (...args: A) => Effect.Effect<X, E, R>
     : Api[K] extends (...args: infer A) => PromiseLike<infer X> ? (...args: A) => Effect.Effect<X, DevnetError>
+    : Api[K] extends (...args: infer A) => infer X ? (...args: A) => Effect.Effect<X, DevnetError>
     : Api[K]
 }
 

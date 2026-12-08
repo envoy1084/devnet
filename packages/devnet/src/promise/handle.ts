@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect"
 import type * as Chain from "../effect/Chain.ts"
 import type * as Devnet from "../effect/Devnet.ts"
 import { derive, type DeriveOptions } from "../effect/internal/accounts.ts"
+import { promiseSurface } from "../effect/internal/setupPipeline.ts"
 import type { SnapshotValue } from "../effect/internal/snapshotStore.ts"
 import { modulesOf } from "../effect/internal/startup.ts"
 import type { DevnetHandle } from "../effect/internal/surface.ts"
@@ -106,7 +107,12 @@ const DevnetProto = {
   }
 }
 
-const chainHandle = (state: FacadeState, chain: Chain.Handle, fields: Readonly<Record<string, unknown>>) => {
+const chainHandle = (
+  state: FacadeState,
+  chain: Chain.Handle,
+  fields: Readonly<Record<string, unknown>>,
+  contracts: Readonly<Record<string, unknown>>
+) => {
   const method = (name: string) => `${chain.name}.${name}`
   const facade: ChainHandle & Record<PropertyKey, unknown> = {
     [ChainHandleTypeId]: ChainHandleTypeId,
@@ -122,7 +128,7 @@ const chainHandle = (state: FacadeState, chain: Chain.Handle, fields: Readonly<R
     rpcUrl: chain.rpcUrl,
     wsUrl: chain.wsUrl,
     accounts: chain.accounts,
-    contracts: {},
+    contracts,
     logs: (options) => iterate(state, chain.logs, options),
     status: (options) => run(state, method("status"), chain.status, options),
     restart: (options) => run(state, method("restart"), chain.restart, options),
@@ -157,17 +163,24 @@ export const makeDevnetHandle = <D extends Devnet.Devnet.Any>(
   handle: Devnet.Handle<D>
 ): DevnetHandle<D> => {
   const members = handle as unknown as Internals["handle"]
-  const { instances, modules } = modulesOf(handle)
+  const { contracts, instances, modules, setup } = modulesOf(handle)
   const chains: Record<string, ChainHandle> = {}
   for (const [name, chain] of Object.entries(members.chains)) {
+    const runner = (module: string) => <A, E>(effect: Parameters<typeof run<A, E>>[2], options?: CallOptions) =>
+      run(state, `${name}.${module}`, effect, options)
     const fields: Record<string, unknown> = {}
-    for (const module of modules) {
-      if (!module.chains.includes(name)) continue
-      const runner = <A, E>(effect: Parameters<typeof run<A, E>>[2], options?: CallOptions) =>
-        run(state, `${name}.${module.name}`, effect, options)
-      Object.assign(fields, instances.get(module.name)?.promise?.(name, runner as never) ?? {})
+    // A setup module's outputs, with the Promise fields of its `start` half; a process module's fields directly.
+    for (const loaded of setup.get(name)?.values() ?? []) {
+      fields[loaded.name] = {
+        ...promiseSurface(loaded, runner(loaded.name) as never),
+        ...instances.get(loaded.name)?.promise?.(name, runner(loaded.name) as never)
+      }
     }
-    chains[name] = chainHandle(state, chain, fields)
+    for (const module of modules) {
+      if (!module.chains.includes(name) || module._tag === "SetupModule") continue
+      Object.assign(fields, instances.get(module.name)?.promise?.(name, runner(module.name) as never) ?? {})
+    }
+    chains[name] = chainHandle(state, chain, fields, contracts.get(name) ?? {})
   }
   // `derive` is not enumerable, so the array still reads as the dev accounts.
   const accounts = Object.defineProperty([...members.accounts], "derive", {

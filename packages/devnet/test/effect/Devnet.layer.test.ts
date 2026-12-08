@@ -3,7 +3,6 @@ import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
 import { StartupObserver } from "devnet/effect/internal/startup"
 import * as Isolation from "devnet/effect/Isolation"
-import * as SetupModule from "devnet/effect/SetupModule"
 import * as Sidecar from "devnet/effect/Sidecar"
 import * as Source from "devnet/effect/Source"
 import * as Effect from "effect/Effect"
@@ -191,20 +190,5 @@ describe("Devnet.layer", () => {
 
         assert.deepStrictEqual([afterStartup, afterRestart], [1, 2])
       }).pipe(Effect.provide(Devnet.layer(Ready)), Effect.provideService(Isolation.OnReady, [hook]))
-    }).pipe(Effect.provide(services)))
-
-  it.live("setup modules are refused until they are supported", () =>
-    Effect.gen(function*() {
-      const tokens = SetupModule.define()({
-        name: "tokens",
-        identifier: "test/tokens",
-        version: "1",
-        setup: () => Effect.succeed({})
-      })
-      class WithSetup extends Devnet.make("setup").add({ l1: Chain.ethereum() }).enable(tokens({ chains: ["l1"] })) {}
-      const error = yield* Effect.flip(Effect.scoped(Layer.build(Devnet.layer(WithSetup))))
-
-      assert.strictEqual(error.reason._tag, "Unsupported")
-      assert.include(error.message, "tokens")
     }).pipe(Effect.provide(services)))
 })

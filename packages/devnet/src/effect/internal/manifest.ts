@@ -7,7 +7,7 @@ import { createRequire } from "node:module"
 
 import type * as DevnetError from "../DevnetError.ts"
 import type { RunningChain } from "./chainHandle.ts"
-import type { AnyProcessModule, ModuleInstance } from "./moduleTypes.ts"
+import type { ManifestEntry } from "./moduleTypes.ts"
 
 // `src/effect/internal` and `dist/effect/internal` are both three levels below the package root.
 /**
@@ -67,8 +67,8 @@ export const describe = (started: {
   /** The chain names in declaration order, which the manifest keeps. */
   readonly order: ReadonlyArray<string>
   readonly chains: ReadonlyMap<string, RunningChain>
-  readonly modules: ReadonlyArray<AnyProcessModule>
-  readonly instances: ReadonlyMap<string, ModuleInstance>
+  /** Each module's entry on a chain, by module name. */
+  readonly modules: (chain: string) => Readonly<Record<string, ManifestEntry>>
   /** The path of a chain's baseline state file, when the devnet has a baseline. */
   readonly state?: ((chain: string) => Effect.Effect<string, DevnetError.DevnetError>) | undefined
 }): Effect.Effect<Manifest, DevnetError.DevnetError> =>
@@ -78,12 +78,6 @@ export const describe = (started: {
       const state = started.state === undefined ? Effect.succeed(undefined) : started.state(name)
       return Effect.map(Effect.all([running.instanceId, state]), ([instanceId, statePath]) => {
         const { handle } = running
-        const modules = started.modules
-          .filter((module) => module.chains.includes(name))
-          .flatMap((module) => {
-            const entry = started.instances.get(module.name)?.manifest?.(name)
-            return entry === undefined ? [] : [[module.name, entry] as const]
-          })
         return [name, {
           chainId: handle.chainId,
           family: handle.family,
@@ -97,7 +91,7 @@ export const describe = (started: {
             privateKey: running.privateKeys[index]!
           })),
           ...(statePath === undefined ? {} : { state: statePath }),
-          modules: Object.fromEntries(modules)
+          modules: started.modules(name)
         }] as const
       })
     })
