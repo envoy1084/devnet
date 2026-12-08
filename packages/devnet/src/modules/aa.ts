@@ -12,15 +12,26 @@
  * @since 0.0.1
  */
 import type * as Effect from "effect/Effect"
-import type { Address } from "viem"
-import type { entryPoint06Abi, entryPoint07Abi, entryPoint08Abi, entryPoint09Abi } from "viem/account-abstraction"
+import type { Address, Chain, Transport } from "viem"
+import type {
+  BundlerClient,
+  entryPoint06Abi,
+  entryPoint07Abi,
+  entryPoint08Abi,
+  entryPoint09Abi,
+  SmartAccount
+} from "viem/account-abstraction"
 
+import type * as Bundler from "../effect/Bundler.ts"
 import type * as ContractRef from "../effect/ContractRef.ts"
 import type * as DevnetError from "../effect/DevnetError.ts"
+import type { DevnetTypeError } from "../effect/internal/typeError.ts"
+import type * as Module from "../effect/Module.ts"
 import * as SetupModule from "../effect/SetupModule.ts"
 import * as Catalogue from "./internal/aa/catalogue.ts"
 import { Options } from "./internal/aa/options.ts"
 import { setup } from "./internal/aa/setup.ts"
+import { start } from "./internal/aa/start.ts"
 
 /**
  * An ERC-4337 EntryPoint version.
@@ -102,6 +113,57 @@ export interface Data<V extends EntryPointVersion = EntryPointVersion> {
 }
 
 /**
+ * The bundler `aa` started on a chain (Effect form): its endpoint, a viem transport that answers in process, the
+ * EntryPoints it serves, `flush` to make queued operations land, and a viem bundler client.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface AaBundler {
+  readonly kind: Bundler.Kind
+  /** JSON-RPC over HTTP: `http://127.0.0.1:<port>/bundler` for the dev bundler. */
+  readonly url: string
+  readonly transport: Transport
+  readonly entryPoints: ReadonlyArray<{ readonly version: EntryPointVersion; readonly address: Address }>
+  /** Bundles every eligible queued operation now (nothing to do in `immediate` mode). */
+  readonly flush: Effect.Effect<void, DevnetError.DevnetError>
+  /** A viem bundler client on the chain's client and `transport`, polling every 50 ms. */
+  readonly client: <account extends SmartAccount | undefined = undefined>(
+    options?: { readonly account?: account | undefined }
+  ) => BundlerClient<Transport, Chain | undefined, account>
+}
+
+/**
+ * The bundler `aa` started on a chain (Promise form).
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface AaBundlerPromise extends Omit<AaBundler, "flush"> {
+  readonly flush: (options?: { readonly signal?: AbortSignal | undefined }) => Promise<void>
+}
+
+/**
+ * What `aa`'s start half adds to `devnet.<chain>.aa`, next to its setup data.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface AaContribution extends Module.Contribution {
+  readonly effect: {
+    /** `undefined` with `bundler: "none"`. */
+    readonly bundler: AaBundler | undefined
+  }
+  readonly promise: {
+    readonly bundler: AaBundlerPromise | undefined
+  }
+  readonly services: never
+}
+
+/**
  * A sponsorship policy of the mock paymaster: which operations it sponsors.
  *
  * @stability unstable
@@ -170,16 +232,46 @@ export interface AaOptions<Chains extends string, V extends EntryPointVersion, A
   readonly accounts?: ReadonlyArray<A> | undefined
   /** The mock paymaster: on by default. */
   readonly paymaster?: boolean | PaymasterOptions | undefined
+  /**
+   * The bundler on each chain: `"dev"` (the default, in process), `"none"`, or a declaration such as
+   * `Bundler.dev({ bundling: "manual" })`.
+   */
+  readonly bundler?: "dev" | "none" | Bundler.Declaration | undefined
   /** Approve and stake Kernel's factory on its FactoryStaker (true by default; Kernel 3.3 needs it under ERC-7562). */
   readonly staking?: { readonly factories?: boolean | undefined } | undefined
 }
 
-const factory = SetupModule.define()({
+interface Requires {
+  readonly simple: EntryPointVersion
+  readonly simple7702: "0.8" | "0.9"
+  readonly "kernel@3.3": "0.7"
+  readonly "safe@1.4.1": "0.6" | "0.7"
+  readonly safe7579: "0.7"
+}
+
+type Unserved<V extends EntryPointVersion, A extends AccountId> = {
+  readonly [K in A]: [Extract<V, Requires[K]>] extends [never] ? K : never
+}[A]
+
+/**
+ * Rejects, at the declaration, an account none of the selected EntryPoint versions serves.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Compatible<V extends EntryPointVersion, A extends AccountId> = [Unserved<V, A>] extends [never] ? unknown
+  : DevnetTypeError<`aa: "${Unserved<V, A>}" requires another EntryPoint version`>
+
+const factory = SetupModule.define<AaContribution>()({
   name: "aa",
   identifier: "devnet/aa",
   version: "0.0.1",
   options: Options,
-  setup: (ctx, options) => setup(ctx as never, options) as unknown as Effect.Effect<Data, DevnetError.DevnetError>
+  setup: (ctx, options) => setup(ctx as never, options) as unknown as Effect.Effect<Data, DevnetError.DevnetError>,
+  start,
+  // Workers run their own in-process bundler and server: nothing is shared but the chain.
+  attach: (context, options) => start(context, options)
 })
 
 /**
@@ -212,7 +304,9 @@ export const aa: {
     const Chains extends string,
     const V extends EntryPointVersion = EntryPointVersion,
     const A extends AccountId = "simple" | "simple7702"
-  >(options: AaOptions<Chains, V, A>): SetupModule.SetupModule<"aa", Data<V>, {}, never, Chains>
+  >(
+    options: AaOptions<Chains, V, A> & Compatible<NoInfer<V>, NoInfer<A>>
+  ): SetupModule.SetupModule<"aa", Data<V>, {}, never, Chains, never, never, AaContribution>
   readonly ref: SetupModule.Ref<"aa", Data, {}>
 } = Object.assign(
   (options: AaOptions<string, EntryPointVersion, AccountId>) => {

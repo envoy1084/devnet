@@ -10,7 +10,6 @@
  * @stability unstable
  * @since 0.0.1
  */
-import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as HttpRouter from "effect/http/HttpRouter"
@@ -18,7 +17,6 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import type * as Scope from "effect/Scope"
-import * as Http from "node:http"
 import { type Address, type Client, createClient, custom, type Hash, type Hex, http, type Transport } from "viem"
 import type { RpcUserOperation } from "viem/account-abstraction"
 
@@ -28,6 +26,7 @@ import { engineConfig } from "./internal/bundler/config.ts"
 import * as Engine from "./internal/bundler/engine.ts"
 import { type BundlerRpcError, toDevnetError } from "./internal/bundler/errors.ts"
 import { answer, toJson } from "./internal/bundler/rpc.ts"
+import { listen } from "./internal/httpListen.ts"
 import type * as Isolation from "./Isolation.ts"
 
 /**
@@ -201,15 +200,15 @@ export const make: (options: Options) => Effect.Effect<Service, DevnetError.Devn
       })
   }, { retryCount: 0 })
   const respond = (body: unknown) => answer(engine.handle, body)
-  const listen = options.http === false
+  const listening = options.http === false
     ? undefined
     : { port: options.http?.port ?? 0, host: options.http?.host ?? "127.0.0.1" }
-  const url = listen === undefined ? undefined : yield* serve(respond, listen).pipe(
+  const url = listening === undefined ? undefined : yield* listen(httpApp(respond), listening).pipe(
     Effect.mapError((cause) =>
       new DevnetError.DevnetError({
         module: "DevBundler",
         method: "make",
-        reason: new DevnetError.PortUnavailable({ ...listen, cause })
+        reason: new DevnetError.PortUnavailable({ ...listening, cause })
       })
     )
   )
@@ -251,16 +250,6 @@ const httpApp = Effect.fnUntraced(function*(respond: (body: unknown) => Effect.E
     return HttpServerResponse.jsonUnsafe({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } })
   }
   return HttpServerResponse.jsonUnsafe(yield* respond(body.value))
-})
-
-const serve = Effect.fnUntraced(function*(
-  respond: (body: unknown) => Effect.Effect<unknown>,
-  listen: { readonly port: number; readonly host: string }
-) {
-  const server = yield* NodeHttpServer.make(() => Http.createServer(), { port: listen.port, host: listen.host })
-  yield* server.serve(httpApp(respond))
-  const address = server.address as { readonly port: number }
-  return `http://${listen.host}:${address.port}`
 })
 
 /**

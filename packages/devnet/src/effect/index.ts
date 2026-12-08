@@ -39,6 +39,12 @@ export * as Binary from "./Binary.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as Bundler from "./Bundler.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Chain from "./Chain.ts"
 
 /**

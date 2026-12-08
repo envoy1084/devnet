@@ -129,11 +129,12 @@ describe("aa install", () => {
 
   it("rejects an account no selected EntryPoint serves", () => {
     assert.throws(
-      () => aa({ chains: ["l1"], entryPoints: ["0.6"], accounts: ["kernel@3.3"] }),
+      // A declaration built at run time, which the types cannot check.
+      () => aa({ chains: ["l1"], entryPoints: ["0.6"], accounts: ["kernel@3.3"] } as never),
       "aa: \"kernel@3.3\" requires EntryPoint \"0.7\""
     )
     assert.throws(
-      () => aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple7702"] }),
+      () => aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple7702"] } as never),
       "aa: \"simple7702\" requires EntryPoint \"0.8\" or \"0.9\""
     )
   })
