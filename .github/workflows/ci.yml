@@ -1,5 +1,6 @@
-# Pull requests, pushes to main, the merge queue and manual runs. Each job runs one stage of
-# `pnpm check`, so a failure names the stage; tests also run on the oldest supported Node.
+# Pull requests, pushes, the merge queue and manual runs: the fast checks every change gets (static analysis,
+# types, the build and the core test suites on one Node). The slow suites (bundlers, Docker, Playwright, examples,
+# stress, benchmarks, the oldest Node, the publish build) run in extended.yml, dispatched by hand.
 name: CI
 
 on:
@@ -64,7 +65,6 @@ jobs:
           cache: pnpm
       - run: pnpm typecheck:tsc
       - run: pnpm test:types
-      - run: pnpm typeperf
 
   build:
     name: Build
@@ -85,20 +85,12 @@ jobs:
         env:
           DEVNET_TEST_DIST: "1"
       - run: pnpm pack:check
-      # Last: it turns stripInternal on in tsconfig.base.json, as the release does, and rebuilds.
-      - name: Check the publish build, with internal declarations stripped
-        run: pnpm release:build
 
   test:
-    name: Test (Node ${{ matrix.node || 'from .node-version' }})
+    name: Test
     needs: static
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        # Empty uses .node-version; 22.19.0 is the oldest Node the packages support (`engines`).
-        node: ["", "22.19.0"]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -106,7 +98,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: pnpm
-          node-version: ${{ matrix.node }}
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.10.1
@@ -114,114 +105,6 @@ jobs:
       - run: pnpm test
       - run: pnpm test:vitest
       - run: pnpm test:docs
-
-  bundlers:
-    name: Bundlers (Alto, Rundler)
-    needs: static
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          cache: pnpm
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
-      # The pinned Rundler download, verified by sha256 when it is fetched.
-      - uses: actions/cache@v6
-        with:
-          path: ~/.cache/devnet/rundler
-          key: rundler-0.11.0-${{ runner.os }}-${{ runner.arch }}
-      - run: pnpm test:bundlers
-
-  bundler-spec:
-    name: Bundler spec tests (eth-infinitism)
-    needs: static
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          cache: pnpm
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
-      # setup-uv publishes no major tag after v7.
-      - uses: astral-sh/setup-uv@v10.3.3
-      # The pinned suite with its Python environment, the spec's openrpc.json and solc, by suite commit.
-      - uses: actions/cache@v6
-        with:
-          path: tmp/bundler-spec
-          key: bundler-spec-17bd608d-${{ runner.os }}-${{ runner.arch }}
-      - run: node scripts/bin.ts bundler-spec run
-
-  docker:
-    name: Docker (Linux engine)
-    needs: static
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          cache: pnpm
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
-      # Every image by digest, listed from the sources so the list cannot drift: no test waits on a registry.
-      - name: Pre-pull pinned images
-        run: node scripts/bin.ts docker-images | xargs -n 1 docker pull --quiet
-      - run: pnpm test:docker
-
-  playwright:
-    name: Playwright (Chromium)
-    needs: static
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          cache: pnpm
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:playwright
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: playwright-report
-          path: tmp/playwright/report
-          retention-days: 7
-
-  stress:
-    name: Stress gate
-    needs: static
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          cache: pnpm
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
-      # The Vitest fixture suite twice at once, every test 20 times in shuffled order: any failure is a bug.
-      - run: pnpm stress
 
   zizmor:
     name: Workflow audit
