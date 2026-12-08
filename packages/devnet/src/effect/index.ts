@@ -51,6 +51,12 @@ export * as ChainClock from "./ChainClock.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as ContractRef from "./ContractRef.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Devnet from "./Devnet.ts"
 
 /**

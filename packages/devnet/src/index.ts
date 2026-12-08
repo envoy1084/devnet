@@ -239,6 +239,33 @@ export {
 
 export {
   /**
+   * A rehydrated contract: viem's contract instance with its label.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type Contract,
+  /**
+   * A contract a setup module deployed or adopted: its address, ABI and label.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type ContractRef,
+  /**
+   * Checks whether a value is a contract reference.
+   *
+   * @stability unstable
+   * @category guards
+   * @since 0.0.1
+   */
+  isContractRef
+} from "./effect/ContractRef.ts"
+
+export {
+  /**
    * The client settings devnet uses (no cache, 50 ms polling), for clients you create yourself.
    *
    * @stability unstable

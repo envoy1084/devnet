@@ -1,6 +1,6 @@
 export * as warmUp from "./baseline.ts"
 
-import { getContract, type PublicClient, type WalletClient } from "viem"
+import { type Account, type Chain, getContract, type PublicClient, type Transport, type WalletClient } from "viem"
 
 import { compatibilityFallbackHandlerAbi, multiSendAbi, safeAbi, safeProxyFactoryAbi } from "../../abis/safe.ts"
 import {
@@ -13,7 +13,8 @@ import {
 import { poolManagerAbi, positionManagerAbi, stateViewAbi, v4QuoterAbi } from "../../abis/uniswapV4.ts"
 import { universalRouterAbi } from "../../abis/universalRouter.ts"
 
-declare const client: { readonly public: PublicClient; readonly wallet: WalletClient }
+// The clients devnet binds contracts to (`ContractRef.Clients`): the wallet signs with a dev account.
+declare const client: { readonly public: PublicClient; readonly wallet: WalletClient<Transport, Chain, Account> }
 const address = "0x0000000000000000000000000000000000000001"
 
 const uniswapV3Factory = getContract({ address, abi: uniswapV3FactoryAbi, client })

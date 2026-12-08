@@ -4,40 +4,25 @@ import type * as Schema from "effect/Schema"
 import type * as Scope from "effect/Scope"
 import type * as Stream from "effect/Stream"
 import type * as Types from "effect/Types"
-import type { Abi, Account, Address, Client, GetContractReturnType, Hex, PublicClient, WalletClient } from "viem"
+import type { Abi, Account, Address, Client, Hex } from "viem"
 
 import type * as Chain from "../Chain.ts"
+import type * as ContractRefModule from "../ContractRef.ts"
 import type { DevnetError } from "../DevnetError.ts"
 import type * as Isolation from "../Isolation.ts"
 import type * as Logs from "../Logs.ts"
 import type { Capability, FamilyName } from "./chainConfig.ts"
 import type { DevnetTypeError } from "./typeError.ts"
 
-const ContractRefTypeId = "~devnet/effect/ContractRef"
 const ModuleRefTypeId = "~devnet/effect/Module/Ref"
 const SetupModuleTypeId = "~devnet/effect/Module/Setup"
 const ProcessModuleTypeId = "~devnet/effect/Module/Process"
 
 /** @since 0.0.1 */
-export interface ContractRef<abi extends Abi = Abi> {
-  readonly [ContractRefTypeId]: typeof ContractRefTypeId
-  readonly address: Address
-  readonly abi: abi
-  readonly label: string
-  readonly chainId: number
-}
-
-/** @since 0.0.1 */
-export const makeContractRef = <const abi extends Abi>(params: {
-  readonly address: Address
-  readonly abi: abi
-  readonly label: string
-  readonly chainId: number
-}): ContractRef<abi> => ({ [ContractRefTypeId]: ContractRefTypeId, ...params })
-
-/** @since 0.0.1 */
-export const isContractRef = (u: unknown): u is ContractRef =>
-  typeof u === "object" && u !== null && ContractRefTypeId in u
+export type ContractRef<abi extends Abi = Abi, label extends string = string> = ContractRefModule.ContractRef<
+  abi,
+  label
+>
 
 type JsonLeaf = string | number | boolean | bigint | null | undefined
 
@@ -54,7 +39,7 @@ export type Serializable<
   Path extends string = "data",
   Depth extends ReadonlyArray<0> = []
 > = Depth["length"] extends 8 ? T
-  : T extends ContractRef<Abi> ? T
+  : T extends ContractRef<Abi, string> ? T
   : T extends JsonLeaf ? T
   : T extends Types.Covariant<unknown> | ((...args: ReadonlyArray<never>) => unknown) ? NotSerializable<Module, Path>
   : T extends Opaque ? NotSerializable<Module, Path>
@@ -63,16 +48,7 @@ export type Serializable<
   : NotSerializable<Module, Path>
 
 /** @since 0.0.1 */
-export interface ContractClients {
-  readonly public: PublicClient
-  readonly wallet: WalletClient
-}
-
-/** @since 0.0.1 */
-export type Rehydrate<T> = T extends ContractRef<infer abi> ? GetContractReturnType<abi, ContractClients, Address>
-  : T extends JsonLeaf ? T
-  : T extends ReadonlyArray<infer E> ? ReadonlyArray<Rehydrate<E>>
-  : { readonly [K in keyof T]: Rehydrate<T[K]> }
+export type Rehydrate<T> = ContractRefModule.Rehydrated<T>
 
 /** @since 0.0.1 */
 export interface ModuleRef<out Name extends string, out Data, out Api> {

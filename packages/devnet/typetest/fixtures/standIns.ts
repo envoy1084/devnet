@@ -2,9 +2,9 @@ import type * as Effect from "effect/Effect"
 import { type Account, type Address, type erc20Abi, type GetContractReturnType, type Hex, parseAbi } from "viem"
 import type { entryPoint06Abi, entryPoint07Abi, entryPoint08Abi, entryPoint09Abi } from "viem/account-abstraction"
 
+import type { Clients } from "devnet/effect/ContractRef"
 import type { DevnetError } from "devnet/effect/DevnetError"
 import type {
-  ContractClients,
   ContractRef,
   Contribution,
   ModuleRef,
@@ -36,7 +36,7 @@ export const vaultAbi = parseAbi([
   "function asset() view returns (address)"
 ])
 
-type Instance<abi extends ReadonlyArray<unknown>> = GetContractReturnType<abi, ContractClients, Address>
+type Instance<abi extends ReadonlyArray<unknown>> = GetContractReturnType<abi, Clients, Address>
 
 export interface CanonicalData {
   readonly contracts: {
