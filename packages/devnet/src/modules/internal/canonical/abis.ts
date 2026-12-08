@@ -396,7 +396,7 @@ export const multicall3Abi = [
 ] as const
 
 /**
- * Permit2's allowance-transfer and signature-transfer interface.
+ * Permit2's full ABI: allowance transfer, signature transfer and EIP-712, with their events and errors.
  *
  * @since 0.0.1
  */
@@ -764,6 +764,196 @@ export const permit2Abi = [
     "outputs": []
   },
   {
+    "name": "permitTransferFrom",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      {
+        "type": "tuple",
+        "name": "permit",
+        "components": [
+          {
+            "type": "tuple[]",
+            "name": "permitted",
+            "components": [
+              {
+                "type": "address",
+                "name": "token"
+              },
+              {
+                "type": "uint256",
+                "name": "amount"
+              }
+            ]
+          },
+          {
+            "type": "uint256",
+            "name": "nonce"
+          },
+          {
+            "type": "uint256",
+            "name": "deadline"
+          }
+        ]
+      },
+      {
+        "type": "tuple[]",
+        "name": "transferDetails",
+        "components": [
+          {
+            "type": "address",
+            "name": "to"
+          },
+          {
+            "type": "uint256",
+            "name": "requestedAmount"
+          }
+        ]
+      },
+      {
+        "type": "address",
+        "name": "owner"
+      },
+      {
+        "type": "bytes",
+        "name": "signature"
+      }
+    ],
+    "outputs": []
+  },
+  {
+    "name": "permitWitnessTransferFrom",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      {
+        "type": "tuple",
+        "name": "permit",
+        "components": [
+          {
+            "type": "tuple",
+            "name": "permitted",
+            "components": [
+              {
+                "type": "address",
+                "name": "token"
+              },
+              {
+                "type": "uint256",
+                "name": "amount"
+              }
+            ]
+          },
+          {
+            "type": "uint256",
+            "name": "nonce"
+          },
+          {
+            "type": "uint256",
+            "name": "deadline"
+          }
+        ]
+      },
+      {
+        "type": "tuple",
+        "name": "transferDetails",
+        "components": [
+          {
+            "type": "address",
+            "name": "to"
+          },
+          {
+            "type": "uint256",
+            "name": "requestedAmount"
+          }
+        ]
+      },
+      {
+        "type": "address",
+        "name": "owner"
+      },
+      {
+        "type": "bytes32",
+        "name": "witness"
+      },
+      {
+        "type": "string",
+        "name": "witnessTypeString"
+      },
+      {
+        "type": "bytes",
+        "name": "signature"
+      }
+    ],
+    "outputs": []
+  },
+  {
+    "name": "permitWitnessTransferFrom",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      {
+        "type": "tuple",
+        "name": "permit",
+        "components": [
+          {
+            "type": "tuple[]",
+            "name": "permitted",
+            "components": [
+              {
+                "type": "address",
+                "name": "token"
+              },
+              {
+                "type": "uint256",
+                "name": "amount"
+              }
+            ]
+          },
+          {
+            "type": "uint256",
+            "name": "nonce"
+          },
+          {
+            "type": "uint256",
+            "name": "deadline"
+          }
+        ]
+      },
+      {
+        "type": "tuple[]",
+        "name": "transferDetails",
+        "components": [
+          {
+            "type": "address",
+            "name": "to"
+          },
+          {
+            "type": "uint256",
+            "name": "requestedAmount"
+          }
+        ]
+      },
+      {
+        "type": "address",
+        "name": "owner"
+      },
+      {
+        "type": "bytes32",
+        "name": "witness"
+      },
+      {
+        "type": "string",
+        "name": "witnessTypeString"
+      },
+      {
+        "type": "bytes",
+        "name": "signature"
+      }
+    ],
+    "outputs": []
+  },
+  {
     "name": "Approval",
     "type": "event",
     "inputs": [
@@ -928,12 +1118,22 @@ export const permit2Abi = [
     ]
   },
   {
+    "name": "InvalidContractSignature",
+    "type": "error",
+    "inputs": []
+  },
+  {
     "name": "InvalidNonce",
     "type": "error",
     "inputs": []
   },
   {
     "name": "InvalidSignature",
+    "type": "error",
+    "inputs": []
+  },
+  {
+    "name": "InvalidSignatureLength",
     "type": "error",
     "inputs": []
   },

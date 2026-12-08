@@ -118,6 +118,46 @@ describe("canonical", () => {
           assert.deepStrictEqual(blockNumber, [yield* op.use((client) => client.getBlockNumber())])
         }))
 
+      it.effect("reads Permit2's allowances and nonces, and decodes its signature-transfer reverts", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(Local, "l1")
+          const permit2 = l1.canonical.permit2
+          const owner = l1.accounts[1]!.address
+          const spender = l1.accounts[2]!
+          const permitted = { token: l1.canonical.weth.address, amount: BigInt(1) }
+          const deadline = BigInt(2) ** BigInt(48)
+
+          const [allowance, bitmap] = yield* l1.use(() =>
+            Promise.all([
+              permit2.read.allowance([owner, permitted.token, spender.address]),
+              permit2.read.nonceBitmap([owner, BigInt(0)])
+            ])
+          )
+          const witness = yield* Effect.flip(l1.use(() =>
+            permit2.simulate.permitWitnessTransferFrom([
+              { permitted, nonce: BigInt(0), deadline },
+              { to: spender.address, requestedAmount: BigInt(1) },
+              owner,
+              keccak256(toHex("witness")),
+              "Witness witness)Witness(uint256 value)TokenPermissions(address token,uint256 amount)",
+              "0x1234"
+            ], { account: spender })
+          ))
+          const batch = yield* Effect.flip(l1.use(() =>
+            permit2.simulate.permitTransferFrom([
+              { permitted: [permitted], nonce: BigInt(0), deadline },
+              [],
+              owner,
+              "0x1234"
+            ], { account: spender })
+          ))
+
+          assert.deepStrictEqual(allowance, [BigInt(0), 0, 0])
+          assert.strictEqual(bitmap, BigInt(0))
+          assert.deepInclude(witness.reason, { _tag: "ContractReverted", errorName: "InvalidSignatureLength" })
+          assert.deepInclude(batch.reason, { _tag: "ContractReverted", errorName: "LengthMismatch" })
+        }))
+
       it.effect("puts WETH at the OP Stack predeploy, and wraps and unwraps ether", () =>
         Effect.scoped(Effect.gen(function*() {
           const op = yield* Devnet.chain(Local, "op")
