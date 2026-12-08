@@ -268,6 +268,64 @@ the CREATE2 deployer, as data with source, commit, license and code hash) become
 `pnpm bytecode --fetch <id> --rpc-url <url>` refreshes one entry from a live chain. The same command
 regenerates the test fixtures in `test/fixtures/contracts`.
 
+The package is Apache-2.0; the third-party bytecode it ships keeps its own license, as separate data
+files reachable only from the modules that install it:
+
+| Bytecode                                                                                | License        | Module            |
+| --------------------------------------------------------------------------------------- | -------------- | ----------------- |
+| Multicall3, Permit2, Safe singleton factory, CREATE2 deployer                           | MIT, Unlicense | `canonical`       |
+| EntryPoints v0.6–v0.9, SenderCreators, SimpleAccount, Simple7702, EntryPointSimulations | GPL-3.0        | `aa`, dev bundler |
+| Safe 1.4.1, Safe4337Module, SafeModuleSetup                                             | LGPL-3.0       | `aa`              |
+| Safe7579 adapter and launchpad, ERC-7484 registry                                       | GPL-3.0        | `aa`              |
+| Kernel 3.3, its ECDSA validator and FactoryStaker; Pimlico's singleton paymasters       | MIT            | `aa`              |
+
+Each entry names its source at a pinned commit (the corresponding source, GPL-3.0 §6(d)), and
+`LICENSES/` has every license text.
+
+## Account abstraction
+
+`aa` installs ERC-4337 on a chain and starts what tests send through: EntryPoints v0.6–v0.9, the
+selected accounts, a dev bundler and a mock ERC-7677 paymaster, on one local server per chain.
+
+```ts
+import { createDevnet, defineDevnet, ethereum } from "devnet"
+import { aa } from "devnet/modules/aa"
+
+const Local = defineDevnet({
+  chains: { l1: ethereum() },
+  modules: [aa({ chains: ["l1"], accounts: ["simple", "simple7702", "kernel@3.3", "safe@1.4.1"] })]
+})
+await using devnet = await createDevnet(Local)
+
+const account = await devnet.l1.aa.accounts.kernel({ owner })
+const { receipt } = await devnet.l1.aa.sendUserOperation({ account, calls: [{ to, value }], sponsor: true })
+```
+
+- **Contracts**: every contract is its real deploy, replayed from public CREATE2 calldata at its
+  canonical address, once per chain fingerprint and cached; an address that already has code (a
+  fork, a loaded state) is kept. Kernel's factory is approved and staked on its FactoryStaker.
+- **Accounts**: `simple` (every EntryPoint; native, checked against permissionless), `simple7702`
+  (v0.8, v0.9), `kernel@3.3` (v0.7, also as an EIP-7702 delegate), `safe@1.4.1` (v0.6, v0.7) and
+  `safe7579` (v0.7). A selection an account cannot use is a type error and throws. Kernel and Safe
+  use `permissionless` (an optional peer: `pnpm add -D permissionless`; `PackageMissing` otherwise).
+- **`sendUserOperation`**: signs the EIP-7702 authorization an undelegated 7702 account needs,
+  flushes the bundler, waits for the receipt and fails with `UserOperationReverted` (the revert
+  decoded when devnet knows the ABI) unless `allowFailure`. `gas` fixes the limits, skipping
+  estimation. `deploy(account)` deploys by a plain transaction: a factory call made as the
+  EntryPoint's SenderCreator, or a 7702 delegation from devnet's relayer.
+- **Bundler**: `aa.bundler` (`url`, `transport`, `flush`, `client({ account, sponsor,
+  bundleOnReceipt })`); `bundler: Bundler.dev({ bundling: "manual" })` picks its mode and `"none"`
+  starts none. `bundleOnReceipt` flushes before the first receipt request, so code that sends and
+  waits works in `manual` mode too.
+- **Paymaster**: Pimlico's singleton paymasters (V8 also serves v0.9) with 1,000 ether deposited,
+  behind `pm_getPaymasterStubData`, `pm_getPaymasterData`, `pm_sponsorUserOperation`,
+  `pm_validateSponsorshipPolicies` and `pimlico_getTokenQuotes`. `sponsor: true` pays from the
+  first policy, `{ policy }` from a named one, `{ token }` in an ERC-20 token at its configured
+  `exchangeRate`. Policies (`sponsor`, `senders`, `maxOps`) and `setPolicy` revert with the devnet,
+  so `maxOps` counts per test; a declined operation is JSON-RPC error -32000 naming the policy. A
+  deposit below its threshold is raised in storage before signing (no block), as `upkeep()` does.
+- **Workers** start their own bundler and paymaster from the manifest, without running setup.
+
 ## Dev bundler
 
 An in-process ERC-4337 bundler for EntryPoint v0.6, v0.7, v0.8 and v0.9, made for tests: it shares
@@ -313,9 +371,10 @@ Effect: `DevBundler.make({ rpc: l1 })` (scoped) or `DevBundler.layer`; `DevBundl
   the authorization is checked first, so a forged one fails the op, not the bundle.
 - **Executors**: keys derived per EntryPoint version (`executors`, 1 by default), funded without a
   transaction and topped up before each bundle.
-- **Isolation**: inside a devnet, register `bundler.participant` with `Isolation.registry` and its
-  mempool reverts with the chains, so nothing is resubmitted and no receipt outlives its op. A
-  standalone bundler belongs to no devnet: call `clear()` after reverting the chain yourself.
+- **Isolation**: under the `aa` module its participant is registered for you, and its mempool
+  reverts with the chains, so nothing is resubmitted and no receipt outlives its op (by hand:
+  register `bundler.participant` with `Isolation.registry`). A standalone bundler belongs to no
+  devnet: call `clear()` after reverting the chain yourself.
 - **Speed**: about 6 ms per op (estimate, send and receipt, p50; 8 ms p95) on a chain that mines
   at once. devnet's default mining mode coalesces transactions for 20 ms before mining a block,
   which each bundle waits for; give a chain `anvil: { mining: { mode: "auto" } }` where that matters.

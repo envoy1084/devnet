@@ -272,6 +272,12 @@ Add a changeset for every change a consumer of a published package can observe.
   never `Date.now()`. Tests deploy the real EntryPoints from `aaContracts`
   (`test/effect/bundler/bundler.test-utils.ts`); `DevBundler.regressions.test.ts` holds the
   revert and time-travel flake classes and runs with `--repeats 20` after bundler changes.
+- The `aa` module (`src/modules/aa.ts`, `internal/aa/`) is a setup module with a start half: `setup`
+  replays CREATE2 calldata from the bytecode data (`catalogue.ts` loads each vendor's data lazily),
+  `start` runs the bundler backend (`src/effect/Bundler.ts`; Alto and Rundler register their own),
+  the paymaster (`paymaster/`) and one server per chain, and builds the outputs (`outputs.ts`) for
+  both handles. Its tests use real accounts from the module itself, sponsored where they can, and
+  isolate each test with `Snapshot.take` / `revert`.
 - The Promise API (`src/promise/`) is a facade over the Effect core; every Promise surface follows
   these rules:
   1. A member is a one-liner over `run(state, method, effect, options)` (`promise/internal/runtime.ts`),
