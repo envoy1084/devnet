@@ -85,14 +85,36 @@ A chain's family decides anvil's network and the hardforks it accepts:
 | `ethereum` | default network                    | `bpo2`               |
 | `opStack`  | `--network optimism`               | `karst`              |
 | `base`     | `--network base` (release builds)  | `denim`              |
-| `tempo`    | `--network tempo`                  | `T13`                |
+| `tempo`    | `--network tempo`                  | `T14`                |
 | `monad`    | `--network monad` (release builds) | `MonadTen`           |
 | `celo`     | `--celo`                           | `bpo2`               |
 
 Hardforks are typed per family (`prague` is not an OP Stack hardfork), accept aliases (`pectra`,
 `fusaka`), and `"mainnet"` resolves to the fork the network's main chain runs, from a table versioned
-with anvil. `latest` is rejected. Presets (`Family.presets.unichain`, `linea`, …) pin a real chain's id
-and hardfork; pins marked `preset/unsourced` are estimates.
+with anvil. `latest` is rejected.
+
+### Presets
+
+`Chain.preset(Family.presets.<name>, options)` (`preset` in `devnet`) declares a real chain: its chain
+id, viem chain and the hardfork active on its mainnet, with the source of that pin in `preset.source`.
+`options.hardfork` overrides the pin with a hardfork of the same family.
+
+| Preset       | Family     | Pin      | Caveats                                                                 |
+| ------------ | ---------- | -------- | ----------------------------------------------------------------------- |
+| `unichain`   | `opStack`  | `karst`  |                                                                         |
+| `ink`        | `opStack`  | `karst`  |                                                                         |
+| `worldchain` | `opStack`  | `karst`  |                                                                         |
+| `mantle`     | `opStack`  | `karst`  | MNT is not the gas token; Osaka's EVM on OP rules up to Jovian          |
+| `linea`      | `ethereum` | `osaka`  | its own precompiles and system contracts are not emulated               |
+| `scroll`     | `ethereum` | `osaka`  | same                                                                    |
+| `bnb`        | `ethereum` | `osaka`  | same                                                                    |
+| `polygon`    | `ethereum` | `osaka`  | same                                                                    |
+| `avalanche`  | `ethereum` | `cancun` | same                                                                    |
+| `arbitrum`   | `ethereum` | `osaka`  | fork only (`source: fork({ url })`); ArbSys and ArbGasInfo not emulated |
+
+Pins are as of December 2026. A preset's own caveats are logged as warnings once per chain when it
+starts. Declaring `arbitrum` without a fork source is a type error, and throws when the devnet is
+declared.
 
 ## Sources
 
@@ -464,6 +486,43 @@ await using whale = await devnet.op.impersonate({ address: holder, lendEther: 10
   and a token's own `mint` are the fallbacks. `totalSupply` is not changed by a slot write.
 - `impersonate` with `lendEther` tops the balance up and sets it back exactly afterwards.
   Concurrent sends from one impersonated address must be sequenced by the caller.
+- On a Tempo chain, `derive` also funds the chain's fee token: the ether amount at the token's 6
+  decimals by default (`fund: { feeToken }` to choose).
+
+## Tempo
+
+A Tempo chain (`tempo()`, `Chain.tempo()`) runs anvil's Tempo network on `T14`. Its client is viem's
+Tempo client: transactions are Tempo transactions (`0x76`) paid in a fee token, PathUSD unless
+`tempo({ feeToken })` names another, and `client.token`, `client.fee`, `client.accessKey` and the other
+viem Tempo actions work against it. Expiring nonces are dated on chain time, so they keep working after
+`clock.advance`.
+
+```ts
+const devnet = await createDevnet(
+  defineDevnet({ chains: { pay: tempo({ anvil: { tempo: { feePayer: { account: 3 } } } }) } })
+)
+
+await devnet.pay.tempo.fundFeeToken({ to: alice.address, amount: 1_000_000n }) // no transaction
+await devnet.pay.tempo.setFeeToken({ account: alice.address, token: alphaUsd })
+{
+  await using _sponsor = await devnet.pay.tempo.withFeePayer(sponsor) // the client signs for the sponsor
+  await send(devnet.pay.client, { account: brokeAccount, to, value: 0n })
+}
+await devnet.pay.client.token.transferSync({ token, to, amount: 1n, feePayer: true }) // anvil co-signs
+```
+
+- `feePayer: true` has anvil co-sign as its fee payer: `anvil.tempo.feePayer` (a dev account index or
+  address; the last dev account by default). Validation refuses a fee payer anvil holds no key for.
+- `withFeePayer(account)` sponsors every transaction of the chain's client until it is disposed, and
+  restores the previous sponsor; reverting the devnet restores the sponsor of the snapshot's time.
+- `fundFeeToken`, `setFeeTokenBalance`, `setFeeToken` and `createToken` change state without a
+  transaction; `consensusIdentity` and `rotateConsensusIdentity` read and schedule the development
+  consensus key. Each Tempo chain gets its own consensus seed from its name.
+- In Effect, the same verbs are the `Tempo` module (`Tempo.fundFeeToken(pay, …)`, scoped
+  `Tempo.withFeePayer(pay, sponsor)`) and `pay.tempo` on the chain's handle. On a chain of another
+  family they are a type error, and fail with `Unsupported`.
+- `devnet/viem` has them as `client.devnet.tempo.*` and the standalone `tempo` namespace.
+- Slim state files keep Tempo state: fee-token balances, users' fee tokens and access keys.
 
 ## Declaring a devnet (Effect)
 
