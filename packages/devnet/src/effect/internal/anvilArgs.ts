@@ -14,6 +14,7 @@ import * as Redaction from "../Redaction.ts"
 import type * as Source from "../Source.ts"
 import { Millis, Wei } from "../Units.ts"
 import { anvilFlags, type FlagSpec } from "./anvilFlags.ts"
+import { feePayerAddress } from "./tempoOptions.ts"
 
 type Token = string | Redacted.Redacted<string>
 
@@ -266,7 +267,7 @@ const renderers: Readonly<Record<string, Render>> = {
   "--network": (o, e) =>
     value(o.network === undefined || o.network === "ethereum" || o.network === "celo" ? undefined : o.network, e),
   "--celo": (o, e) => when(o.network === "celo", e),
-  "--tempo.fee-payer": (o, e) => value(o.tempo?.feePayer, e),
+  "--tempo.fee-payer": (o, e) => value(feePayerAddress(o.tempo?.feePayer, o.accounts), e),
   "--tempo.epoch-length": (o, e) => value(o.tempo?.epochLength, e),
   "--tempo.consensus-seed": (o, e) => value(o.tempo?.consensusSeed, e),
   "--base-activation-admin": (o, e) => value(o.base?.activationAdmin, e),

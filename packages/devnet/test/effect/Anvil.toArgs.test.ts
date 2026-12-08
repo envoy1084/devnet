@@ -125,7 +125,11 @@ const everyOption: ReadonlyArray<readonly [string, Partial<Anvil.Config>]> = [
     family: Family.tempo,
     hardfork: "T13",
     options: {
-      tempo: { feePayer: address, epochLength: 100, consensusSeed: `0x${"ab".repeat(32)}` }
+      tempo: {
+        feePayer: "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+        epochLength: 100,
+        consensusSeed: `0x${"ab".repeat(32)}`
+      }
     }
   }],
   ["base", { family: Family.base, options: { base: { activationAdmin: address } } }],

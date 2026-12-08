@@ -13,8 +13,10 @@ import * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import * as SubscriptionRef from "effect/SubscriptionRef"
-import type { Chain, Hex } from "viem"
+import { type Chain, type Hex, keccak256, toHex } from "viem"
+
 import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
+import { withChainTime } from "../../viem/internal/tempoChain.ts"
 
 import { label as viemLabel } from "../../viem/actions/deploy.ts"
 import { simulateAt, type SimulateAtOptions } from "../../viem/actions/simulateAt.ts"
@@ -123,6 +125,8 @@ export const makeViemSide = Effect.fnUntraced(function*(params: {
   readonly parentChainId: number | undefined
   readonly isParent: boolean
   readonly privateKeys: ReadonlyArray<Hex>
+  /** The `--hardfork` flag the node runs, such as `"tempo:T14"`. */
+  readonly hardfork: string
 }) {
   const { declaration, name } = params
   const tracing = yield* RpcTracing
@@ -138,9 +142,13 @@ export const makeViemSide = Effect.fnUntraced(function*(params: {
   })
   const accounts = params.privateKeys.map((key) => privateKeyToAccount(key))
   const urls = { rpcUrl: params.rpcUrl, wsUrl: params.wsUrl, id: params.chainId, sourceId: params.parentChainId }
-  const chain = Source.isFork(declaration.source)
+  const base = Source.isFork(declaration.source)
     ? mirrorChain(declaration.viemChain, { ...urls, forkBlock: declaration.source.blockNumber })
     : localChain(declaration.viemChain, urls)
+  // viem gates Tempo transaction features on the chain's hardfork, lowercased: "tempo:T14" is "t14".
+  const chain: typeof base = declaration.family === "tempo"
+    ? withChainTime({ ...base, hardfork: params.hardfork.split(":").at(-1)!.toLowerCase() } as typeof base)
+    : base
   const client = createDevnetClient({
     chain,
     transport: devnetTransport(transport, { traceOnFailure: true }),
@@ -227,7 +235,11 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
   const { declaration, name } = plan
   const anvilOptions = {
     ...declaration.anvil,
-    accounts: declaration.anvil.accounts ?? plan.options.accounts
+    accounts: declaration.anvil.accounts ?? plan.options.accounts,
+    // Two Tempo chains never share a consensus identity unless they pin the same seed.
+    ...(declaration.family === "tempo"
+      ? { tempo: { consensusSeed: keccak256(toHex(`devnet:tempo:${name}`)), ...declaration.anvil.tempo } }
+      : {})
   }
   let generation = 0
   const launch = Effect.fnUntraced(function*(port: number | undefined) {
@@ -277,7 +289,8 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
     chainId: instance.chainId,
     parentChainId: plan.parentChainId,
     isParent: plan.isParent,
-    privateKeys: instance.accounts.map((account) => Redacted.value(account.privateKey))
+    privateKeys: instance.accounts.map((account) => Redacted.value(account.privateKey)),
+    hardfork: instance.hardfork.flag
   })
   const { client, transport } = side
   // Registered after the first node, so it runs before that node's scope closes: requests are refused first.

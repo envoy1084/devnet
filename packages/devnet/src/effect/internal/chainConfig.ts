@@ -1,7 +1,7 @@
 /**
  * @since 0.0.1
  */
-import type { Chain } from "viem"
+import type { Address, Chain } from "viem"
 
 import type { AnvilOptions } from "../AnvilOptions.ts"
 import * as Family from "../Family.ts"
@@ -115,8 +115,18 @@ export const base = <const Id extends number = number, const Parent extends stri
 ) => makeConfig<"base", Id, Parent>(Family.base, options, options.parent as Parent)
 
 /** @since 0.0.1 */
-export const tempo = <const Id extends number = number>(options: ChainOptions<Id> = {}) =>
-  makeConfig<"tempo", Id, undefined>(Family.tempo, options, undefined)
+/** @since 0.0.1 */
+export const pathUsd: Address = "0x20c0000000000000000000000000000000000000"
+
+export const tempo = <const Id extends number = number>(
+  options: ChainOptions<Id> & {
+    /** The fee token clients pay with by default (viem's `chain.feeToken`); PathUSD by default. */
+    readonly feeToken?: Address | undefined
+  } = {}
+) =>
+  makeConfig<"tempo", Id, undefined>(Family.tempo, options, undefined, {
+    viemChain: { ...Family.tempo.viemChain, feeToken: options.feeToken ?? pathUsd } as Chain
+  })
 
 /** @since 0.0.1 */
 export const monad = <const Id extends number = number>(options: ChainOptions<Id> = {}) =>

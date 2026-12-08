@@ -17,6 +17,7 @@ import * as Result from "effect/Result"
 import type { Address, Hex } from "viem"
 
 import * as DevnetError from "./DevnetError.ts"
+import { feePayerProblem } from "./internal/tempoOptions.ts"
 import type { Ether, Millis, Seconds, Wei } from "./Units.ts"
 
 /**
@@ -289,8 +290,11 @@ export interface EvmOptions {
  * @since 0.0.1
  */
 export interface TempoOptions {
-  /** `--tempo.fee-payer`: must be an unlocked account. */
-  readonly feePayer?: Address | undefined
+  /**
+   * `--tempo.fee-payer`: a dev account, by address or by index (`{ account: 3 }`); anvil co-signs sponsored
+   * transactions with its key. The last dev account by default.
+   */
+  readonly feePayer?: Address | { readonly account: number } | undefined
   /** `--tempo.epoch-length`: blocks per consensus epoch, not zero. */
   readonly epochLength?: number | undefined
   /** `--tempo.consensus-seed`: 32 bytes of hex. */
@@ -453,6 +457,10 @@ export const validate = (options: AnvilOptions): Result.Result<AnvilOptions, Dev
   }
   if (tempo?.epochLength !== undefined && !(Number.isInteger(tempo.epochLength) && tempo.epochLength > 0)) {
     return invalid("tempo.epochLength", "must be a whole number of blocks greater than 0")
+  }
+  if (tempo?.feePayer !== undefined) {
+    const problem = feePayerProblem(tempo.feePayer, options.accounts)
+    if (problem !== undefined) return invalid("tempo.feePayer", problem)
   }
   if (tempo !== undefined && network !== "tempo") {
     return invalid("tempo", `Tempo options need the tempo network, not ${network}`)

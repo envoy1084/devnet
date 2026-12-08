@@ -9,9 +9,10 @@
  * @stability unstable
  * @since 0.0.1
  */
-import { type Client, createTransport, type EIP1193RequestFn, http, type Transport } from "viem"
+import { type Client, createTransport, type EIP1193RequestFn, http, type LocalAccount, type Transport } from "viem"
 
 import { ClientClosedError } from "./errors.ts"
+import { withNodeSponsorship } from "./internal/tempoChain.ts"
 import { withTraceOnFailure } from "./internal/traceOnFailure.ts"
 import { type AbiRegistry, createAbiRegistry } from "./registry.ts"
 import { createRpcLog, type RpcLog } from "./rpcLog.ts"
@@ -61,6 +62,11 @@ export interface TransportHandle {
   readonly inFlight: () => ReadonlyArray<string>
   /** How many times each address (lowercase) is impersonated, so nested impersonations stop once. */
   readonly impersonations: Map<string, number>
+  /**
+   * Tempo: the account that pays fees for this chain's transactions, client-side (`setFeePayer`); `undefined` leaves
+   * sponsorship to the node's `--tempo.fee-payer`.
+   */
+  readonly feePayer: { current: LocalAccount | undefined }
   /** Stops the transport: every later request throws `ClientClosedError` without being sent. */
   readonly close: () => void
 }
@@ -151,6 +157,7 @@ export function makeTransportHandle(parameters: {
     request,
     inFlight: () => [...pending.values()],
     impersonations: new Map(),
+    feePayer: { current: undefined },
     close: () => {
       closed = true
     }
@@ -190,7 +197,8 @@ export function devnetTransport(
     readonly traceOnFailure?: boolean | undefined
   }
 ): DevnetTransport {
-  const request = config?.traceOnFailure === true ? withTraceOnFailure(handle.request, handle.registry) : handle.request
+  const sponsored = handle.family === "tempo" ? withNodeSponsorship(handle.request) : handle.request
+  const request = config?.traceOnFailure === true ? withTraceOnFailure(sponsored, handle.registry) : sponsored
   return () =>
     createTransport({
       key: "devnet",

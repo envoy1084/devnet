@@ -6,7 +6,8 @@ import type { Table } from "../Hardfork.ts"
 // From the hardfork enums anvil 1.10 is built with: alloy-hardforks 0.4.11 (ethereum), alloy-op-hardforks at
 // foundry-rs/optimism@502f4baa, BaseUpgrade at foundry-rs/base@8d20ec38, tempo-hardfork 1.16.0 and monad-evm2;
 // "mainnet" is the fork each network's main chain runs (2026-12-07). `bogota` is left out: anvil parses it and then
-// panics. Tempo's T14 activates on mainnet on 2026-12-08, after this table was written.
+// panics. Tempo's "mainnet" is T14, which activated on Tempo mainnet on 2026-12-08; moving it is a deliberate table
+// change with an anvil pin bump, never automatic.
 
 /**
  * The hardforks of anvil 1.10.
@@ -123,9 +124,9 @@ export const v1_10: Table = {
         "T14",
         "T15"
       ],
-      mainnet: "T13",
-      anvilDefault: "T13",
-      experimental: ["T14", "T15"],
+      mainnet: "T14",
+      anvilDefault: "T14",
+      experimental: ["T15"],
       aliases: {}
     },
     monad: {

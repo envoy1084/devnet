@@ -44,7 +44,8 @@ export const attachChain = Effect.fnUntraced(function*(params: {
     chainId: entry.chainId,
     parentChainId: params.parentChainId,
     isParent: params.isParent,
-    privateKeys: entry.accounts.map((account) => account.privateKey as Hex)
+    privateKeys: entry.accounts.map((account) => account.privateKey as Hex),
+    hardfork: entry.hardfork
   })
   yield* Effect.addFinalizer(() => Effect.sync(() => side.transport.close()))
 
