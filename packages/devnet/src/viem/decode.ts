@@ -132,8 +132,8 @@ const tryDecode = <A>(decode: () => A): A | undefined => {
 
 /**
  * The revert data in an error's cause chain: the first hex `data` on an RPC error (also `data.data`), a viem
- * `ContractFunctionRevertedError`'s `raw`, a decoded `frame`'s data, or a trace attached by `traceOnFailure`. A hex
- * string is its own data.
+ * `ContractFunctionRevertedError`'s `raw`, a decoded `frame`'s data, a trace attached by `traceOnFailure`, or a
+ * `DevnetError`'s reason. A hex string is its own data.
  *
  * @stability unstable
  * @category utils
@@ -158,6 +158,12 @@ export const getRevertData = (error: unknown): Hex | undefined => {
     if (isHex(value.frame?.data)) return value.frame.data
     const trace = traceOf(current)
     if (trace !== undefined && isHex(trace.output)) return trace.output
+    // A DevnetError keeps the revert on its reason (ContractReverted's `data`), and the viem error under it.
+    const reason = (current as { readonly reason?: unknown }).reason
+    if (typeof reason === "object" && reason !== null) {
+      const found = getRevertData(reason)
+      if (found !== undefined) return found
+    }
     current = value.cause
   }
   return undefined

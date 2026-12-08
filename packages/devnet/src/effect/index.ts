@@ -33,6 +33,12 @@ export * as Artifact from "./Artifact.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as Assert from "./Assert.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Backend from "./Backend.ts"
 
 /**
@@ -166,6 +172,12 @@ export * as Source from "./Source.ts"
  * @since 0.0.1
  */
 export * as StateFile from "./StateFile.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
+export * as Trace from "./Trace.ts"
 
 /**
  * @stability unstable
