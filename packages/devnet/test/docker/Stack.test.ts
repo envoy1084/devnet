@@ -33,7 +33,8 @@ const db = Container.make({
 const probe = Container.make({
   name: "probe",
   image: images.busybox,
-  command: ["wget", "-q", "-O-", "http://web:8080/"]
+  command: ["wget", "-q", "-O-", "http://web:8080/"],
+  readiness: Container.completed
 })
 
 const startedAt = Effect.fnUntraced(function*(id: string) {
