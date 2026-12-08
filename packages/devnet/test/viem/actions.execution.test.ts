@@ -4,8 +4,8 @@ import * as Verbs from "devnet/effect/internal/chainVerbs"
 import * as Effect from "effect/Effect"
 import { decodeFunctionResult, encodeFunctionData, type Hash, parseEther } from "viem"
 
-import { innerAbi, outerAbi } from "../fixtures/revert.fixture.ts"
-import { tokenAbi } from "../fixtures/token.fixture.ts"
+import { innerAbi, outerAbi } from "../fixtures/contracts/revert.ts"
+import { tokenAbi } from "../fixtures/contracts/token.ts"
 import { isolated, TestChain } from "./chain.test-utils.ts"
 
 const keyless = "0x000000000000000000000000000000000000dEaD"

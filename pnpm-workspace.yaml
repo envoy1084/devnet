@@ -9,6 +9,7 @@ packages:
 catalog:
   "@types/node": 26.6.11
   effect: 4.2.0
+  viem: 2.58.10
 
 engineStrict: true
 # Exact versions when adding dependencies; published libraries write their ranges by hand.

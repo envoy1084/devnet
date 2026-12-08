@@ -27,7 +27,11 @@
     "research/**",
     "**/.next",
     "**/.output",
-    "**/routeTree.gen.ts"
+    "**/routeTree.gen.ts",
+    "packages/devnet/src/modules/internal/*/bytecode.ts",
+    "packages/devnet/test/fixtures/contracts/*.ts",
+    "packages/devnet/THIRD_PARTY_NOTICES.md",
+    "packages/devnet/LICENSES/**"
   ],
   "plugins": [
     "https://plugins.dprint.dev/typescript-0.93.4.wasm",

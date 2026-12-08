@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import { parseEther } from "viem"
 
-import { tokenAbi } from "../../fixtures/token.fixture.ts"
+import { tokenAbi } from "../../fixtures/contracts/token.ts"
 import { isolated, TestChain } from "../../viem/chain.test-utils.ts"
 
 layer(TestChain.layer, { excludeTestServices: true })((it) => {

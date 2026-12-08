@@ -1,0 +1,11 @@
+# The contracts devnet's tests deploy, compiled by `node scripts/bin.ts bytecode` into the `.ts` files next to them.
+[profile.default]
+src = "."
+out = "out"
+solc_version = "0.8.30"
+evm_version = "prague"
+bytecode_hash = "none"
+cbor_metadata = false
+
+[lint]
+lint_on_build = false

@@ -15,7 +15,7 @@ import * as SetupModule from "devnet/effect/SetupModule"
 import * as Source from "devnet/effect/Source"
 
 import { anvilServices, startAnvil } from "../anvil.test-utils.ts"
-import { tokenAbi, tokenBytecode } from "../fixtures/token.fixture.ts"
+import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
 
 /** Setup runs per module, counted across devnets. */
 const runs = new Map<string, number>()

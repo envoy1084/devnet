@@ -37,6 +37,7 @@
     "./internal/*": null,
     "./effect/internal/*": null,
     "./viem/internal/*": null,
+    "./modules/internal/*": null,
     "./index": null,
     "./effect/index": null,
     "./viem/index": null
@@ -48,7 +49,9 @@
     "dist/**/*.js.map",
     "dist/**/*.d.ts",
     "dist/**/*.d.ts.map",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "THIRD_PARTY_NOTICES.md",
+    "LICENSES/**"
   ],
   "publishConfig": {
     "access": "public",
@@ -62,6 +65,7 @@
       "./internal/*": null,
       "./effect/internal/*": null,
       "./viem/internal/*": null,
+      "./modules/internal/*": null,
       "./index": null,
       "./effect/index": null,
       "./viem/index": null
@@ -79,6 +83,6 @@
     "@effect/platform-node": "4.2.0",
     "@types/node": "catalog:",
     "effect": "catalog:",
-    "viem": "2.58.10"
+    "viem": "catalog:"
   }
 }

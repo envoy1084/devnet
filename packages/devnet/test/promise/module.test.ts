@@ -5,8 +5,8 @@ import { createDevnet, defineDevnet, ethereum, module } from "devnet"
 import * as SetupModule from "devnet/effect/SetupModule"
 
 import { attachDevnet } from "devnet/promise/internal/attach"
-import { tokenAbi, tokenBytecode } from "../fixtures/token.fixture.ts"
-import { vaultAbi, vaultBytecode } from "../fixtures/vault.fixture.ts"
+import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
+import { vaultAbi, vaultBytecode } from "../fixtures/contracts/vault.ts"
 
 import { dataDirectory } from "./promise.test-utils.ts"
 

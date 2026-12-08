@@ -12,8 +12,8 @@ import * as SetupModule from "devnet/effect/SetupModule"
 import * as Snapshot from "devnet/effect/Snapshot"
 
 import { anvilServices } from "../anvil.test-utils.ts"
-import { tokenAbi, tokenBytecode } from "../fixtures/token.fixture.ts"
-import { vaultAbi, vaultBytecode } from "../fixtures/vault.fixture.ts"
+import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
+import { vaultAbi, vaultBytecode } from "../fixtures/contracts/vault.ts"
 
 const runs: Array<string> = []
 

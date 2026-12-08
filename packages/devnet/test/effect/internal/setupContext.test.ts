@@ -9,8 +9,8 @@ import { create2Factory, create2FactoryCode, deployerOf } from "devnet/effect/in
 import { ensureCreate2Factory, make, toPromiseContext, valueHash } from "devnet/effect/internal/setupContext"
 
 import { anvilServices } from "../../anvil.test-utils.ts"
-import { outerAbi, outerBytecode } from "../../fixtures/revert.fixture.ts"
-import { tokenAbi, tokenBytecode } from "../../fixtures/token.fixture.ts"
+import { outerAbi, outerBytecode } from "../../fixtures/contracts/revert.ts"
+import { tokenAbi, tokenBytecode } from "../../fixtures/contracts/token.ts"
 
 class Local extends Devnet.make("context").add({ l1: Chain.ethereum() }) {}
 class Bare extends Devnet.make("bare").add({

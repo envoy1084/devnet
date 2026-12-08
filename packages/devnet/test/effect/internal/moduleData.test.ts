@@ -7,7 +7,7 @@ import { use } from "devnet/effect/internal/chainUse"
 import { contractsIn, decode, encode, invalidPath, rehydrate } from "devnet/effect/internal/moduleData"
 import { getAbiRegistry } from "devnet/viem"
 
-import { tokenAbi } from "../../fixtures/token.fixture.ts"
+import { tokenAbi } from "../../fixtures/contracts/token.ts"
 import { isolated, TestChain } from "../../viem/chain.test-utils.ts"
 
 const address = "0x5FbDB2315678afecb367f032d93F642f64180aa3"

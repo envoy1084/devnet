@@ -4,8 +4,8 @@ import { simulateAt } from "devnet/viem"
 import * as Effect from "effect/Effect"
 import { encodeAbiParameters, keccak256, numberToHex, pad } from "viem"
 
-import { timeLockAbi, timeLockBytecode } from "../fixtures/timeLock.fixture.ts"
-import { tokenAbi } from "../fixtures/token.fixture.ts"
+import { timeLockAbi, timeLockBytecode } from "../fixtures/contracts/timeLock.ts"
+import { tokenAbi } from "../fixtures/contracts/token.ts"
 import { isolated, TestChain } from "./chain.test-utils.ts"
 
 layer(TestChain.layer, { excludeTestServices: true })((it) => {

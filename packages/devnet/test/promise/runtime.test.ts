@@ -3,7 +3,7 @@ import { createDevnet, defineDevnet, type DevnetError, ethereum, isDevnetError }
 import { ClientClosedError } from "devnet/viem"
 import { encodeFunctionData, type Hash, parseEther } from "viem"
 
-import { outerAbi, outerBytecode } from "../fixtures/revert.fixture.ts"
+import { outerAbi, outerBytecode } from "../fixtures/contracts/revert.ts"
 import { sidecar } from "../fixtures/sidecarModule.fixture.ts"
 import { status as httpStatus } from "./promise.test-utils.ts"
 

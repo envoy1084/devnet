@@ -16,8 +16,8 @@ import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
 import { foundry } from "viem/chains"
 
 import { anvilServices, startAnvil } from "../anvil.test-utils.ts"
-import { outerAbi, outerBytecode } from "../fixtures/revert.fixture.ts"
-import { tokenAbi, tokenBytecode } from "../fixtures/token.fixture.ts"
+import { outerAbi, outerBytecode } from "../fixtures/contracts/revert.ts"
+import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
 
 /** The genesis timestamp of the test chain, in seconds. */
 export const genesisTimestamp = BigInt(1_700_000_000)

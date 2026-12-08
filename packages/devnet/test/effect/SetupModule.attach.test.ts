@@ -8,8 +8,8 @@ import * as Devnet from "devnet/effect/Devnet"
 import * as SetupModule from "devnet/effect/SetupModule"
 
 import { anvilServices } from "../anvil.test-utils.ts"
-import { tokenAbi, tokenBytecode } from "../fixtures/token.fixture.ts"
-import { vaultAbi, vaultBytecode } from "../fixtures/vault.fixture.ts"
+import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
+import { vaultAbi, vaultBytecode } from "../fixtures/contracts/vault.ts"
 
 let setups = 0
 

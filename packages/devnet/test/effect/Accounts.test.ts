@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer"
 import { type Address, erc20Abi, parseEther } from "viem"
 
 import { anvilServices } from "../anvil.test-utils.ts"
-import { tokenAbi, tokenBytecode } from "../fixtures/token.fixture.ts"
+import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
 
 class Local extends Devnet.make("accounts").add({ l1: Chain.ethereum(), l2: Chain.ethereum() }) {}
 

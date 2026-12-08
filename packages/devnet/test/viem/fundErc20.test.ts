@@ -4,7 +4,7 @@ import { findErc20BalanceSlot, fundErc20 } from "devnet/viem"
 import * as Effect from "effect/Effect"
 import { type Abi, type Address, erc20Abi, type Hex } from "viem"
 
-import { tokenAbi, tokenBytecode } from "../fixtures/token.fixture.ts"
+import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
 import {
   tokenPackedAbi,
   tokenPackedBytecode,
@@ -16,7 +16,7 @@ import {
   tokenSoladyBytecode,
   tokenVyperOrderAbi,
   tokenVyperOrderBytecode
-} from "../fixtures/tokens.fixture.ts"
+} from "../fixtures/contracts/tokens.ts"
 import { isolated, TestChain } from "./chain.test-utils.ts"
 
 const holder: Address = "0x00000000000000000000000000000000000000aa"

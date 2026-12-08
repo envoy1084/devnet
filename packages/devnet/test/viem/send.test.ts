@@ -5,7 +5,7 @@ import { DevnetActionError, TransactionRevertedError } from "devnet/viem"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, getAddress } from "viem"
 
-import { innerAbi, outerAbi } from "../fixtures/revert.fixture.ts"
+import { innerAbi, outerAbi } from "../fixtures/contracts/revert.ts"
 import { isolated, TestChain } from "./chain.test-utils.ts"
 
 // A reverting transaction fails viem's gas estimate before it is sent, so these pass `gas`.
