@@ -180,6 +180,30 @@ jobs:
         run: node scripts/bin.ts docker-images | xargs -n 1 docker pull --quiet
       - run: pnpm test:docker
 
+  playwright:
+    name: Playwright (Chromium)
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:playwright
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: tmp/playwright/report
+          retention-days: 7
+
   stress:
     name: Stress gate
     needs: static
