@@ -48,6 +48,8 @@ export interface EstimationOptions {
 }
 
 const ceiling = BigInt(10_000_000)
+const signatureSlack = BigInt(10_000)
+
 const withMargin = (value: bigint, margin: number) => value + (value * BigInt(Math.round(margin * 1000))) / BigInt(1000)
 
 // A 65-byte stand-in for an op that has no signature yet, so calldata costs count one.
@@ -191,9 +193,12 @@ export const estimate = (
     const hasPaymaster = entryPoint.version !== "0.6" && op.paymaster !== undefined && op.paymaster !== null
     const executionGas = probe.execution === undefined ? BigInt(0) : hexToBigInt(probe.execution.gasUsed)
     let limits = {
-      verification: withMargin(probe.preOpGas - probe.paymasterVerificationGas, options.margin),
+      // Validation ran with stub signatures, which can take a cheaper path than real ones (a failed check that returns
+      // early, a first-use setup a 7702 account skips): 10,000 gas more covers it where a relative margin of a small
+      // sponsored validation does not.
+      verification: withMargin(probe.preOpGas - probe.paymasterVerificationGas + signatureSlack, options.margin),
       call: withMargin((executionGas * BigInt(64)) / BigInt(63) + BigInt(10_000), options.margin),
-      paymasterVerification: withMargin(probe.paymasterVerificationGas, options.margin),
+      paymasterVerification: withMargin(probe.paymasterVerificationGas + signatureSlack, options.margin),
       paymasterPostOp: withMargin(probe.paymasterPostOpGas, options.margin)
     }
     const candidateOf = (current: typeof limits): Operation => ({
