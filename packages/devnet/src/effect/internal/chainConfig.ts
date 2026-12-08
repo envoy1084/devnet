@@ -57,6 +57,10 @@ export interface ChainConfig<
   readonly timestampInterval: number | "wall-clock"
   /** The viem chain the client starts from. */
   readonly viemChain: Chain
+  /** What anvil does not emulate: the family's, and a preset's own. */
+  readonly caveats: ReadonlyArray<Family.Caveat>
+  /** A preset anvil cannot start from genesis: the declaration needs a fork source. */
+  readonly forkOnly: boolean
 }
 
 /** @since 0.0.1 */
@@ -86,7 +90,12 @@ const makeConfig = <F extends FamilyName, Id extends number, Parent extends stri
   definition: Family.Family.Any,
   options: ChainOptions<Id>,
   parent: Parent,
-  defaults: { readonly hardfork?: string | undefined; readonly viemChain?: Chain | undefined } = {}
+  defaults: {
+    readonly hardfork?: string | undefined
+    readonly viemChain?: Chain | undefined
+    readonly caveats?: ReadonlyArray<Family.Caveat> | undefined
+    readonly forkOnly?: boolean | undefined
+  } = {}
 ): ChainConfig<F, Id, Parent> => ({
   [ChainConfigTypeId]: ChainConfigTypeId,
   family: definition.name as F,
@@ -97,7 +106,9 @@ const makeConfig = <F extends FamilyName, Id extends number, Parent extends stri
   source: options.source ?? Source.empty(),
   anvil: options.anvil ?? {},
   timestampInterval: options.timestampInterval ?? definition.defaults.blockTimeSeconds,
-  viemChain: defaults.viemChain ?? definition.viemChain
+  viemChain: defaults.viemChain ?? definition.viemChain,
+  caveats: defaults.caveats ?? definition.caveats,
+  forkOnly: defaults.forkOnly ?? false
 })
 
 /** @since 0.0.1 */
@@ -115,9 +126,9 @@ export const base = <const Id extends number = number, const Parent extends stri
 ) => makeConfig<"base", Id, Parent>(Family.base, options, options.parent as Parent)
 
 /** @since 0.0.1 */
-/** @since 0.0.1 */
 export const pathUsd: Address = "0x20c0000000000000000000000000000000000000"
 
+/** @since 0.0.1 */
 export const tempo = <const Id extends number = number>(
   options: ChainOptions<Id> & {
     /** The fee token clients pay with by default (viem's `chain.feeToken`); PathUSD by default. */
@@ -148,15 +159,34 @@ export const custom = <const Id extends number = number>(
 
 type PresetFamilyName<P extends Family.Preset> = P["family"]["name"] & FamilyName
 
+/**
+ * The options of `preset`: a hardfork of the preset's family instead of its pin, and, for a preset anvil can only
+ * fork, a fork source.
+ *
+ * @since 0.0.1
+ */
+export type PresetOptions<P extends Family.Preset, Parent extends string | undefined> =
+  & Omit<ChildChainOptions<number, Parent>, "chainId" | "hardfork">
+  & { readonly hardfork?: Family.Family.HardforkOf<P["family"]> | "mainnet" | undefined }
+  & (P["forkOnly"] extends true ? { readonly source: Source.Fork } : unknown)
+
 /** @since 0.0.1 */
-export const preset = <const P extends Family.Preset, const Parent extends string | undefined = undefined>(
-  preset: P,
-  options: Omit<ChildChainOptions<number, Parent>, "chainId" | "hardfork"> = {}
-): ChainConfig<PresetFamilyName<P>, P["chainId"], Parent> =>
-  makeConfig(preset.family, { ...options, chainId: preset.chainId }, options.parent as Parent, {
+export const preset: {
+  <const P extends Family.Preset<Family.Family.Any, true>, const Parent extends string | undefined = undefined>(
+    preset: P,
+    options: PresetOptions<P, Parent>
+  ): ChainConfig<PresetFamilyName<P>, P["chainId"], Parent>
+  <const P extends Family.Preset<Family.Family.Any, false>, const Parent extends string | undefined = undefined>(
+    preset: P,
+    options?: PresetOptions<P, Parent>
+  ): ChainConfig<PresetFamilyName<P>, P["chainId"], Parent>
+} = (preset: Family.Preset, options: PresetOptions<Family.Preset, string | undefined> = {}) =>
+  makeConfig(preset.family, { ...options, chainId: preset.chainId }, options.parent, {
     hardfork: preset.hardfork,
-    viemChain: preset.viemChain
-  })
+    viemChain: preset.viemChain,
+    caveats: preset.caveats,
+    forkOnly: preset.forkOnly
+  }) as never
 
 /** @since 0.0.1 */
 export const isChainConfig = (u: unknown): u is ChainConfig =>

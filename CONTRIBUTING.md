@@ -61,6 +61,20 @@ checking and tests before a push.
 Each package keeps its tests in `test/`, written with `@effect/vitest`. Packages export their
 source during development, so tests need no build.
 
+### Preset fork smoke tests
+
+`packages/devnet/test/effect/presets.test.ts` can fork each live chain of `Family.presets`
+and check its chain id. These tests need an RPC endpoint per preset and are skipped without
+one. Set `DEVNET_FORK_RPC_<PRESET>` to opt in, for example:
+
+```sh
+DEVNET_FORK_RPC_ARBITRUM=https://… pnpm vitest run packages/devnet/test/effect/presets.test.ts
+```
+
+The names are the preset keys in upper case (`UNICHAIN`, `INK`, `WORLDCHAIN`, `MANTLE`, `LINEA`,
+`SCROLL`, `BNB`, `POLYGON`, `AVALANCHE`, `ARBITRUM`). Check a preset's pin against the URL in its
+`source` when you change it.
+
 ## Commits and pull requests
 
 Use [Conventional Commits](https://www.conventionalcommits.org) with an optional kebab-case scope:

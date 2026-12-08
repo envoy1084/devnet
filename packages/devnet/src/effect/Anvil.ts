@@ -62,6 +62,8 @@ export interface Config {
   readonly timestampInterval: number | "wall-clock"
   /** An empty directory for this instance: anvil's working directory, its accounts file, decompressed states. */
   readonly directory: string
+  /** What anvil does not emulate for this chain: the family's by default, with a preset's own added. */
+  readonly caveats?: ReadonlyArray<Family.Caveat> | undefined
 }
 
 /**
@@ -444,10 +446,16 @@ export const start: (config: Config, options?: { readonly binary?: string | unde
     onSuccess: Effect.succeed
   })
 
-  for (const caveat of config.family.caveats) {
-    if (loggedCaveats.has(caveat.id)) continue
-    loggedCaveats.add(caveat.id)
-    yield* Effect.logInfo(`devnet: ${config.family.name} caveat ${caveat.id}: ${caveat.description}`)
+  // A family's caveats are known to everyone using it: logged once per process. A preset's own warn once per chain.
+  const caveats = config.caveats ?? config.family.caveats
+  for (const caveat of caveats) {
+    const ofFamily = config.family.caveats.includes(caveat)
+    const key = ofFamily ? caveat.id : `${config.chain}/${caveat.id}`
+    if (loggedCaveats.has(key)) continue
+    loggedCaveats.add(key)
+    yield* ofFamily
+      ? Effect.logInfo(`devnet: ${config.family.name} caveat ${caveat.id}: ${caveat.description}`)
+      : Effect.logWarning(`devnet: chain "${config.chain}" caveat ${caveat.id}: ${caveat.description}`)
   }
 
   const instance = Object.create(InstanceProto)
@@ -463,6 +471,6 @@ export const start: (config: Config, options?: { readonly binary?: string | unde
   instance.capabilities = capabilities
   instance.node = node
   instance.argv = node.argv
-  instance.caveats = config.family.caveats
+  instance.caveats = caveats
   return instance as Instance
 })

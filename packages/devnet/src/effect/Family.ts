@@ -319,7 +319,9 @@ export const custom = <F extends Family.Any = typeof ethereum>(options: {
  * @category models
  * @since 0.0.1
  */
-export interface Preset<out F extends Family.Any = Family.Any> extends Pipeable.Pipeable, Inspectable.Inspectable {
+export interface Preset<out F extends Family.Any = Family.Any, out ForkOnly extends boolean = boolean>
+  extends Pipeable.Pipeable, Inspectable.Inspectable
+{
   readonly [PresetTypeId]: typeof PresetTypeId
   readonly name: string
   readonly family: F
@@ -327,7 +329,9 @@ export interface Preset<out F extends Family.Any = Family.Any> extends Pipeable.
   readonly hardfork: Family.HardforkOf<F>
   readonly viemChain: Chain
   /** The chain can only be forked, not started empty, because anvil cannot emulate it from genesis. */
-  readonly forkOnly: boolean
+  readonly forkOnly: ForkOnly
+  /** Where the pinned hardfork comes from: the chain's own upgrade record. */
+  readonly source: string
   readonly caveats: ReadonlyArray<Caveat>
 }
 
@@ -349,24 +353,20 @@ const PresetProto = {
   }
 }
 
-const unsourced: Caveat = {
-  id: "preset/unsourced",
-  description: "the pinned hardfork is an estimate from the chain's upgrade policy; check it before relying on it"
-}
-
 const evmEquivalent: Caveat = {
   id: "preset/evm-equivalent",
   description: "the chain's own precompiles and system contracts are not emulated"
 }
 
-const preset = <F extends Family.Any>(options: {
+const preset = <F extends Family.Any, const ForkOnly extends boolean = false>(options: {
   readonly name: string
   readonly family: F
   readonly hardfork: Family.HardforkOf<F>
   readonly viemChain: Chain
-  readonly forkOnly?: boolean | undefined
+  readonly source: string
+  readonly forkOnly?: ForkOnly | undefined
   readonly caveats?: ReadonlyArray<Caveat> | undefined
-}): Preset<F> =>
+}): Preset<F, ForkOnly> =>
   Object.assign(Object.create(PresetProto), {
     name: options.name,
     family: options.family,
@@ -374,17 +374,19 @@ const preset = <F extends Family.Any>(options: {
     hardfork: options.hardfork,
     viemChain: options.viemChain,
     forkOnly: options.forkOnly ?? false,
+    source: options.source,
     caveats: [...options.family.caveats, ...(options.caveats ?? [])]
   })
 
 /**
- * Real chains with a pinned chain id and hardfork.
+ * Real chains with a pinned chain id and hardfork: the upgrade active on each chain's mainnet as of December 2026,
+ * with its source in `source`.
  *
  * **Details**
  *
- * Superchain members follow OP mainnet's upgrades; their pins and those of the EVM-equivalent chains carry the
- * `preset/unsourced` caveat until checked against each chain's upgrade schedule. Arbitrum's pin is the fork anvil
- * itself detects for it, and it can only be forked.
+ * Superchain members are pinned from their superchain-registry configs. An EVM-equivalent chain is pinned to the
+ * Ethereum hardfork whose EVM it matches; its own precompiles and system contracts are not emulated. Mantle runs
+ * Osaka's EVM on OP rules up to Jovian, so its pin follows the EVM. Arbitrum can only be forked.
  *
  * @stability unstable
  * @category constants
@@ -396,63 +398,85 @@ export const presets = {
     family: opStack,
     hardfork: "karst",
     viemChain: chains.unichain,
-    caveats: [unsourced]
+    source:
+      "https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/configs/mainnet/unichain.toml"
   }),
-  ink: preset({ name: "ink", family: opStack, hardfork: "karst", viemChain: chains.ink, caveats: [unsourced] }),
+  ink: preset({
+    name: "ink",
+    family: opStack,
+    hardfork: "karst",
+    viemChain: chains.ink,
+    source: "https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/configs/mainnet/ink.toml"
+  }),
   worldchain: preset({
     name: "worldchain",
     family: opStack,
     hardfork: "karst",
     viemChain: chains.worldchain,
-    caveats: [unsourced]
+    source:
+      "https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/configs/mainnet/worldchain.toml"
   }),
   mantle: preset({
     name: "mantle",
     family: opStack,
-    hardfork: "isthmus",
+    hardfork: "karst",
     viemChain: chains.mantle,
-    caveats: [unsourced, { id: "mantle/gas-token", description: "MNT as the gas token is not emulated" }]
+    source: "https://github.com/mantle-xyz/mantle-v2/releases",
+    caveats: [
+      { id: "mantle/gas-token", description: "MNT as the gas token is not emulated" },
+      {
+        id: "mantle/upgrades",
+        description:
+          "Mantle runs Osaka's EVM on OP rules up to Jovian; the karst pin matches its EVM, not its derivation"
+      }
+    ]
   }),
   linea: preset({
     name: "linea",
     family: ethereum,
     hardfork: "osaka",
     viemChain: chains.linea,
-    caveats: [unsourced, evmEquivalent]
+    source: "https://docs.linea.build/changelog/release-notes",
+    caveats: [evmEquivalent]
   }),
   scroll: preset({
     name: "scroll",
     family: ethereum,
-    hardfork: "cancun",
+    hardfork: "osaka",
     viemChain: chains.scroll,
-    caveats: [unsourced, evmEquivalent]
+    source: "https://docs.scroll.io/en/technology/overview/scroll-upgrades/galileo-upgrade",
+    caveats: [evmEquivalent]
   }),
   bnb: preset({
     name: "bnb",
     family: ethereum,
-    hardfork: "prague",
+    hardfork: "osaka",
     viemChain: chains.bsc,
-    caveats: [unsourced, evmEquivalent]
+    source: "https://github.com/bnb-chain/BEPs/blob/master/BEPs/BEP-658.md",
+    caveats: [evmEquivalent]
   }),
   polygon: preset({
     name: "polygon",
     family: ethereum,
-    hardfork: "prague",
+    hardfork: "osaka",
     viemChain: chains.polygon,
-    caveats: [unsourced, evmEquivalent]
+    source: "https://forum.polygon.technology/t/pip-81-lisovo-hardfork/21713",
+    caveats: [evmEquivalent]
   }),
   avalanche: preset({
     name: "avalanche",
     family: ethereum,
-    hardfork: "prague",
+    hardfork: "cancun",
     viemChain: chains.avalanche,
-    caveats: [unsourced, evmEquivalent]
+    source: "https://github.com/ava-labs/avalanchego/releases",
+    caveats: [evmEquivalent]
   }),
   arbitrum: preset({
     name: "arbitrum",
     family: ethereum,
-    hardfork: "prague",
+    hardfork: "osaka",
     viemChain: chains.arbitrum,
+    source: "https://docs.arbitrum.io/run-arbitrum-node/arbos-releases/arbos51",
     forkOnly: true,
     caveats: [{ id: "arbitrum/system-contracts", description: "ArbSys and ArbGasInfo are not emulated" }]
   })

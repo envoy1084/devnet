@@ -55,6 +55,12 @@ export const validateChains = (existing: ChainRecord, added: ChainRecord): Chain
     }
     if (Object.hasOwn(existing, name)) fail(`devnet: chain "${name}" is already declared`)
     if (!isChainConfig(chain)) fail(`devnet: chain "${name}" is not a chain declaration; use ethereum(), opStack(), …`)
+    if (chain.forkOnly && !Source.isFork(chain.source)) {
+      fail(
+        `devnet: chain "${name}" is ${chain.viemChain.name}, which anvil can only fork: pass source: fork({ url }) ` +
+          "(Source.fork in devnet/effect)"
+      )
+    }
   }
   const all = { ...existing, ...added }
   for (const [name, chain] of Object.entries(added)) checkParent(all, name, chain)

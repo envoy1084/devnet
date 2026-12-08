@@ -57,7 +57,7 @@ describe("Family", () => {
       assert.isTrue(Result.isSuccess(resolved), preset.name)
     }
     assert.isTrue(Family.presets.arbitrum.forkOnly)
-    assert.include(Family.presets.unichain.caveats.map((caveat) => caveat.id), "preset/unsourced")
+    for (const preset of Object.values(Family.presets)) assert.match(preset.source, /^https:\/\//)
   })
 
   it("guards tell families and presets apart", () => {
