@@ -29,6 +29,11 @@ export const build = Effect.fnUntraced(function*(project: string) {
     )
 
   return {
+    /** An artifact's JSON as forge wrote it. */
+    raw: (file: string, contract: string) =>
+      fs.readFileString(path.join(out, file, `${contract}.json`)).pipe(
+        Effect.mapError(() => SetupError.make({ message: `bytecode: forge wrote no artifact for ${file}:${contract}` }))
+      ),
     artifact: (id: string) => {
       const [file, contract] = id.split(":") as [string, string]
       return read(file, contract)

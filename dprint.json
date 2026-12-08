@@ -31,6 +31,7 @@
     "packages/devnet/src/modules/internal/*/bytecode.ts",
     "packages/devnet/src/modules/internal/*/data/*.ts",
     "packages/devnet/test/fixtures/contracts/*.ts",
+    "packages/devnet/test/fixtures/artifacts/**",
     "packages/devnet/THIRD_PARTY_NOTICES.md",
     "packages/devnet/LICENSES/**"
   ],

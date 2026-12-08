@@ -2,10 +2,21 @@ import { Effect, FileSystem, Path, Schema } from "effect"
 
 import { SetupError } from "../errors.ts"
 
+/** The fixture contracts whose Foundry and Hardhat artifacts are committed as files. */
+export const artifactFixtures: ReadonlyArray<readonly [file: string, contract: string]> = [
+  ["Counter.sol", "Counter"],
+  ["Linked.sol", "MathLib"],
+  ["Linked.sol", "UsesLib"],
+  ["Immutable.sol", "Immutable"],
+  ["Errors.sol", "Errors"]
+]
+
 /** Where the bytecode pipeline reads and writes, relative to the repository root. */
 export const layout = {
   contracts: "packages/devnet/contracts",
   fixtures: "packages/devnet/test/fixtures/contracts",
+  /** Artifacts as Foundry and Hardhat write them, for devnet's artifact loaders' tests. */
+  artifacts: "packages/devnet/test/fixtures/artifacts",
   modules: "packages/devnet/src/modules/internal",
   notices: "packages/devnet/THIRD_PARTY_NOTICES.md"
 } as const

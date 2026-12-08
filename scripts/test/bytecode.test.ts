@@ -16,7 +16,7 @@ const copyTree = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const copy = yield* fs.makeTempDirectoryScoped({ prefix: "devnet-bytecode-test-" })
-  for (const part of [layout.contracts, layout.fixtures, layout.modules, layout.notices]) {
+  for (const part of [layout.contracts, layout.fixtures, layout.artifacts, layout.modules, layout.notices]) {
     yield* fs.makeDirectory(path.dirname(path.join(copy, part)), { recursive: true })
     yield* fs.copy(path.join(root, part), path.join(copy, part))
   }

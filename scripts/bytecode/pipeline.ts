@@ -5,8 +5,9 @@ import { getAddress, getContractAddress, type Hex, keccak256, slice } from "viem
 import { CheckFailed, SetupError } from "../errors.ts"
 import { Tools } from "../services/Tools.ts"
 import { build } from "./forge.ts"
+import * as Hardhat from "./hardhat.ts"
 import { fixtureModule, renderFixture, renderModules, renderNotices } from "./render.ts"
-import { type Data, type Entry, layout, load } from "./sources.ts"
+import { artifactFixtures, type Data, type Entry, layout, load } from "./sources.ts"
 
 /** Every generated file, by path relative to `root`, rendered from a fresh compile. */
 export const generate = Effect.fnUntraced(function*(root: string) {
@@ -25,6 +26,20 @@ export const generate = Effect.fnUntraced(function*(root: string) {
   const fixtures = yield* build(fixtureDirectory)
   for (const file of (yield* fs.readDirectory(fixtureDirectory)).filter((name) => name.endsWith(".sol")).sort()) {
     files.set(path.join(layout.fixtures, fixtureModule(file)), renderFixture(file, yield* fixtures.contractsOf(file)))
+  }
+
+  // Artifacts as the toolchains write them, re-indented so a diff stays readable.
+  const pretty = (text: string) => `${JSON.stringify(JSON.parse(text), null, 2)}\n`
+  const hardhat = yield* Hardhat.build(fixtureDirectory, [...new Set(artifactFixtures.map(([file]) => file))])
+  for (const [file, contract] of artifactFixtures) {
+    files.set(
+      path.join(layout.artifacts, "foundry", file, `${contract}.json`),
+      pretty(yield* fixtures.raw(file, contract))
+    )
+    files.set(
+      path.join(layout.artifacts, "hardhat", "contracts", file, `${contract}.json`),
+      pretty(yield* hardhat.raw(file, contract))
+    )
   }
   return { files, sources, data }
 }, Effect.scoped)
