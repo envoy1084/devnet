@@ -10,10 +10,29 @@ import { open, type OpenOptions } from "./open.ts"
 import { nodePlatform } from "./platform.ts"
 
 /**
- * A Promise handle on a devnet another process started, from its manifest: nothing starts, and stopping the handle
- * only closes its clients. Signal handling stays with the process that owns the devnet.
+ * Uses a devnet another process started (`devnet up`, a test runner's global setup), from its manifest: nothing
+ * starts, and stopping the handle only closes its clients. Signal handling stays with the process that owns the
+ * devnet.
  *
- * @internal
+ * **Example** (An app attaching to `devnet up`)
+ *
+ * ```ts
+ * import { attachDevnet } from "devnet"
+ * import { readFileSync } from "node:fs"
+ * import config from "./devnet.config.ts"
+ *
+ * const manifest = JSON.parse(readFileSync(".devnet/manifest.json", "utf8"))
+ * await using devnet = await attachDevnet(config, manifest)
+ * console.log(await devnet.l1.client.getChainId())
+ * ```
+ *
+ * **Gotchas**
+ *
+ * The manifest must come from the same declaration (`Devnet.fingerprint`): restart `devnet up` after changing it.
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
  */
 export const attachDevnet = <D extends Devnet.Devnet.Any>(
   devnet: D,

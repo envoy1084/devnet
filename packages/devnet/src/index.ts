@@ -331,6 +331,17 @@ export {
 
 export {
   /**
+   * Uses a devnet another process started (`devnet up`, a test runner's global setup), from its manifest.
+   *
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  attachDevnet
+} from "./promise/internal/attach.ts"
+
+export {
+  /**
    * Starts a devnet and returns its handle once every chain and module is ready.
    *
    * @stability unstable
