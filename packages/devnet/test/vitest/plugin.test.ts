@@ -25,3 +25,30 @@ describe("devnet vite plugin", () => {
     assert.strictEqual(records[0]!.poolId, "1")
   })
 })
+
+describe("devnet vite plugin attached to a running devnet", () => {
+  it("runs one worker on that devnet and isolates its chains per test", async () => {
+    const { records, tests } = await runFixture("attached", { maxWorkers: 3 })
+    const record = (name: string) => records.find((entry) => entry.test === name)!
+
+    assert.isTrue(tests.every((test) => test.state === "pass"))
+    assert.lengthOf(tests, 5)
+    assert.strictEqual(record("writes").poolId, "1")
+    assert.strictEqual(record("writes").rpcUrl, record("writes").upUrl)
+    assert.strictEqual(record("writes").funded, (10n ** 20n).toString())
+    assert.strictEqual(record("reads").holder, "0")
+    assert.deepInclude(record("snapshots"), { chainReverted: "0", reset: "0" })
+    assert.strictEqual(record("effect").reverted, "0")
+    assert.strictEqual(record("effect-clean").holder, "0")
+  })
+
+  it("fails when the manifest is missing or from another declaration", async () => {
+    const missing = await runFixture("attached", { env: { DEVNET_FIXTURE_ATTACH: ".devnet/missing.json" } })
+    const stale = await runFixture("attached", { env: { DEVNET_FIXTURE_MANIFEST: "stale" } })
+
+    assert.lengthOf(missing.tests, 0)
+    assert.include(missing.unhandled[0], "does not exist; start one with `devnet up` first")
+    assert.lengthOf(stale.tests, 0)
+    assert.include(stale.unhandled[0], "was started from a different declaration")
+  })
+})

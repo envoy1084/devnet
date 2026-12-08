@@ -20,7 +20,7 @@ import { createDevnet } from "../../promise/createDevnet.ts"
 import { bindSignal } from "../../promise/handle.ts"
 import { attachWithIsolation, isolatedDevnet } from "../../promise/internal/attach.ts"
 import { buildReport, type Cursor, cursorOf } from "./attachments.ts"
-import { decodeDescriptor, pickSlot } from "./descriptor.ts"
+import { workerDevnet } from "./descriptor.ts"
 import { slotIsolation, snapshotSlot } from "./slotHandle.ts"
 
 /**
@@ -74,8 +74,13 @@ const unsupported = (capability: string, engine: string) =>
   })
 
 const startWorker = async (config: Devnet.Devnet.Any, mode: "slot" | "file"): Promise<Worker> => {
-  const provided = inject("devnet:descriptor")
-  if (provided === undefined) {
+  const found = workerDevnet(
+    { descriptor: inject("devnet:descriptor"), attached: inject("devnet:attached") },
+    process.env.VITEST_POOL_ID
+  )
+  if (Result.isFailure(found)) throw found.failure
+  const source = found.success
+  if (source === undefined) {
     // No devnet plugin: the worker starts a devnet of its own.
     const handle = await createDevnet(config as never, { handleSignals: false })
     return {
@@ -87,32 +92,15 @@ const startWorker = async (config: Devnet.Devnet.Any, mode: "slot" | "file"): Pr
       leased: false
     }
   }
-  const descriptor = decodeDescriptor(provided)
-  const slot = pickSlot(descriptor, process.env.VITEST_POOL_ID)
-  if (Result.isFailure(slot)) throw slot.failure
+  const { control, manifest, reportsDir, session } = source
   if (mode === "file") {
-    const handle = await isolatedDevnet(config, slot.success.manifest, { handleSignals: false })
-    return {
-      handle: handle as never,
-      session: descriptor.session,
-      control: undefined,
-      logFile: undefined,
-      reportsDir: descriptor.reportsDir,
-      leased: false
-    }
+    const handle = await isolatedDevnet(config, manifest, { handleSignals: false })
+    return { handle: handle as never, session, control: undefined, logFile: undefined, reportsDir, leased: false }
   }
-  const control = { ...descriptor.control, slot: slot.success.poolId }
-  const handle = await attachWithIsolation(config, slot.success.manifest, {
-    isolation: slotIsolation(control, config.identifier)
+  const handle = await attachWithIsolation(config, manifest, {
+    isolation: control === undefined ? { _tag: "Chains" } : slotIsolation(control, config.identifier)
   })
-  return {
-    handle: handle as never,
-    session: descriptor.session,
-    control,
-    logFile: slot.success.logFile,
-    reportsDir: descriptor.reportsDir,
-    leased: false
-  }
+  return { handle: handle as never, session, control, logFile: source.logFile, reportsDir, leased: false }
 }
 
 interface ActiveTest {
@@ -169,8 +157,18 @@ const writeReport = async (
 const snapshot = async (worker: Worker): Promise<() => Promise<void>> => {
   const { control, handle } = worker
   if (control !== undefined) return snapshotSlot(control)
-  const taken: SnapshotValue = await (handle as unknown as { snapshot: () => Promise<SnapshotValue> }).snapshot()
-  return () => (handle as unknown as { revert: (snapshot: SnapshotValue) => Promise<void> }).revert(taken)
+  const own = handle as unknown as {
+    readonly snapshot: () => Promise<SnapshotValue>
+    readonly revert: (snapshot: SnapshotValue) => Promise<void>
+    readonly reset: () => Promise<void>
+  }
+  const taken = await own.snapshot()
+  // A test that reset the devnet dropped this snapshot: reset again, so the next test starts at the baseline.
+  return () =>
+    own.revert(taken).catch(async (error: unknown) => {
+      if (!DevnetError.isDevnetError(error) || error.reason._tag !== "SnapshotNotFound") throw error
+      await own.reset()
+    })
 }
 
 interface TaskLike {

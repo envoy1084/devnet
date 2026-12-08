@@ -83,3 +83,52 @@ export const pickSlot = (
     })
   )
 }
+
+/**
+ * What the global setup provides (`devnet:attached`) when the run uses a devnet another process runs (`devnet up`):
+ * its manifest, with the run's session id and where reports go.
+ *
+ * @internal
+ */
+export interface AttachedRun {
+  readonly session: string
+  readonly manifest: Devnet.Manifest
+  readonly reportsDir: string
+}
+
+/**
+ * The devnet a worker uses: a slot (with its control channel and log file), or a devnet another process runs (no
+ * control channel: the worker isolates the chains itself).
+ *
+ * @internal
+ */
+export interface WorkerDevnet {
+  readonly manifest: Devnet.Manifest
+  readonly session: string
+  readonly reportsDir: string
+  readonly control: { readonly url: string; readonly token: string; readonly slot: number } | undefined
+  readonly logFile: string | undefined
+}
+
+/**
+ * The devnet of the worker with this `VITEST_POOL_ID`, from what the global setup provided; `undefined` without
+ * devnet's global setup.
+ *
+ * @internal
+ */
+export const workerDevnet = (
+  provided: { readonly descriptor: unknown; readonly attached: AttachedRun | undefined },
+  poolId: string | undefined
+): Result.Result<WorkerDevnet | undefined, DevnetError.DevnetError> => {
+  const { attached } = provided
+  if (attached !== undefined) return Result.succeed({ ...attached, control: undefined, logFile: undefined })
+  if (provided.descriptor === undefined) return Result.succeed(undefined)
+  const descriptor = decodeDescriptor(provided.descriptor)
+  return Result.map(pickSlot(descriptor, poolId), (slot) => ({
+    manifest: slot.manifest,
+    session: descriptor.session,
+    reportsDir: descriptor.reportsDir,
+    control: { ...descriptor.control, slot: slot.poolId },
+    logFile: slot.logFile
+  }))
+}

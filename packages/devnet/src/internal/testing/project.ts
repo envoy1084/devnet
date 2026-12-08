@@ -1,6 +1,6 @@
 /**
  * Running a test session for one Vitest project: slots sized to the run, the descriptor provided to workers, and
- * watch reruns.
+ * watch reruns; or a devnet another process runs, attached from its manifest.
  *
  * @since 0.0.1
  */
@@ -8,7 +8,9 @@ import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as ManagedRuntime from "effect/ManagedRuntime"
+import * as Schema from "effect/Schema"
 import * as Scope from "effect/Scope"
+import * as Crypto from "node:crypto"
 import * as Fs from "node:fs"
 import * as Path from "node:path"
 import type { TestProject } from "vitest/node"
@@ -20,6 +22,41 @@ import { budgetOf } from "./budget.ts"
 import { startSession } from "./session.ts"
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+const decodeManifest = Schema.decodeUnknownSync(Schema.fromJsonString(Devnet.Manifest))
+
+const readManifest = (file: string): Devnet.Manifest => {
+  if (!Fs.existsSync(file)) {
+    throw new Error(`devnet: no running devnet: ${file} does not exist; start one with \`devnet up\` first`)
+  }
+  try {
+    return decodeManifest(Fs.readFileSync(file, "utf8"))
+  } catch (error) {
+    throw new Error(`devnet: ${file} is not a devnet manifest: ${message(error)}`, { cause: error })
+  }
+}
+
+/**
+ * Points `project` at a devnet another process runs, from its manifest: one worker, which attaches to it. Throws an
+ * `Error` Vitest prints when the manifest is missing, unreadable, or from another declaration.
+ */
+const attachProject = (project: TestProject, devnet: Devnet.Devnet.Any, attach: string, logsDir?: string) => {
+  const file = Path.resolve(project.config.root, attach)
+  const manifest = readManifest(file)
+  if (manifest.fingerprint !== Devnet.fingerprint(devnet)) {
+    throw new Error(
+      `devnet: the devnet in ${file} ("${manifest.devnet}") was started from a different declaration than ` +
+        `"${devnet.identifier}"; restart \`devnet up\` with the same declaration`
+    )
+  }
+  // One devnet: tests on it run one at a time.
+  project.config.maxWorkers = 1
+  project.provide("devnet:attached", {
+    session: Crypto.randomUUID(),
+    manifest,
+    reportsDir: Path.join(logsDir ?? Path.join(project.config.root, ".devnet", "vitest"), "reports")
+  })
+}
 
 /**
  * Starts the slots for `project`, provides the descriptor, wires watch reruns, and returns the teardown. A startup
@@ -34,6 +71,10 @@ export const runSession = async (
   options: Omit<DevnetPluginOptions, "config" | "export">,
   reload?: (() => Promise<Devnet.Devnet.Any>) | undefined
 ): Promise<() => Promise<void>> => {
+  if (options.attach !== undefined) {
+    attachProject(project, devnet, options.attach, options.logsDir)
+    return async () => {}
+  }
   const wanted = typeof options.slots === "number" ? options.slots : budgetOf(devnet, options.budget)
   const slots = Math.max(1, Math.min(wanted, project.config.maxWorkers))
   // Every worker needs a slot: a run with more workers than slots would leave some without a devnet.

@@ -14,6 +14,8 @@ export interface FixtureRun {
     readonly annotations: ReadonlyArray<{ readonly message: string; readonly type: string }>
     readonly errors: ReadonlyArray<string>
   }>
+  /** Errors outside any test, such as a global setup that threw. */
+  readonly unhandled: ReadonlyArray<string>
 }
 
 /** Runs a fixture project once and returns what its tests recorded and how each ended. */
@@ -52,7 +54,10 @@ export const runFixture = async (
         }))
       )
       const records = Fs.readFileSync(out, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line))
-      return { records, tests }
+      const unhandled = vitest.state.getUnhandledErrors().map((error) =>
+        error instanceof Error ? error.message : String(error)
+      )
+      return { records, tests, unhandled }
     } finally {
       await vitest.close()
     }

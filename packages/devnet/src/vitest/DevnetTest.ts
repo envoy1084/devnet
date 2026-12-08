@@ -41,7 +41,7 @@ import * as Devnet from "../effect/Devnet.ts"
 import * as DevnetError from "../effect/DevnetError.ts"
 import { AttachedIsolation } from "../effect/internal/attachedIsolation.ts"
 import { buildReport, cursorOf } from "../internal/testing/attachments.ts"
-import { decodeDescriptor, pickSlot } from "../internal/testing/descriptor.ts"
+import { workerDevnet } from "../internal/testing/descriptor.ts"
 import { slotIsolation, snapshotSlot } from "../internal/testing/slotHandle.ts"
 import { effectBody, wrapTest } from "../internal/testing/wrapTest.ts"
 import { nodePlatform } from "../promise/internal/platform.ts"
@@ -92,6 +92,8 @@ const unsupported = (capability: string, engine: string) =>
  *
  * On a slot, `Snapshot.take`, `revert` and `reset` (and a chain handle's `snapshot` and `revert`) are done by the main
  * process, which owns the slot, so they cover every participant there (bundler mempools, paymaster policies, modules).
+ * With the plugin's `attach` (a devnet `devnet up` runs), the worker snapshots the chains itself: what that
+ * process's modules keep in memory is not reverted.
  *
  * @stability unstable
  * @category layers
@@ -101,21 +103,28 @@ export const attach = <const D extends Devnet.Devnet.Any>(
   config: D
 ): Layer.Layer<Devnet.Services<D>, DevnetError.DevnetError> =>
   Layer.unwrap(Effect.sync(() => {
-    const provided = inject("devnet:descriptor")
-    if (provided === undefined) {
+    const found = workerDevnet(
+      { descriptor: inject("devnet:descriptor"), attached: inject("devnet:attached") },
+      process.env.VITEST_POOL_ID
+    )
+    if (Result.isFailure(found)) return Layer.effectContext(Effect.fail(found.failure))
+    const source = found.success
+    if (source === undefined) {
       return Devnet.layer(config).pipe(
         Layer.provide(nodePlatform as never),
         register(config, { session: crypto.randomUUID(), control: undefined, logFile: undefined })
       )
     }
-    const descriptor = decodeDescriptor(provided)
-    const slot = pickSlot(descriptor, process.env.VITEST_POOL_ID)
-    if (Result.isFailure(slot)) return Layer.effectContext(Effect.fail(slot.failure))
-    const control = { ...descriptor.control, slot: slot.success.poolId }
-    return Devnet.layerAttach(config, slot.success.manifest).pipe(
+    const { control } = source
+    return Devnet.layerAttach(config, source.manifest).pipe(
       Layer.provide(NodeServices.layer),
-      Layer.provide(Layer.succeed(AttachedIsolation, slotIsolation(control, config.identifier))),
-      register(config, { session: descriptor.session, control, logFile: slot.success.logFile })
+      Layer.provide(
+        Layer.succeed(
+          AttachedIsolation,
+          control === undefined ? { _tag: "Chains" } : slotIsolation(control, config.identifier)
+        )
+      ),
+      register(config, { session: source.session, control, logFile: source.logFile })
     )
   })) as never
 
@@ -131,13 +140,14 @@ export const file = <const D extends Devnet.Devnet.Any>(
   config: D
 ): Layer.Layer<Devnet.Services<D>, DevnetError.DevnetError> =>
   Layer.unwrap(Effect.sync(() => {
-    const provided = inject("devnet:descriptor")
-    const slot = provided === undefined
-      ? undefined
-      : pickSlot(decodeDescriptor(provided), process.env.VITEST_POOL_ID)
-    const layer = slot !== undefined && Result.isSuccess(slot)
-      ? Devnet.layerIsolated(config, slot.success.manifest)
-      : Layer.fresh(Devnet.layer(config))
+    const found = workerDevnet(
+      { descriptor: inject("devnet:descriptor"), attached: inject("devnet:attached") },
+      process.env.VITEST_POOL_ID
+    )
+    const source = Result.isSuccess(found) ? found.success : undefined
+    const layer = source === undefined
+      ? Layer.fresh(Devnet.layer(config))
+      : Devnet.layerIsolated(config, source.manifest)
     return layer.pipe(
       Layer.provide(nodePlatform as never),
       register(config, { session: crypto.randomUUID(), control: undefined, logFile: undefined })
@@ -176,8 +186,13 @@ export const isolated = <const D extends Devnet.Devnet.Any>(
       const control = info.control
       if (control === undefined) {
         const snapshot = yield* handle.snapshot
+        // A test that reset the devnet dropped this snapshot: reset again, so the next test starts at the baseline.
         yield* Effect.addFinalizer(() =>
-          Effect.orDie(handle.revert(snapshot))
+          handle.revert(snapshot).pipe(
+            Effect.catchReason("DevnetError", "SnapshotNotFound", () =>
+              handle.reset),
+            Effect.orDie
+          )
         )
       } else {
         // A test that resets the slot drops this snapshot too: reverting then resets again, to the baseline.

@@ -88,7 +88,7 @@ const modulesByHandle = new WeakMap<object, StartedModules>()
 const storesByHandle = new WeakMap<object, Store>()
 
 /**
- * The snapshot store behind a devnet handle; `undefined` for an attached devnet.
+ * The snapshot store behind a devnet handle; `undefined` for a devnet without its own (attached to another process).
  *
  * @internal
  */
@@ -430,9 +430,11 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
         : Effect.void, { concurrency: "unbounded", discard: true })
   }
 
+  const attached = mode._tag === "attach" ? yield* AttachedIsolation : undefined
+  const isolatesChains = attached === undefined || attached._tag === "Chains"
   // Participants register in declaration order once everything is up, so snapshots happen in a stable order.
   const storeChains: Array<StoreChain> = []
-  if (mode._tag !== "attach") {
+  if (isolatesChains) {
     for (const name of names) {
       const declaration = declarations[name]!
       const chainHandle = chains.get(name)!.handle
@@ -450,13 +452,12 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
   const engineChain = names
     .map((name) => ({ chain: name, name: declarations[name]!.backend?.engine ?? "anvil" }))
     .find((engine) => engine.name !== "anvil")
-  const store = mode._tag === "attach" || engineChain !== undefined
+  const store = !isolatesChains || engineChain !== undefined
     ? undefined
     : yield* makeStore({ devnet: identifier, registry, chains: storeChains })
-  const attached = mode._tag === "attach" ? yield* AttachedIsolation : undefined
   const isolationOf = (method: string) =>
     store === undefined
-      ? Effect.fail(unsupportedIsolation(identifier, method, mode._tag === "attach" ? undefined : engineChain))
+      ? Effect.fail(unsupportedIsolation(identifier, method, isolatesChains ? engineChain : undefined))
       : undefined
 
   const contracts = new Map<string, Readonly<Record<string, unknown>>>()
@@ -597,6 +598,11 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
   // An attached devnet's isolation belongs to the process that started it: its hooks run there. A devnet without
   // snapshots has no baseline to come back to.
   if (store === undefined) return { handle, context, chains, modules: instances, directory } satisfies Started
+  // Isolating attached chains: the baseline is the state they were attached in; their nodes never restart here.
+  if (mode._tag === "attach") {
+    yield* store.establishBaseline
+    return { handle, context, chains, modules: instances, directory } satisfies Started
+  }
   const hooks = yield* Isolation.OnReady
   const runHooks = Effect.forEach(hooks, (hook) => hook(registry), { discard: true })
   yield* runHooks

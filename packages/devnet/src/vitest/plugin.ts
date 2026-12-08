@@ -15,6 +15,7 @@
  */
 import { fileURLToPath } from "node:url"
 
+import type * as Devnet from "../effect/Devnet.ts"
 import type { Descriptor } from "./descriptor.ts"
 
 /**
@@ -43,12 +44,25 @@ export interface DevnetPluginOptions {
   readonly logsDir?: string | undefined
   /** How long all slots may take to start, in milliseconds (60 000 by default). */
   readonly startupTimeout?: number | undefined
+  /**
+   * The manifest of a running devnet (`devnet up` writes `.devnet/manifest.json`), resolved against the Vitest root.
+   * When set, no slot starts: the run uses that devnet, with one worker (`maxWorkers` becomes 1). The manifest must
+   * exist and come from the same declaration as `config`. Each test still runs between a snapshot and a revert, done
+   * by the worker on the chains only: what the devnet's process keeps in memory (a dev bundler's mempool, paymaster
+   * policies, Tempo sponsors) is not reverted. `slots`, `budget`, `reuse` and `startupTimeout` do not apply.
+   */
+  readonly attach?: string | undefined
 }
 
 declare module "vitest" {
   interface ProvidedContext {
     "devnet:options": DevnetPluginOptions
     "devnet:descriptor": Descriptor
+    "devnet:attached": {
+      readonly session: string
+      readonly manifest: Devnet.Manifest
+      readonly reportsDir: string
+    }
   }
 }
 

@@ -1026,6 +1026,11 @@ main process (global setup)                  worker (VITEST_POOL_ID = n)
   with remote URLs reduced to their host. A failure outside the body (a hook) is written to
   `<logsDir>/reports/` and its path printed. `attachments: "always" | "never"` changes when.
 - **Watch mode.** A rerun reverts every slot to its baseline; a changed declaration rebuilds the slots.
+- **A devnet `devnet up` runs.** `devnet({ config, attach: ".devnet/manifest.json" })` starts no
+  slot: the run uses that devnet, from its manifest, with one worker (`maxWorkers` becomes 1). A
+  missing manifest, or one from another declaration than `config`, fails the run at once. Tests are
+  still isolated, by the worker on the chains only: what the `devnet up` process keeps in memory (a
+  dev bundler's mempool, paymaster policies, Tempo sponsors) is not reverted.
 - **Without the plugin** each worker starts a devnet of its own. A config that lists its global
   setup files uses `export const setup = setupDevnet(config)` from `devnet/vitest` instead of the
   plugin.
