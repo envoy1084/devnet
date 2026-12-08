@@ -5,6 +5,9 @@
 devnet is Apache-2.0. It ships the third-party bytecode below as data, in the module files under
 `src/modules/internal/`. Each entry names its source at a pinned commit; the license texts are in `LICENSES/`.
 
+The GPL-3.0 and LGPL-3.0 entries are bytecode only, aggregated with devnet and never linked into it; their
+corresponding source is the repository at the commit listed (GPL-3.0 §6(d)).
+
 | Bytecode | Module | License | Copyright | Source |
 | --- | --- | --- | --- | --- |
 | `create2-deployer` | `canonical` | Unlicense | Released into the public domain (The Unlicense) | https://github.com/Arachnid/deterministic-deployment-proxy (be3c5974db50, `source/deterministic-deployment-proxy.yul`) |
@@ -13,5 +16,18 @@ devnet is Apache-2.0. It ships the third-party bytecode below as data, in the mo
 | `safe-singleton-factory` | `canonical` | MIT | Copyright (c) 2021 Safe Ecosystem Foundation | https://github.com/safe-fndn/safe-singleton-factory (95c51e241c6c, `source/deterministic-deployment-proxy.yul`) |
 | `weth` | `canonical` | MIT | Copyright (c) 2022-2026 Solady. | https://github.com/Vectorized/solady (ca783f241435, `src/tokens/WETH.sol`) |
 | `mock-erc20` | `tokens` | Apache-2.0 AND MIT | Copyright (c) 2022-2026 Solady. | https://github.com/Vectorized/solady (ca783f241435, `src/tokens/ERC20.sol`) |
+| `entrypoint@0.6` | `aa` | GPL-3.0-only | Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto | https://github.com/pimlicolabs/alto (2fef849bce64, `test/e2e/deploy-contracts/constants.ts`) |
+| `entrypoint@0.7` | `aa` | GPL-3.0-only | Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto | https://github.com/pimlicolabs/alto (2fef849bce64, `test/e2e/deploy-contracts/constants.ts`) |
+| `entrypoint@0.8` | `aa` | GPL-3.0-only | Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto | https://github.com/pimlicolabs/alto (2fef849bce64, `test/e2e/deploy-contracts/constants.ts`) |
+| `entrypoint@0.9` | `aa` | GPL-3.0-only | Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto | https://github.com/pimlicolabs/alto (2fef849bce64, `test/e2e/deploy-contracts/constants.ts`) |
+| `simple-account-factory@0.6` | `aa` | GPL-3.0-only | Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto | https://github.com/pimlicolabs/alto (2fef849bce64, `test/e2e/deploy-contracts/constants.ts`) |
+| `simple-account-factory@0.7` | `aa` | GPL-3.0-only | Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto | https://github.com/pimlicolabs/alto (2fef849bce64, `test/e2e/deploy-contracts/constants.ts`) |
+| `simple-account-factory@0.8` | `aa` | GPL-3.0-only | Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto | https://github.com/pimlicolabs/alto (2fef849bce64, `test/e2e/deploy-contracts/constants.ts`) |
+| `simple-account-factory@0.9` | `aa` | GPL-3.0-only | Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto | https://github.com/pimlicolabs/alto (2fef849bce64, `test/e2e/deploy-contracts/constants.ts`) |
+| `simple7702-account@0.8` | `aa` | GPL-3.0-only | Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto | https://github.com/pimlicolabs/alto (2fef849bce64, `test/e2e/deploy-contracts/constants.ts`) |
+| `simple7702-account@0.9` | `aa` | GPL-3.0-only | Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto | https://github.com/pimlicolabs/alto (2fef849bce64, `test/e2e/deploy-contracts/constants.ts`) |
+| `entrypoint-simulations@0.7` | `aa` | GPL-3.0-or-later | Copyright (c) eth-infinitism and Pimlico (Alto) | https://github.com/pimlicolabs/alto (npm-0.0.21, `contracts/src/v07/EntryPointSimulations.sol`) |
+| `entrypoint-simulations@0.8` | `aa` | GPL-3.0-or-later | Copyright (c) eth-infinitism and Pimlico (Alto) | https://github.com/pimlicolabs/alto (npm-0.0.21, `contracts/src/v08/EntryPointSimulations.sol`) |
+| `entrypoint-simulations@0.9` | `aa` | GPL-3.0-or-later | Copyright (c) eth-infinitism and Pimlico (Alto) | https://github.com/pimlicolabs/alto (npm-0.0.21, `contracts/src/v09/EntryPointSimulations.sol`) |
 
-License texts: [MIT](LICENSES/MIT.txt), [Unlicense](LICENSES/Unlicense.txt).
+License texts: [GPL-3.0](LICENSES/GPL-3.0.txt), [MIT](LICENSES/MIT.txt), [Unlicense](LICENSES/Unlicense.txt).

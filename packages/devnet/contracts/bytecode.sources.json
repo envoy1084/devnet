@@ -109,6 +109,280 @@
       },
       "kind": "solidity",
       "artifact": "MockAggregator.sol:MockAggregator"
+    },
+    {
+      "id": "entrypoint@0.6",
+      "export": "entryPoint06",
+      "module": "aa",
+      "file": "entrypoints",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "2fef849bce646e8139846d5ff0cc0c5b4612db7f",
+        "path": "test/e2e/deploy-contracts/constants.ts",
+        "copyright": "Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789",
+      "constant": "ENTRY_POINT_V06_CREATECALL",
+      "children": [
+        {
+          "label": "senderCreator",
+          "nonce": 1,
+          "address": "0x7fc98430eAEdbb6070B35B39D798725049088348"
+        }
+      ]
+    },
+    {
+      "id": "entrypoint@0.7",
+      "export": "entryPoint07",
+      "module": "aa",
+      "file": "entrypoints",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "2fef849bce646e8139846d5ff0cc0c5b4612db7f",
+        "path": "test/e2e/deploy-contracts/constants.ts",
+        "copyright": "Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+      "constant": "ENTRY_POINT_V07_CREATECALL",
+      "children": [
+        {
+          "label": "senderCreator",
+          "nonce": 1,
+          "address": "0xEFC2c1444eBCC4Db75e7613d20C6a62fF67A167C"
+        }
+      ]
+    },
+    {
+      "id": "entrypoint@0.8",
+      "export": "entryPoint08",
+      "module": "aa",
+      "file": "entrypoints",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "2fef849bce646e8139846d5ff0cc0c5b4612db7f",
+        "path": "test/e2e/deploy-contracts/constants.ts",
+        "copyright": "Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108",
+      "constant": "ENTRY_POINT_V08_CREATECALL",
+      "children": [
+        {
+          "label": "senderCreator",
+          "nonce": 1,
+          "address": "0x449ED7C3e6Fee6a97311d4b55475DF59C44AdD33"
+        }
+      ]
+    },
+    {
+      "id": "entrypoint@0.9",
+      "export": "entryPoint09",
+      "module": "aa",
+      "file": "entrypoints",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "2fef849bce646e8139846d5ff0cc0c5b4612db7f",
+        "path": "test/e2e/deploy-contracts/constants.ts",
+        "copyright": "Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x433709009B8330FDa32311DF1C2AFA402eD8D009",
+      "constant": "ENTRY_POINT_V09_CREATECALL",
+      "children": [
+        {
+          "label": "senderCreator",
+          "nonce": 1,
+          "address": "0x0A630a99Df908A81115A3022927Be82f9299987e"
+        }
+      ]
+    },
+    {
+      "id": "simple-account-factory@0.6",
+      "export": "simpleAccountFactory06",
+      "module": "aa",
+      "file": "simple",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "2fef849bce646e8139846d5ff0cc0c5b4612db7f",
+        "path": "test/e2e/deploy-contracts/constants.ts",
+        "copyright": "Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x9406Cc6185a346906296840746125a0E44976454",
+      "constant": "SIMPLE_ACCOUNT_FACTORY_V06_CREATECALL",
+      "children": [
+        {
+          "label": "implementation",
+          "nonce": 1,
+          "address": "0x8ABB13360b87Be5EEb1B98647A016adD927a136c"
+        }
+      ]
+    },
+    {
+      "id": "simple-account-factory@0.7",
+      "export": "simpleAccountFactory07",
+      "module": "aa",
+      "file": "simple",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "2fef849bce646e8139846d5ff0cc0c5b4612db7f",
+        "path": "test/e2e/deploy-contracts/constants.ts",
+        "copyright": "Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x91E60e0613810449d098b0b5Ec8b51A0FE8c8985",
+      "constant": "SIMPLE_ACCOUNT_FACTORY_V07_CREATECALL",
+      "children": [
+        {
+          "label": "implementation",
+          "nonce": 1,
+          "address": "0x68641DE71cfEa5a5d0D29712449Ee254bb1400C2"
+        }
+      ]
+    },
+    {
+      "id": "simple-account-factory@0.8",
+      "export": "simpleAccountFactory08",
+      "module": "aa",
+      "file": "simple",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "2fef849bce646e8139846d5ff0cc0c5b4612db7f",
+        "path": "test/e2e/deploy-contracts/constants.ts",
+        "copyright": "Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x13E9ed32155810FDbd067D4522C492D6f68E5944",
+      "constant": "SIMPLE_ACCOUNT_FACTORY_V08_CREATECALL",
+      "children": [
+        {
+          "label": "implementation",
+          "nonce": 1,
+          "address": "0x28426d752372D68d34340bd94390950DcE3C9ec3"
+        }
+      ]
+    },
+    {
+      "id": "simple-account-factory@0.9",
+      "export": "simpleAccountFactory09",
+      "module": "aa",
+      "file": "simple",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "2fef849bce646e8139846d5ff0cc0c5b4612db7f",
+        "path": "test/e2e/deploy-contracts/constants.ts",
+        "copyright": "Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0xf4A7018FdBF22804526eC4b77DcE4f9b0D27a395",
+      "constant": "SIMPLE_ACCOUNT_FACTORY_V09_CREATECALL",
+      "children": [
+        {
+          "label": "implementation",
+          "nonce": 1,
+          "address": "0x9EF4c86838638daea46d5517442F5c23FE1dD34c"
+        }
+      ]
+    },
+    {
+      "id": "simple7702-account@0.8",
+      "export": "simple7702Account08",
+      "module": "aa",
+      "file": "simple7702",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "2fef849bce646e8139846d5ff0cc0c5b4612db7f",
+        "path": "test/e2e/deploy-contracts/constants.ts",
+        "copyright": "Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0xe6Cae83BdE06E4c305530e199D7217f42808555B",
+      "constant": "SIMPLE_7702_ACCOUNT_IMPLEMENTATION_V08_CREATECALL"
+    },
+    {
+      "id": "simple7702-account@0.9",
+      "export": "simple7702Account09",
+      "module": "aa",
+      "file": "simple7702",
+      "license": "GPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "2fef849bce646e8139846d5ff0cc0c5b4612db7f",
+        "path": "test/e2e/deploy-contracts/constants.ts",
+        "copyright": "Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0xa46cc63eBF4Bd77888AA327837d20b23A63a56B5",
+      "constant": "SIMPLE_7702_ACCOUNT_IMPLEMENTATION_V09_CREATECALL"
+    },
+    {
+      "id": "entrypoint-simulations@0.7",
+      "export": "entryPointSimulations07",
+      "module": "aa",
+      "file": "simulations",
+      "license": "GPL-3.0-or-later",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "npm-0.0.21",
+        "path": "contracts/src/v07/EntryPointSimulations.sol",
+        "copyright": "Copyright (c) eth-infinitism and Pimlico (Alto)"
+      },
+      "kind": "creation-code",
+      "npm": "@pimlico/alto@0.0.21#contracts/EntryPointSimulations.sol/EntryPointSimulations07.json",
+      "codeHash": "0x59a0002bf6006be76b96342aa70af03d043032577ca95505e55ed9a8c4450a7b"
+    },
+    {
+      "id": "entrypoint-simulations@0.8",
+      "export": "entryPointSimulations08",
+      "module": "aa",
+      "file": "simulations",
+      "license": "GPL-3.0-or-later",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "npm-0.0.21",
+        "path": "contracts/src/v08/EntryPointSimulations.sol",
+        "copyright": "Copyright (c) eth-infinitism and Pimlico (Alto)"
+      },
+      "kind": "creation-code",
+      "npm": "@pimlico/alto@0.0.21#contracts/EntryPointSimulations.sol/EntryPointSimulations08.json",
+      "codeHash": "0xdc8336360d2025ba7c4786544ae512351fb6b6cb6395fb847e5cb186b6d29195"
+    },
+    {
+      "id": "entrypoint-simulations@0.9",
+      "export": "entryPointSimulations09",
+      "module": "aa",
+      "file": "simulations",
+      "license": "GPL-3.0-or-later",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/alto",
+        "commit": "npm-0.0.21",
+        "path": "contracts/src/v09/EntryPointSimulations.sol",
+        "copyright": "Copyright (c) eth-infinitism and Pimlico (Alto)"
+      },
+      "kind": "creation-code",
+      "npm": "@pimlico/alto@0.0.21#contracts/EntryPointSimulations.sol/EntryPointSimulations09.json",
+      "codeHash": "0x3822120e98fcc2d8ce3d8679d75df35f7cdfd258c804058b122586b0ae8495af"
     }
   ]
 }

@@ -22,6 +22,8 @@ const common = {
   /** The name the generated module data exports it under. */
   export: Schema.String,
   module: Schema.Literals(["canonical", "tokens", "feeds", "aa"]),
+  /** The generated file under the module's directory: `bytecode` (the default) or `data/<file>`. */
+  file: Schema.optionalKey(Schema.String),
   /** An SPDX expression. */
   license: Schema.String,
   source: Source
@@ -40,27 +42,49 @@ const ChainCode = Schema.Struct({
   codeHash: Schema.String
 })
 
-/** A CREATE2 deploy through a factory: calldata (salt, then init code) in `contracts/data/<id>.json`. */
+/**
+ * A CREATE2 deploy through a factory: calldata (salt, then init code) in `contracts/data/<id>.json`, read from the
+ * exported `constant` of the source file at its commit. `children` are contracts its constructor creates, at CREATE
+ * addresses of the deployed contract.
+ */
 const Create2Calldata = Schema.Struct({
   ...common,
   kind: Schema.Literal("create2-calldata"),
   factory: Schema.String,
   expectedAddress: Schema.String,
+  constant: Schema.optionalKey(Schema.String),
+  children: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ label: Schema.String, nonce: Schema.Number, address: Schema.String }))
+  ),
   codeHash: Schema.optionalKey(Schema.String)
 })
 
-export const Entry = Schema.Union([Solidity, ChainCode, Create2Calldata])
+/**
+ * Creation code and ABI from a compiled artifact published in an npm package (`package@version`, file `path`), kept
+ * in `contracts/data/<id>.json`; `codeHash` is the creation code's hash.
+ */
+const CreationCode = Schema.Struct({
+  ...common,
+  kind: Schema.Literal("creation-code"),
+  npm: Schema.String,
+  codeHash: Schema.String
+})
+
+export const Entry = Schema.Union([Solidity, ChainCode, Create2Calldata, CreationCode])
 export type Entry = typeof Entry.Type
 
 export const Sources = Schema.Struct({ entries: Schema.Array(Entry) })
 export type Sources = typeof Sources.Type
 
-/** The data of record of a `chain-code` (`runtime`, `presigned`) or `create2-calldata` (`calldata`) entry. */
+/** The data of record of a `chain-code`, `create2-calldata` or `creation-code` entry. */
 export const Data = Schema.Struct({
   runtime: Schema.optionalKey(Schema.String),
   calldata: Schema.optionalKey(Schema.String),
   /** The canonical pre-EIP-155 deploy transaction, from the source's README, and its signer. */
-  presigned: Schema.optionalKey(Schema.Struct({ sender: Schema.String, transaction: Schema.String }))
+  presigned: Schema.optionalKey(Schema.Struct({ sender: Schema.String, transaction: Schema.String })),
+  /** A `creation-code` entry's creation code and ABI. */
+  bytecode: Schema.optionalKey(Schema.String),
+  abi: Schema.optionalKey(Schema.Array(Schema.Unknown))
 })
 export type Data = typeof Data.Type
 

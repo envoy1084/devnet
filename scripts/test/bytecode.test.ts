@@ -68,6 +68,22 @@ describe("bytecode", () => {
       ])
     })).pipe(Effect.provide(services)))
 
+  it.effect("fails on calldata whose CREATE2 address drifted", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const { copy, fs, path } = yield* copyTree
+      const file = path.join(copy, layout.contracts, "data", "entrypoint@0.7.json")
+      const record = JSON.parse(yield* fs.readFileString(file)) as { calldata: string }
+      // The first byte of the salt.
+      yield* fs.writeFileString(file, JSON.stringify({ calldata: `0xff${record.calldata.slice(4)}` }))
+
+      const error = yield* Effect.flip(check(copy))
+
+      assert.include(
+        (error as { readonly problems: ReadonlyArray<string> }).problems.join("\n"),
+        "entrypoint@0.7: its calldata deploys to"
+      )
+    })).pipe(Effect.provide(services)))
+
   it("checks that a CREATE2 entry's calldata deploys where it says", () => {
     const factory = "0x4e59b44847b379578588920ca78fbf26c0b4956c"
     const salt = keccak256(toHex("salt"))
