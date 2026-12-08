@@ -13,7 +13,7 @@ import type { DevnetHandle } from "../effect/internal/surface.ts"
 import type { DevnetTypeError } from "../effect/internal/typeError.ts"
 import { annotateReport, makeTest } from "../internal/testing/fixtures.ts"
 import { runSession } from "../internal/testing/project.ts"
-import { wrapTest } from "../internal/testing/wrapTest.ts"
+import { reportingBody, wrapTest } from "../internal/testing/wrapTest.ts"
 import type { Descriptor } from "./descriptor.ts"
 import type { DevnetPluginOptions } from "./plugin.ts"
 
@@ -154,5 +154,5 @@ export const devnetTest = <const D extends Devnet.Devnet.Any>(
 
 const withReports = <T extends object>(test: T, options: DevnetTestOptions): T => {
   const attachments = options.attachments ?? inject("devnet:options")?.attachments ?? "on-failure"
-  return attachments === "never" ? test : wrapTest(test, annotateReport, attachments === "always")
+  return attachments === "never" ? test : wrapTest(test, reportingBody(annotateReport, attachments === "always"))
 }

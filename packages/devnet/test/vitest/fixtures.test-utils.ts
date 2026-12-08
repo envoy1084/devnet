@@ -37,8 +37,12 @@ export const runFixture = async (
     } as never)
     try {
       await vitest.start()
-      const tests = vitest.state.getFiles().flatMap((file) =>
-        file.tasks.map((task) => ({
+      type Task = (typeof files)[number]["tasks"][number]
+      const flatten = (tasks: ReadonlyArray<Task>): ReadonlyArray<Task> =>
+        tasks.flatMap((task) => (task.type === "suite" ? flatten(task.tasks) : [task]))
+      const files = vitest.state.getFiles()
+      const tests = files.flatMap((file) =>
+        flatten(file.tasks).map((task) => ({
           name: task.name,
           state: task.result?.state,
           annotations:
