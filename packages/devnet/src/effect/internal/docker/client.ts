@@ -16,7 +16,7 @@ import * as Stream from "effect/Stream"
 import * as DevnetError from "../../DevnetError.ts"
 import type * as Docker from "../../Docker.ts"
 import { tar } from "./archive.ts"
-import { split } from "./demux.ts"
+import { demux, split } from "./demux.ts"
 import type { Engine, Operation } from "./engine.ts"
 import { localName, parseReference } from "./reference.ts"
 import { authHeader, resolveAuth } from "./registryAuth.ts"
@@ -300,6 +300,38 @@ export const makeEndpoints = Effect.fnUntraced(function*(engine: Engine) {
           HttpClientRequest.get("/volumes").pipe(HttpClientRequest.setUrlParams({ filters: labelFilter(filter) }))
         ),
         (answer) => answer.body.Volumes ?? []
+      ),
+    logs: (id, options) =>
+      Stream.unwrap(
+        Effect.map(
+          engine.response(
+            containerOperation("logs", "running", id),
+            HttpClientRequest.get(`/containers/${encode(id)}/logs`).pipe(
+              HttpClientRequest.setUrlParams({
+                stdout: "1",
+                stderr: "1",
+                follow: options?.follow === true ? "1" : "0",
+                tail: options?.tail === undefined ? "all" : String(options.tail)
+              })
+            )
+          ),
+          (response) =>
+            demux(response.stream).pipe(
+              Stream.mapError((cause) =>
+                new DevnetError.DevnetError({
+                  module: "Docker",
+                  method: "logs",
+                  reason: new DevnetError.ContainerFailed({
+                    phase: "running",
+                    container: id,
+                    logs: [],
+                    detail: "the log stream broke",
+                    cause
+                  })
+                })
+              )
+            )
+        )
       )
-  } satisfies Omit<Endpoints, "logs">
+  } satisfies Endpoints
 })

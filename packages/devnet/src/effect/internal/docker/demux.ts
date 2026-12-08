@@ -5,6 +5,7 @@
  *
  * @since 0.0.1
  */
+import * as Stream from "effect/Stream"
 
 /**
  * One frame's bytes and its stream.
@@ -48,3 +49,65 @@ export const split = (
   }
   return [buffer.slice(offset), frames]
 }
+
+/**
+ * What a stream left unfinished when it ended: the payload of a cut frame, as it is.
+ *
+ * @internal
+ */
+export const remainder = (pending: Uint8Array): ReadonlyArray<Frame> =>
+  pending.length <= 8 ? [] : [{ stream: pending[0] === 2 ? "stderr" : "stdout", bytes: pending.slice(8) }]
+
+/**
+ * The frames of a multiplexed byte stream.
+ *
+ * @internal
+ */
+export const demux = <E, R>(bytes: Stream.Stream<Uint8Array, E, R>): Stream.Stream<Frame, E, R> =>
+  bytes.pipe(
+    Stream.mapAccum(() => new Uint8Array() as Uint8Array, (pending, chunk) => split(pending, chunk), {
+      onHalt: remainder
+    })
+  )
+
+/**
+ * A line of one stream.
+ *
+ * @internal
+ */
+export interface Line {
+  readonly stream: "stdout" | "stderr"
+  readonly line: string
+}
+
+interface LineState {
+  readonly decoders: Record<"stdout" | "stderr", TextDecoder>
+  readonly partial: Record<"stdout" | "stderr", string>
+}
+
+/**
+ * The lines of frames, each stream decoded and split on its own (a line may span frames).
+ *
+ * @internal
+ */
+export const lines = <E, R>(frames: Stream.Stream<Frame, E, R>): Stream.Stream<Line, E, R> =>
+  frames.pipe(
+    Stream.mapAccum(
+      (): LineState => ({
+        decoders: { stdout: new TextDecoder(), stderr: new TextDecoder() },
+        partial: { stdout: "", stderr: "" }
+      }),
+      (state, frame) => {
+        const text = state.partial[frame.stream] + state.decoders[frame.stream].decode(frame.bytes, { stream: true })
+        const parts = text.split("\n")
+        state.partial[frame.stream] = parts.pop()!
+        return [state, parts.map((line) => ({ stream: frame.stream, line: line.replace(/\r$/, "") }))] as const
+      },
+      {
+        onHalt: (state) =>
+          (["stdout", "stderr"] as const)
+            .map((stream) => ({ stream, line: state.partial[stream] + state.decoders[stream].decode() }))
+            .filter((line) => line.line !== "")
+      }
+    )
+  )

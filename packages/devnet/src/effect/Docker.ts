@@ -20,13 +20,16 @@ import type * as Path from "effect/Path"
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import type * as Redacted from "effect/Redacted"
 import * as Result from "effect/Result"
+import * as Stream from "effect/Stream"
 import * as Os from "node:os"
 
 import * as DevnetError from "./DevnetError.ts"
 import { makeEndpoints } from "./internal/docker/client.ts"
+import { lines } from "./internal/docker/demux.ts"
 import { makeEngine } from "./internal/docker/engine.ts"
 import { candidates, contextHost, runtimeOf } from "./internal/docker/socket.ts"
 import { negotiate } from "./internal/docker/version.ts"
+import * as Logs from "./Logs.ts"
 
 /**
  * What the Engine says about itself, and which runtime serves it.
@@ -280,7 +283,51 @@ export class Docker extends Context.Service<Docker, {
   ) => Effect.Effect<ReadonlyArray<ContainerSummary>, DevnetError.DevnetError>
   readonly listNetworks: (filter: LabelFilter) => Effect.Effect<ReadonlyArray<NetworkSummary>, DevnetError.DevnetError>
   readonly listVolumes: (filter: LabelFilter) => Effect.Effect<ReadonlyArray<VolumeSummary>, DevnetError.DevnetError>
+  /** A container's output so far (`tail` lines, all by default), and with `follow` what comes until it stops. */
+  readonly logs: (
+    id: string,
+    options?: { readonly follow?: boolean | undefined; readonly tail?: number | undefined }
+  ) => Stream.Stream<LogFrame, DevnetError.DevnetError>
 }>()("devnet/effect/Docker") {}
+
+/**
+ * One frame of a container's output: which stream, and its bytes.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface LogFrame {
+  readonly stream: "stdout" | "stderr"
+  readonly bytes: Uint8Array
+}
+
+/**
+ * Appends a container's output to a devnet log buffer, line by line and stream by stream (redacted as the buffer
+ * redacts).
+ *
+ * **Example** (A container's logs in devnet's buffer)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Docker, Logs } from "devnet/effect"
+ *
+ * const program = Effect.gen(function*() {
+ *   const docker = yield* Docker.Docker
+ *   const logs = yield* Logs.make({ source: "app" })
+ *   yield* Docker.intoLogs(logs, docker.logs(containerId, { follow: true }))
+ * })
+ * ```
+ *
+ * @stability experimental
+ * @category logs
+ * @since 0.0.1
+ */
+export const intoLogs = <E, R>(
+  logs: Logs.Logs,
+  frames: Stream.Stream<LogFrame, E, R>
+): Effect.Effect<void, E, R> =>
+  lines(frames).pipe(Stream.runForEach((line) => Logs.append(logs, line.line, { stream: line.stream })))
 
 const unavailable = (tried: ReadonlyArray<string>) =>
   new DevnetError.DevnetError({
