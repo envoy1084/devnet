@@ -78,7 +78,8 @@ const signed = async (client: Client, sender: Account, transaction: Omit<Transac
     account: sender,
     chain: client.chain
   } as never)
-  return sender.signTransaction!(prepared as never)
+  // The chain's serializer: Tempo's 0x76 transactions (and other families' types) are not viem's defaults.
+  return sender.signTransaction!(prepared as never, { serializer: client.chain?.serializers?.transaction } as never)
 }
 
 const nodeRequest = (sender: Account | Address, transaction: Omit<TransactionRequest, "from">) =>
