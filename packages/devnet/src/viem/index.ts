@@ -157,6 +157,84 @@ export {
 export {
   /**
    * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type DecodedLog,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type DecodedRevert,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  decodeLogs,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  decodeRevert,
+  /**
+   * @stability unstable
+   * @category utils
+   * @since 0.0.1
+   */
+  decodeRevertData,
+  /**
+   * @stability unstable
+   * @category utils
+   * @since 0.0.1
+   */
+  getRevertData,
+  /**
+   * @stability unstable
+   * @category constants
+   * @since 0.0.1
+   */
+  wellKnownErrorsAbi
+} from "./decode.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  memorySignatureCache,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type SignatureCache,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type SignatureLookup,
+  /**
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  signatureLookup,
+  /**
+   * @stability unstable
+   * @category constants
+   * @since 0.0.1
+   */
+  sourcifySignatureEndpoint
+} from "./signatures.ts"
+
+export {
+  /**
+   * @stability unstable
    * @category actions
    * @since 0.0.1
    */

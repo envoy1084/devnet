@@ -4,22 +4,9 @@
 import { type Abi, type Address, decodeErrorResult, decodeFunctionData, type Hex } from "viem"
 
 import type { CallTrace } from "../actions/tracing.ts"
+import { panicDescriptions } from "../decode.ts"
 import type { RevertFrame } from "../errors.ts"
 import type { AbiRegistry } from "../registry.ts"
-
-// Solidity's panic codes, as its documentation names them.
-const panics: Readonly<Record<number, string>> = {
-  0x00: "generic compiler panic",
-  0x01: "assertion failed",
-  0x11: "arithmetic underflow or overflow",
-  0x12: "division or modulo by zero",
-  0x21: "invalid enum value",
-  0x22: "invalid storage byte array encoding",
-  0x31: "pop on an empty array",
-  0x32: "array index out of bounds",
-  0x41: "out of memory",
-  0x51: "call to a zero-initialized function"
-}
 
 /**
  * The deepest failing frame of a call tree: from the root, follow the last failing sub-call until a frame has none.
@@ -67,7 +54,7 @@ export const decodeFrame = (frame: CallTrace, depth: number, registry: AbiRegist
   const reason = revert?.errorName === "Error"
     ? String(revert.args?.[0])
     : revert?.errorName === "Panic"
-    ? panics[Number(revert.args?.[0])] ?? `panic ${String(revert.args?.[0])}`
+    ? panicDescriptions[Number(revert.args?.[0])] ?? `panic ${String(revert.args?.[0])}`
     : frame.revertReason
   return {
     to,

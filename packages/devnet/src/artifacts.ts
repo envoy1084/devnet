@@ -14,12 +14,14 @@
  * @stability unstable
  * @since 0.0.1
  */
-import { readdir, readFile } from "node:fs/promises"
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises"
+import { homedir } from "node:os"
 import * as Path from "node:path"
 import type { Abi } from "viem"
 
 import { type Artifact, parseArtifact } from "./viem/artifact.ts"
 import { ArtifactInvalidError } from "./viem/errors.ts"
+import type { SignatureCache } from "./viem/signatures.ts"
 
 /**
  * A Foundry artifact: the path of its JSON file, or its `out` directory and `"File.sol:Contract"`, with the
@@ -124,4 +126,37 @@ export const loadHardhatArtifact = async <const abi extends Abi = Abi>(
     if (await exists(path)) return read(path, options?.abi)
   }
   throw new ArtifactInvalidError({ path: candidates[0], issue: "does not exist" })
+}
+
+const readCache = async (path: string): Promise<Record<string, ReadonlyArray<string>>> => {
+  try {
+    return JSON.parse(await readFile(path, "utf8")) as Record<string, ReadonlyArray<string>>
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * A signature cache in a JSON file shared by every process: `$XDG_CACHE_HOME/devnet/signatures.json` (or
+ * `~/.cache/devnet/signatures.json`) by default. Each write re-reads the file, merges, and replaces it atomically (a
+ * temporary file renamed over it): readers never see a partial file, and entries other processes wrote survive. Two
+ * writes at the same instant can drop one entry, which only costs a later lookup.
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
+ */
+export const fileSignatureCache = (options?: { readonly path?: string | undefined }): SignatureCache => {
+  const path = options?.path ??
+    Path.join(process.env.XDG_CACHE_HOME ?? Path.join(homedir(), ".cache"), "devnet", "signatures.json")
+  return {
+    get: async (selector) => (await readCache(path))[selector.toLowerCase()],
+    set: async (selector, signatures) => {
+      await mkdir(Path.dirname(path), { recursive: true })
+      const merged = { ...(await readCache(path)), [selector.toLowerCase()]: signatures }
+      const temporary = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
+      await writeFile(temporary, JSON.stringify(merged))
+      await rename(temporary, path)
+    }
+  }
 }

@@ -23,6 +23,7 @@ import { callBundle, callMany } from "./actions/simulation.ts"
 import * as Tempo from "./actions/tempo.ts"
 import { getGenesisTime, getLastBlockWallTime, setTime } from "./actions/time.ts"
 import { traceCall, traceTransaction } from "./actions/tracing.ts"
+import { decodeLogs } from "./decode.ts"
 
 const actions = {
   addBalance,
@@ -67,7 +68,8 @@ const actions = {
   deployArtifact,
   deterministicDeploy,
   etchArtifact,
-  label
+  label,
+  decodeLogs
 }
 
 const tempoActions = {
