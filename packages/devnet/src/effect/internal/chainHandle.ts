@@ -33,6 +33,7 @@ import type { ChainConfig } from "./chainConfig.ts"
 import { use } from "./chainUse.ts"
 import * as Verbs from "./chainVerbs.ts"
 import type { DevnetOptions } from "./declaration.ts"
+import { type ChainNode, startEngine } from "./docker/engineChain.ts"
 import { RpcTracing, tracingHook } from "./rpcTracing.ts"
 
 /**
@@ -77,8 +78,20 @@ type StartServices = Backend.Backend | Binary.Binary | FileSystem.FileSystem | P
 
 interface Generation {
   readonly scope: Scope.Closeable
-  readonly instance: Anvil.Instance
+  readonly instance: ChainNode
 }
+
+const fromAnvil = (instance: Anvil.Instance): ChainNode => ({
+  chainId: instance.chainId,
+  rpcUrl: instance.rpcUrl,
+  wsUrl: instance.wsUrl,
+  port: instance.port,
+  hardfork: instance.hardfork.flag,
+  privateKeys: instance.accounts.map((account) => Redacted.value(account.privateKey)),
+  node: instance.node,
+  version: { text: instance.capabilities.binary.versionText, commit: instance.capabilities.binary.commit },
+  instanceId: undefined
+})
 
 const HandleProto = {
   ...Inspectable.BaseProto,
@@ -127,6 +140,8 @@ export const makeViemSide = Effect.fnUntraced(function*(params: {
   readonly privateKeys: ReadonlyArray<Hex>
   /** The `--hardfork` flag the node runs, such as `"tempo:T14"`. */
   readonly hardfork: string
+  /** The node software when it is not anvil. */
+  readonly engine?: string | undefined
 }) {
   const { declaration, name } = params
   const tracing = yield* RpcTracing
@@ -137,6 +152,7 @@ export const makeViemSide = Effect.fnUntraced(function*(params: {
     chain: name,
     chainId: params.chainId,
     family: declaration.family,
+    engine: params.engine,
     devnet: params.devnet,
     onRequest: tracing ? tracingHook(services, name) : undefined
   })
@@ -257,9 +273,11 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
       caveats: declaration.caveats,
       backend: declaration.backend
     }
-    const instance = yield* provideStart(Anvil.start(config, { binary: plan.options.anvil?.binary }), child).pipe(
-      Effect.onError(() => Scope.close(child, Exit.void))
-    )
+    const ref = declaration.backend
+    const started = ref !== undefined && ref.engine !== "anvil"
+      ? startEngine({ chain: name, chainId: plan.chainId, port, ref })
+      : Effect.map(Anvil.start(config, { binary: plan.options.anvil?.binary }), fromAnvil)
+    const instance = yield* provideStart(started, child).pipe(Effect.onError(() => Scope.close(child, Exit.void)))
     return { scope: child, instance } satisfies Generation
   })
 
@@ -291,8 +309,9 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
     chainId: instance.chainId,
     parentChainId: plan.parentChainId,
     isParent: plan.isParent,
-    privateKeys: instance.accounts.map((account) => Redacted.value(account.privateKey)),
-    hardfork: instance.hardfork.flag
+    privateKeys: instance.privateKeys,
+    hardfork: instance.hardfork,
+    engine: declaration.backend?.engine === "anvil" ? undefined : declaration.backend?.engine
   })
   const { client, transport } = side
   // Registered after the first node, so it runs before that node's scope closes: requests are refused first.
@@ -300,10 +319,11 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
     SubscriptionRef.set(status, { _tag: "Stopped" }).pipe(Effect.andThen(Effect.sync(() => transport.close())))
   )
 
-  const readInstanceId = use(client, (c) => c.devnet.metadata(), "metadata").pipe(
-    Effect.map((metadata) => metadata.instanceId)
-  )
-  const instanceId = yield* Ref.make<Hex>(yield* readInstanceId)
+  const readInstanceId = (generation: Generation) =>
+    generation.instance.instanceId === undefined
+      ? use(client, (c) => c.devnet.metadata(), "metadata").pipe(Effect.map((metadata) => metadata.instanceId))
+      : Effect.succeed(generation.instance.instanceId)
+  const instanceId = yield* Ref.make<Hex>(yield* readInstanceId(first))
   yield* SubscriptionRef.set(status, { _tag: "Running" })
 
   const lock = yield* Semaphore.make(1)
@@ -315,7 +335,7 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
       const next = yield* launch(previous.instance.port)
       yield* Ref.set(current, next)
       yield* watch(next)
-      yield* Ref.set(instanceId, yield* readInstanceId)
+      yield* Ref.set(instanceId, yield* readInstanceId(next))
       yield* SubscriptionRef.set(status, { _tag: "Running" })
       yield* plan.onInvalidate("restart")
     }).pipe(
@@ -328,7 +348,7 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
     devnet: plan.devnet,
     name,
     family: declaration.family,
-    hardfork: instance.hardfork.flag,
+    hardfork: instance.hardfork,
     parent: declaration.parent,
     rpcUrl: instance.rpcUrl,
     wsUrl: instance.wsUrl,
@@ -341,10 +361,7 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
     handle,
     instanceId: Ref.get(instanceId),
     node: Effect.map(Ref.get(current), (live) => live.instance.node),
-    privateKeys: instance.accounts.map((account) => Redacted.value(account.privateKey)),
-    anvil: {
-      version: instance.capabilities.binary.versionText,
-      commit: instance.capabilities.binary.commit
-    }
+    privateKeys: instance.privateKeys,
+    anvil: { version: instance.version.text, commit: instance.version.commit }
   } satisfies RunningChain
 })

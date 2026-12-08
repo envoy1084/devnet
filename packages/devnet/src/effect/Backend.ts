@@ -65,6 +65,12 @@ export interface Ref {
   readonly engine: "anvil" | (string & {})
   /** The image of a container backend, pinned by digest. */
   readonly image?: string | undefined
+  /** The chain id an engine always runs, such as 1337 for the real Tempo node; the chain's own otherwise. */
+  readonly chainId?: number | undefined
+  /** The engine's command line, for engines other than anvil, whose arguments devnet does not build. */
+  readonly args?: ReadonlyArray<string> | undefined
+  /** Whether devnet prepares the node after it starts, for engines that need it (nitro's chain owner). */
+  readonly init?: boolean | undefined
 }
 
 /**

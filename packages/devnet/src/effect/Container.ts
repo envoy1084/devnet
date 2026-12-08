@@ -31,6 +31,7 @@ import * as Backend from "./Backend.ts"
 import * as DevnetError from "./DevnetError.ts"
 import * as Docker from "./Docker.ts"
 import { makeBackend, makeSidecar } from "./internal/docker/containerBackend.ts"
+import { engines, nitroArgs, tempoNodeArgs } from "./internal/docker/engines.ts"
 import * as Images from "./internal/docker/images.ts"
 import { lastOutput, launch } from "./internal/docker/launch.ts"
 import * as Logs from "./Logs.ts"
@@ -479,8 +480,118 @@ export const anvil = (options?: { readonly image?: string | undefined }): Backen
 })
 
 /**
- * A `Backend` that starts the chains whose declaration asks for a container (`backend: Container.anvil()`) in
- * Docker, and hands every other chain to the backend it is built on.
+ * The options of `tempoNode`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface TempoNodeOptions {
+  /** The image; the pinned Tempo release by default. */
+  readonly image?: string | undefined
+  /** How often the node seals a block; 50 milliseconds by default. */
+  readonly blockTime?: Duration.Input | undefined
+  /** Runs the faucet (`tempo_fundAddress`) on the fee tokens; `true` by default. */
+  readonly faucet?: boolean | undefined
+}
+
+/**
+ * Runs a Tempo chain on the real Tempo node in a container, for checks against the node itself rather than
+ * anvil's emulation.
+ *
+ * **Details**
+ *
+ * The node runs chain id 1337 at hardfork T15 in dev mode, with anvil's first ten accounts funded and a faucet on
+ * the fee tokens, so `fundFeeToken` works through `tempo_fundAddress`.
+ *
+ * **Gotchas**
+ *
+ * The node stamps blocks with its own clock and has no anvil cheats or snapshots: `setBalance`, `snapshot`,
+ * `devnet.clock` and the like fail with `Unsupported`. A devnet that uses it isolates tests per file.
+ *
+ * **Example** (The real Tempo node)
+ *
+ * ```ts
+ * import { Chain, Container } from "devnet/effect"
+ *
+ * const tempo = Chain.tempo({ backend: Container.tempoNode() })
+ * ```
+ *
+ * @stability experimental
+ * @category backends
+ * @since 0.0.1
+ */
+export const tempoNode = (options?: TempoNodeOptions): Backend.Ref => ({
+  _tag: "BackendRef",
+  kind: "container",
+  engine: "tempo-node",
+  image: options?.image ?? Images.tempoNode,
+  chainId: engines["tempo-node"].chainId,
+  args: tempoNodeArgs({ blockTime: options?.blockTime ?? "50 millis", faucet: options?.faucet ?? true })
+})
+
+/**
+ * The options of `nitroDevnode`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface NitroDevnodeOptions {
+  /** The image; the pinned Nitro release by default. */
+  readonly image?: string | undefined
+  /**
+   * Prepares the chain as `nitro-devnode` does: the dev key becomes a chain owner, the L1 price is 0 and the CREATE2
+   * factory is deployed. `true` by default.
+   */
+  readonly chainOwner?: boolean | undefined
+}
+
+/**
+ * Runs an Arbitrum chain on Nitro in dev mode in a container (chain id 412346), as `nitro-devnode` does.
+ *
+ * **Details**
+ *
+ * The chain's one account is Nitro's published dev key, funded at genesis. There is no L1.
+ *
+ * **Gotchas**
+ *
+ * Nitro has no anvil cheats or snapshots: `setBalance`, `snapshot` and the like fail with `Unsupported`.
+ *
+ * **Example** (An Arbitrum dev chain)
+ *
+ * ```ts
+ * import { Chain, Container } from "devnet/effect"
+ *
+ * const arbitrum = Chain.custom({ backend: Container.nitroDevnode() })
+ * ```
+ *
+ * @stability experimental
+ * @category backends
+ * @since 0.0.1
+ */
+export const nitroDevnode = (options?: NitroDevnodeOptions): Backend.Ref => ({
+  _tag: "BackendRef",
+  kind: "container",
+  engine: "nitro",
+  image: options?.image ?? Images.nitroNode,
+  chainId: engines.nitro.chainId,
+  args: nitroArgs,
+  init: options?.chainOwner ?? true
+})
+
+/**
+ * The pinned Rundler image, for running the Rundler bundler in a container.
+ *
+ * @stability experimental
+ * @category constants
+ * @since 0.0.1
+ */
+export const rundlerImage: string = Images.rundler
+
+/**
+ * A `Backend` that starts the chains whose declaration asks for a container (`Container.anvil()`,
+ * `tempoNode()`, `nitroDevnode()`) in Docker, and hands every other chain to the backend it is built on.
  *
  * **Example** (Containers on top of local processes)
  *

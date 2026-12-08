@@ -16,6 +16,7 @@ import * as Ports from "../../Ports.ts"
 import * as Redaction from "../../Redaction.ts"
 import * as Sidecar from "../../Sidecar.ts"
 import { supervise } from "../supervisor.ts"
+import { type Engine, engines } from "./engines.ts"
 import { launch, type Launched, type LaunchInput, toRaw } from "./launch.ts"
 
 const anvilPort = 8545
@@ -54,6 +55,18 @@ const anvilInput = (spec: Backend.Spec, ref: Backend.Ref): LaunchInput => {
   }
 }
 
+const engineInput = (spec: Backend.Spec, ref: Backend.Ref, engine: Engine): LaunchInput => ({
+  name: spec.name,
+  chain: spec.chain,
+  image: ref.image!,
+  entrypoint: engine.entrypoint,
+  command: spec.args,
+  env: spec.env,
+  ports: { rpc: { container: engine.port, host: spec.port._tag === "Fixed" ? spec.port.port : undefined } },
+  tmpfs: engine.tmpfs,
+  labels: spec.labels
+})
+
 const unsupported = (spec: Backend.Spec, capability: string) =>
   new DevnetError.DevnetError({
     module: "Backend",
@@ -72,14 +85,17 @@ export const makeBackend = Effect.gen(function*() {
   const docker = yield* Docker.Docker
   const containers = yield* Backend.make({
     kind: "container",
-    supports: (engine) => engine === "anvil",
+    supports: (engine) => engine === "anvil" || Object.hasOwn(engines, engine),
     launch: (spec) => {
       const ref = spec.backend
       if (ref === undefined || ref.image === undefined) {
         return Effect.fail(unsupported(spec, "a container spec without an image"))
       }
+      const input = spec.engine === "anvil"
+        ? anvilInput(spec, ref)
+        : engineInput(spec, ref, engines[spec.engine as Engine["name"]])
       return Effect.map(
-        launch(docker, anvilInput(spec, ref)),
+        launch(docker, input),
         (launched) => toRaw(docker, launched.id, { host: "127.0.0.1", port: Ports.Port(launched.ports["rpc"]!) })
       )
     }

@@ -11,7 +11,7 @@
  */
 import { type Client, createTransport, type EIP1193RequestFn, http, type LocalAccount, type Transport } from "viem"
 
-import { ClientClosedError } from "./errors.ts"
+import { ClientClosedError, EngineUnsupportedError } from "./errors.ts"
 import { withNodeSponsorship } from "./internal/tempoChain.ts"
 import { withTraceOnFailure } from "./internal/traceOnFailure.ts"
 import { type AbiRegistry, createAbiRegistry } from "./registry.ts"
@@ -52,6 +52,8 @@ export interface TransportHandle {
   readonly chain: string
   readonly chainId: number
   readonly family: Family
+  /** The node software when it is not anvil, such as `"tempo-node"`: anvil's methods are refused unsent. */
+  readonly engine: string | undefined
   readonly rpcUrl: string
   readonly wsUrl: string | undefined
   readonly registry: AbiRegistry
@@ -110,6 +112,7 @@ export function makeTransportHandle(parameters: {
   readonly chain: string
   readonly chainId: number
   readonly family?: Family | undefined
+  readonly engine?: string | undefined
   readonly devnet?: string | undefined
   readonly registry?: AbiRegistry | undefined
   readonly logSize?: number | undefined
@@ -126,6 +129,9 @@ export function makeTransportHandle(parameters: {
 
   const request = (async (args, options) => {
     if (closed) throw new ClientClosedError({ chain: parameters.chain, method: args.method })
+    if (parameters.engine !== undefined && /^(anvil|evm|hardhat|tevm)_/.test(args.method)) {
+      throw new EngineUnsupportedError({ method: args.method, engine: parameters.engine })
+    }
     const done = rpcLog.start(args.method, args.params)
     const key = nextRequest++
     pending.set(key, args.method)
@@ -147,6 +153,7 @@ export function makeTransportHandle(parameters: {
     chain: parameters.chain,
     chainId: parameters.chainId,
     family: parameters.family ?? "ethereum",
+    engine: parameters.engine,
     rpcUrl: parameters.rpcUrl,
     wsUrl: parameters.wsUrl,
     registry: parameters.registry ?? createAbiRegistry(),

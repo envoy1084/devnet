@@ -28,6 +28,28 @@ export class ClientClosedError extends BaseError {
 }
 
 /**
+ * A request for a method the chain's node does not have, such as an anvil cheat on the real Tempo node. It is never
+ * sent.
+ *
+ * @stability unstable
+ * @category errors
+ * @since 0.0.1
+ */
+export class EngineUnsupportedError extends BaseError {
+  override name = "EngineUnsupportedError"
+  readonly method: string
+  readonly engine: string
+
+  constructor(parameters: { readonly method: string; readonly engine: string }) {
+    super(`${parameters.method} is not supported by ${parameters.engine}.`, {
+      details: "the node has no anvil cheats, snapshots or mining control"
+    })
+    this.method = parameters.method
+    this.engine = parameters.engine
+  }
+}
+
+/**
  * A devnet action that could not do what was asked: a transaction that was never mined, an impersonation that
  * failed, or invalid parameters.
  *

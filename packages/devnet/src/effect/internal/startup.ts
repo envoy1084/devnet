@@ -93,11 +93,20 @@ const storesByHandle = new WeakMap<object, Store>()
  */
 export const storeOf = (handle: object): Store | undefined => storesByHandle.get(handle)
 
-const unsupportedIsolation = (devnet: string, method: string) =>
+const unsupportedIsolation = (
+  devnet: string,
+  method: string,
+  engine?: { readonly chain: string; readonly name: string }
+) =>
   new DevnetError.DevnetError({
     module: "Snapshot",
     method,
-    reason: new DevnetError.Unsupported({ capability: method, engine: `attached devnet "${devnet}"` })
+    reason: new DevnetError.Unsupported({
+      capability: method,
+      engine: engine === undefined
+        ? `attached devnet "${devnet}"`
+        : `${engine.name} (chain "${engine.chain}" has no snapshots; isolate tests per file)`
+    })
   })
 
 /**
@@ -436,11 +445,17 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
     for (const participant of instances.get(module.name)!.participants ?? []) yield* registry.register(participant)
   }
 
-  const store = mode._tag === "attach"
+  // A chain on an engine without snapshots (the real Tempo node, Nitro) leaves the devnet without a snapshot store.
+  const engineChain = names
+    .map((name) => ({ chain: name, name: declarations[name]!.backend?.engine ?? "anvil" }))
+    .find((engine) => engine.name !== "anvil")
+  const store = mode._tag === "attach" || engineChain !== undefined
     ? undefined
     : yield* makeStore({ devnet: identifier, registry, chains: storeChains })
   const isolationOf = (method: string) =>
-    store === undefined ? Effect.fail(unsupportedIsolation(identifier, method)) : undefined
+    store === undefined
+      ? Effect.fail(unsupportedIsolation(identifier, method, mode._tag === "attach" ? undefined : engineChain))
+      : undefined
 
   const contracts = new Map<string, Readonly<Record<string, unknown>>>()
   for (const [name, modulesOnChain] of loaded) contracts.set(name, yield* contractsOf(name, modulesOnChain))
@@ -559,8 +574,9 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
     if (instance.services !== undefined) context = Context.merge(context, instance.services)
   }
 
-  // An attached devnet's isolation belongs to the process that started it: its hooks run there.
-  if (mode._tag === "attach") return { handle, context, chains, modules: instances, directory } satisfies Started
+  // An attached devnet's isolation belongs to the process that started it: its hooks run there. A devnet without
+  // snapshots has no baseline to come back to.
+  if (store === undefined) return { handle, context, chains, modules: instances, directory } satisfies Started
   const hooks = yield* Isolation.OnReady
   const runHooks = Effect.forEach(hooks, (hook) => hook(registry), { discard: true })
   yield* runHooks

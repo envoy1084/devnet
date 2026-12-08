@@ -43,14 +43,14 @@ import { fromPlatformError } from "./internal/platformError.ts"
 const ResolvedTypeId = "~devnet/effect/Binary/Resolved"
 
 /**
- * Where a binary was found: an explicit path, its environment variable, Foundry's install directory, `PATH`, or a
- * download.
+ * Where a binary was found: an explicit path, its environment variable, Foundry's install directory, `PATH`, a
+ * download, or a container image.
  *
  * @stability unstable
  * @category models
  * @since 0.0.1
  */
-export type Source = "explicit" | "env" | "foundry" | "path" | "download"
+export type Source = "explicit" | "env" | "foundry" | "path" | "download" | "image"
 
 /**
  * A pinned release to download when no binary is installed, by platform (`darwin-arm64`, `linux-x64`, …).
@@ -120,6 +120,28 @@ export interface Resolved extends Equal.Equal, Pipeable.Pipeable, Inspectable.In
   readonly source: Source
   /** `path:mtime:size`: two values are equal when they name the same file in the same state. */
   readonly identity: string
+}
+
+/**
+ * The program of a container image, as a resolved binary: its path is the image reference and its version the
+ * tag's (`0.0.0` when the tag is not a version).
+ *
+ * @internal
+ */
+export const fromImage = (name: string, image: string): Resolved => {
+  const tag = image.split("@")[0]!.split(":").at(-1) ?? ""
+  const resolved = Object.create(ResolvedProto)
+  resolved.name = name
+  resolved.path = image
+  resolved.version = Result.getOrElse(
+    SemVer.parse(tag.replace(/^v/, "").replace(/-.*$/, "")),
+    () => SemVer.make({ major: 0, minor: 0, patch: 0 })
+  )
+  resolved.versionText = `${name} ${image.split("@")[0]}`
+  resolved.commit = undefined
+  resolved.source = "image"
+  resolved.identity = image
+  return resolved as Resolved
 }
 
 /**

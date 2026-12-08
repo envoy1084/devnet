@@ -55,18 +55,24 @@ export const validateChains = (existing: ChainRecord, added: ChainRecord): Chain
     }
     if (Object.hasOwn(existing, name)) fail(`devnet: chain "${name}" is already declared`)
     if (!isChainConfig(chain)) fail(`devnet: chain "${name}" is not a chain declaration; use ethereum(), opStack(), …`)
-    if (chain.forkOnly && !Source.isFork(chain.source)) {
+    const engine = chain.backend?.engine ?? "anvil"
+    if (chain.forkOnly && engine === "anvil" && !Source.isFork(chain.source)) {
       fail(
         `devnet: chain "${name}" is ${chain.viemChain.name}, which anvil can only fork: pass source: fork({ url }) ` +
           "(Source.fork in devnet/effect)"
       )
+    }
+    const engineChainId = chain.backend?.chainId
+    if (engineChainId !== undefined && chain.chainId !== engineChainId) {
+      fail(`devnet: chain "${name}" runs on ${engine}, whose chain id is always ${engineChainId}; drop chainId`)
     }
   }
   const all = { ...existing, ...added }
   for (const [name, chain] of Object.entries(added)) checkParent(all, name, chain)
   const owners = new Map<number, string>()
   for (const [name, chain] of Object.entries(all)) {
-    if (chain.chainId === undefined) continue
+    // An engine's fixed id cannot be changed, so two chains on it share it.
+    if (chain.chainId === undefined || chain.backend?.chainId !== undefined) continue
     const owner = owners.get(chain.chainId)
     if (owner !== undefined) {
       fail(`devnet: chains "${owner}" and "${name}" both use chain id ${chain.chainId}; give one another chainId`)

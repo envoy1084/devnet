@@ -6,7 +6,9 @@
  * @since 0.0.1
  */
 import { type Address, type Client, type Hex, type LocalAccount, numberToHex } from "viem"
+import { waitForTransactionReceipt } from "viem/actions"
 
+import { DevnetActionError } from "../errors.ts"
 import { request } from "../internal/request.ts"
 
 /**
@@ -239,8 +241,40 @@ export async function fundFeeToken(
     ])
   )
   const balance = current + parameters.amount
+  const engine = (client.transport as { readonly devnet?: { readonly engine?: string | undefined } }).devnet?.engine
+  if (engine === "tempo-node") return fundFromFaucet(client, { token, to: parameters.to, current, target: balance })
   await dealTip20(client, { token, to: parameters.to, amount: balance })
   return { token, balance }
+}
+
+// The real Tempo node has no storage cheats: its faucet sends a fixed amount of every fee token per call, so the
+// balance reaches at least the target.
+async function fundFromFaucet(
+  client: Client,
+  parameters: { readonly token: Address; readonly to: Address; readonly current: bigint; readonly target: bigint }
+): Promise<{ readonly token: Address; readonly balance: bigint }> {
+  const balanceOf = async () =>
+    BigInt(
+      await request<Hex>(client, "eth_call", [
+        { to: parameters.token, data: `${balanceOfSelector}${parameters.to.slice(2).toLowerCase().padStart(64, "0")}` },
+        "latest"
+      ])
+    )
+  let balance = parameters.current
+  while (balance < parameters.target) {
+    const hashes = await request<ReadonlyArray<Hex>>(client, "tempo_fundAddress", [parameters.to])
+    for (const hash of hashes) await waitForTransactionReceipt(client, { hash, pollingInterval: 50 })
+    const funded = await balanceOf()
+    if (funded <= balance) {
+      throw new DevnetActionError({
+        kind: "InvalidParameters",
+        message: `The Tempo node's faucet does not fund ${parameters.token}.`,
+        hint: "it funds the fee tokens 0x20c0…0000 to 0x20c0…0003 and 0x20c0…6a37DA5C996874BE"
+      })
+    }
+    balance = funded
+  }
+  return { token: parameters.token, balance }
 }
 
 /**

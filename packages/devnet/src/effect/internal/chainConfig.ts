@@ -104,7 +104,8 @@ const makeConfig = <F extends FamilyName, Id extends number, Parent extends stri
 ): ChainConfig<F, Id, Parent> => ({
   [ChainConfigTypeId]: ChainConfigTypeId,
   family: definition.name as F,
-  chainId: options.chainId,
+  // An engine that always runs one chain id (the real Tempo node, Nitro) gives it to the chain.
+  chainId: options.chainId ?? (options.backend?.chainId as Id | undefined),
   parent,
   definition,
   hardfork: options.hardfork ?? defaults.hardfork ?? "mainnet",
