@@ -164,6 +164,8 @@ export const decodeFailedOp = (entryPoint: EntryPoint, data: Hex): BundlerRpcErr
     if (decoded.errorName === "FailedOpWithRevert") {
       return failedOp(String(decoded.args?.[1]), decoded.args?.[2] as Hex)
     }
+    // A plain require in the EntryPoint (v0.8+'s "sender has no code" for an undelegated 7702 sender).
+    if (decoded.errorName === "Error") return failedOp(String(decoded.args?.[0]))
   } catch {
     return undefined
   }

@@ -217,7 +217,8 @@ export const make = Effect.fnUntraced(function*(config: Config) {
           yield* validate(client, entryPoint, op, {
             mode: config.validation,
             immediate: true,
-            executor: executor.address
+            executor: executor.address,
+            chainId: config.chainId
           })
           return yield* submit(entryPoint, executor, [{ op, hash }])
         }))
@@ -261,6 +262,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
       mode: config.validation,
       immediate: false,
       executor,
+      chainId: config.chainId,
       queued: before.map((entry) => entry.op)
     })
     const added = add(yield* Ref.get(state), { op, entryPoint, hash, ...validity }, {

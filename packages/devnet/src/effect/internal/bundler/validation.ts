@@ -6,11 +6,19 @@
  * @since 0.0.1
  */
 import * as Effect from "effect/Effect"
-import { type Address, type Client, concat, type Hex, numberToHex } from "viem"
+import { type Address, type Client, concat, getAddress, type Hex, numberToHex } from "viem"
+import { recoverAuthorizationAddress } from "viem/utils"
 
 import { handleOps, type Operation } from "./codec.ts"
 import type { EntryPoint } from "./entryPoints.ts"
-import { type BundlerRpcError, BundlerRpcError as RpcError, codes, failedOp, internal } from "./errors.ts"
+import {
+  type BundlerRpcError,
+  BundlerRpcError as RpcError,
+  codes,
+  failedOp,
+  internal,
+  invalidParams
+} from "./errors.ts"
 import { attempt, request } from "./node.ts"
 import { decodeFailedOp, simulateValidation, type StateOverride } from "./simulation.ts"
 
@@ -41,6 +49,27 @@ export const delegationOverride = (op: Operation): StateOverride | undefined =>
   op.authorization === undefined
     ? undefined
     : { [op.sender]: { code: concat(["0xef0100", op.authorization.address]) } }
+
+/**
+ * The delegation override of a 7702 op whose authorization the chain will accept: signed by the sender, for this chain
+ * (or any), at the sender's next nonce. A bad authorization gives no override, so simulation shows what the
+ * EntryPoint does with an undelegated sender.
+ *
+ * @internal
+ */
+export const checkedDelegation = Effect.fnUntraced(function*(client: Client, op: Operation, chainId: number) {
+  const authorization = op.authorization
+  if (authorization === undefined) return undefined
+  const signer = yield* Effect.tryPromise({
+    try: () => recoverAuthorizationAddress({ authorization } as never),
+    catch: () => invalidParams("eip7702Auth has no valid signature")
+  }).pipe(Effect.orElseSucceed(() => undefined))
+  const nonce = BigInt(yield* request<Hex>(client, "eth_getTransactionCount", [op.sender, "pending"]))
+  const valid = signer !== undefined && getAddress(signer) === getAddress(op.sender) &&
+    (authorization.chainId === 0 || authorization.chainId === chainId) &&
+    BigInt(authorization.nonce) === nonce
+  return valid ? delegationOverride(op) : undefined
+})
 
 /**
  * The chain's pending block: the time and base fee the next bundle will see.
@@ -75,6 +104,7 @@ export const validate = (
     readonly mode: Validation
     readonly immediate: boolean
     readonly executor: Address
+    readonly chainId: number
     readonly queued?: ReadonlyArray<Operation> | undefined
   }
 ): Effect.Effect<Validity, BundlerRpcError> =>
@@ -85,7 +115,7 @@ export const validate = (
         message: "validation \"full\" (ERC-7562) is not supported yet"
       })
     }
-    const stateOverride = delegationOverride(op)
+    const stateOverride = yield* checkedDelegation(client, op, options.chainId)
     let validity: Validity = { validAfter: BigInt(0), validUntil: BigInt(0) }
     if (options.mode === "entrypoint") {
       const simulate = (time?: bigint) =>

@@ -83,6 +83,8 @@ export const decode = (
       if (op.eip7702Auth !== undefined) return Effect.fail(invalidParams("EntryPoint v0.6 takes no eip7702Auth"))
     } else {
       for (const field of ["factory", "paymaster"] as const) {
+        // An EIP-7702 op names its factory with the 0x7702 marker (viem sends it unpadded).
+        if (field === "factory" && typeof op.factory === "string" && /^0x7702(0{36})?$/i.test(op.factory)) continue
         if (op[field] !== undefined && op[field] !== null && !isAddress(String(op[field]), { strict: false })) {
           return Effect.fail(invalidParams(`${field} is not an address`))
         }
