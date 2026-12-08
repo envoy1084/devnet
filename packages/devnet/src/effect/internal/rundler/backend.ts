@@ -19,12 +19,15 @@ import * as Binary from "../../Binary.ts"
 import type * as Bundler from "../../Bundler.ts"
 import type * as Chain from "../../Chain.ts"
 import * as DevnetError from "../../DevnetError.ts"
+import * as Docker from "../../Docker.ts"
 import type * as Isolation from "../../Isolation.ts"
 import * as Readiness from "../../Readiness.ts"
 import * as Rundler from "../../Rundler.ts"
 import * as Sidecar from "../../Sidecar.ts"
 import { makeResyncGate } from "../bundler/resyncGate.ts"
 import { serveRouter } from "../bundler/router.ts"
+import * as Images from "../docker/images.ts"
+import { parseReference } from "../docker/reference.ts"
 
 const failed = (operation: string, description: string, cause?: unknown) =>
   new DevnetError.DevnetError({
@@ -73,26 +76,36 @@ interface Instance {
 
 interface InstanceContext {
   readonly sidecar: Sidecar.Sidecar["Service"]
-  readonly binary: Binary.Resolved
+  /** The binary to run, or none to run the image in a container. */
+  readonly binary: Binary.Resolved | undefined
   readonly chain: Chain.Handle<string, any>
+  /** The chain's URL as Rundler reaches it: from a container, through the host address. */
+  readonly nodeUrl: string
   readonly options: Rundler.Options
 }
+
+// Inside a container the ports are fixed; the published host ports are free ones.
+const containerPorts = { rpc: 3000, metrics: 8080 } as const
 
 const startInstance = Effect.fnUntraced(function*(context: InstanceContext, entryPoint: EntryPoint) {
   const { chain, options } = context
   const signer = keccak256(toHex(`devnet/aa/rundler/${chain.name}/${entryPoint.version}/signer`))
   yield* chain.setBalance({ address: privateKeyToAccount(signer).address, value: parseEther("1000") })
+  const inContainer = context.binary === undefined
+  const reference = parseReference(Images.rundler)
   const spec = (ports: { readonly rpc: number | "allocate"; readonly metrics: number | "allocate" }): Sidecar.Spec => ({
     name: `rundler-${entryPoint.version}`,
     chain: chain.name,
+    image: inContainer ? { name: reference.name, tag: `${reference.tag}@${reference.digest}` } : undefined,
     command: {
-      binary: context.binary,
+      binary: context.binary ?? "",
       args: (allocated) =>
         Rundler.args({
-          nodeUrl: chain.rpcUrl,
+          nodeUrl: context.nodeUrl,
           entryPoints: [`v${entryPoint.version}`],
           rpcPort: allocated["rpc"]!,
           metricsPort: allocated["metrics"]!,
+          host: inContainer ? "0.0.0.0" : undefined,
           options
         }),
       env: Rundler.env({ chainId: chain.chainId, signerKeys: [Redacted.make(signer)], options })
@@ -111,15 +124,18 @@ const startInstance = Effect.fnUntraced(function*(context: InstanceContext, entr
     yield* call(handle.endpoints["rpc"]!, "debug_bundler_setBundlingMode", ["manual"])
     return { scope, handle }
   })
-  let running = yield* run({ rpc: "allocate", metrics: "allocate" })
+  let running = yield* run(inContainer ? containerPorts : { rpc: "allocate", metrics: "allocate" })
   yield* Effect.addFinalizer(() => Effect.suspend(() => Scope.close(running.scope, Exit.void)))
-  const ports = { rpc: running.handle.ports["rpc"]!, metrics: running.handle.ports["metrics"]! }
-  const url = running.handle.endpoints["rpc"]!
-  const chainId = Number(yield* call(url, "eth_chainId"))
+  // A restart reuses the ports, so the router's URL stays; a container publishes new host ports, read again.
+  const ports = inContainer
+    ? containerPorts
+    : { rpc: running.handle.ports["rpc"]!, metrics: running.handle.ports["metrics"]! }
+  const url = () => running.handle.endpoints["rpc"]!
+  const chainId = Number(yield* call(url(), "eth_chainId"))
   if (chainId !== chain.chainId) return yield* failed("start", `serves chain ${chainId}, not ${chain.chainId}`)
   const instance: Instance = {
     entryPoint,
-    url: () => url,
+    url,
     restart: Effect.gen(function*() {
       yield* Scope.close(running.scope, Exit.void)
       running = yield* run(ports)
@@ -141,24 +157,35 @@ export const start = (
     const { chain } = input
     const sidecar = yield* Effect.serviceOption(Sidecar.Sidecar)
     const binaries = yield* Effect.serviceOption(Binary.Binary)
-    if (Option.isNone(sidecar) || Option.isNone(binaries)) {
+    const docker = yield* Effect.serviceOption(Docker.Docker)
+    const inContainer = options.runtime === "docker"
+    if (Option.isNone(sidecar) || (!inContainer && Option.isNone(binaries))) {
       return yield* unsupported(
         "bundler:rundler",
         "a devnet without the Sidecar and Binary services; provide Sidecar.layerProcess"
       )
     }
+    if (inContainer && Option.isNone(docker)) {
+      return yield* unsupported(
+        "bundler:rundler",
+        "runtime docker without the Docker service; provide Docker.layer() and Container.layerSidecar()"
+      )
+    }
     if (chain.family === "tempo" || chain.family === "monad") {
       return yield* unsupported("bundler:rundler", `${chain.family} chains in this release`)
     }
-    const binary = yield* binaries.value.resolve(Binary.rundler, {
+    const binary = inContainer ? undefined : yield* Option.getOrThrow(binaries).resolve(Binary.rundler, {
       explicit: options.binary?.path,
       // Choosing Rundler is the opt-in to its pinned, checksummed download.
       allowDownload: true
     })
+    const nodeUrl = Option.isSome(docker) && inContainer
+      ? yield* Docker.fromContainers(chain.rpcUrl).pipe(Effect.provideService(Docker.Docker, docker.value))
+      : chain.rpcUrl
     const head: bigint = yield* chain.use((client) => client.getBlockNumber() as Promise<bigint>)
     if (head < BigInt(minimumHead)) yield* chain.mine({ blocks: minimumHead - Number(head) })
 
-    const context: InstanceContext = { sidecar: sidecar.value, binary, chain, options }
+    const context: InstanceContext = { sidecar: sidecar.value, binary, chain, nodeUrl, options }
     const instances = yield* Effect.forEach(input.entryPoints, (entryPoint) => startInstance(context, entryPoint), {
       concurrency: "unbounded"
     })

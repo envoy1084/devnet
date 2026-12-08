@@ -31,6 +31,11 @@ export interface Options {
   readonly version?: "0.11.0" | undefined
   /** A Rundler binary to use instead of `DEVNET_RUNDLER_BINARY` or the download. */
   readonly binary?: { readonly path: string } | undefined
+  /**
+   * `"binary"` (default) runs the binary as a local process; `"docker"` runs the pinned image, through
+   * `Container.layerSidecar` and the `Docker` service, reaching the chain from the container.
+   */
+  readonly runtime?: "binary" | "docker" | undefined
   /** ERC-7562 validation (`true` by default; anvil 1.10's JS tracer runs it). `false` passes `--unsafe`. */
   readonly safeMode?: boolean | undefined
   /** After the devnet reverts: `"restart"` (default) starts new Rundlers; `"clear"` only clears their pools. */
@@ -56,6 +61,8 @@ export interface ArgsInput {
   readonly entryPoints: ReadonlyArray<string>
   readonly rpcPort: number
   readonly metricsPort: number
+  /** The address RPC and metrics bind; `127.0.0.1` by default, `0.0.0.0` inside a container. */
+  readonly host?: string | undefined
   readonly options: Options
 }
 
@@ -115,13 +122,13 @@ export const args = (input: ArgsInput): ReadonlyArray<string> => {
     "--enabled_entry_points",
     input.entryPoints.join(","),
     "--rpc.host",
-    "127.0.0.1",
+    input.host ?? "127.0.0.1",
     "--rpc.port",
     String(input.rpcPort),
     "--rpc.api",
     "eth,rundler,debug",
     "--metrics.host",
-    "127.0.0.1",
+    input.host ?? "127.0.0.1",
     "--metrics.port",
     String(input.metricsPort),
     "--max_verification_gas",

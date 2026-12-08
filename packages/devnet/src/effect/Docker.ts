@@ -20,6 +20,7 @@ import type * as Path from "effect/Path"
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import type * as Redacted from "effect/Redacted"
 import * as Result from "effect/Result"
+import type * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import * as Os from "node:os"
 
@@ -28,6 +29,7 @@ import { makeEndpoints } from "./internal/docker/client.ts"
 import { lines } from "./internal/docker/demux.ts"
 import { makeEngine } from "./internal/docker/engine.ts"
 import { labelsFor } from "./internal/docker/labels.ts"
+import { relay } from "./internal/docker/relay.ts"
 import { candidates, contextHost, runtimeOf } from "./internal/docker/socket.ts"
 import { sweep as sweepStale } from "./internal/docker/sweep.ts"
 import { negotiate } from "./internal/docker/version.ts"
@@ -563,3 +565,39 @@ export const hostAddress: Effect.Effect<string, DevnetError.DevnetError, Docker>
   const bridge = yield* docker.inspectNetwork("bridge")
   return bridge.IPAM?.Config?.find((config) => config.Gateway !== undefined)?.Gateway ?? "host.docker.internal"
 })
+
+/**
+ * A URL of a server on this host (such as a chain's `rpcUrl` on `127.0.0.1`) as containers reach it, valid until the
+ * scope closes.
+ *
+ * **Details**
+ *
+ * On Docker Desktop, OrbStack, Colima and Rancher Desktop the host becomes `host.docker.internal`. On a Linux
+ * engine, where that name reaches the bridge gateway and a loopback server is not listening, devnet relays a free
+ * port of the gateway address to the server's port for as long as the scope lives.
+ *
+ * **Example** (A container calling a chain on the host)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Docker } from "devnet/effect"
+ *
+ * declare const rpcUrl: string
+ *
+ * const program = Effect.scoped(Effect.gen(function*() {
+ *   const url = yield* Docker.fromContainers(rpcUrl) // "http://host.docker.internal:8545" on Docker Desktop
+ * }))
+ * ```
+ *
+ * @stability experimental
+ * @category host access
+ * @since 0.0.1
+ */
+export const fromContainers = (url: string): Effect.Effect<string, DevnetError.DevnetError, Docker | Scope.Scope> =>
+  Effect.gen(function*() {
+    const original = new URL(url)
+    const address = yield* hostAddress
+    const port = Number(original.port || (original.protocol === "https:" ? 443 : 80))
+    const reached = address === "host.docker.internal" ? port : yield* relay(address, port)
+    return url.replace(original.host, `${address}:${reached}`)
+  })
