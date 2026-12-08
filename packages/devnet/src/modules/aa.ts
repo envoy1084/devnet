@@ -43,7 +43,7 @@ import * as SetupModule from "../effect/SetupModule.ts"
 import * as Catalogue from "./internal/aa/catalogue.ts"
 import { Options } from "./internal/aa/options.ts"
 import { setup } from "./internal/aa/setup.ts"
-import { start } from "./internal/aa/start.ts"
+import { attach, start } from "./internal/aa/start.ts"
 
 /**
  * An ERC-4337 EntryPoint version.
@@ -296,8 +296,11 @@ export interface AaPaymaster {
   readonly transport: Transport
   readonly addresses: Readonly<Partial<Record<EntryPointVersion, Address>>>
   readonly client: () => PaymasterClient
-  /** Replaces the policy with the same id, or adds one. */
-  readonly setPolicy: (policy: Policy) => Effect.Effect<void>
+  /**
+   * Replaces the policy with the same id, or adds one. In a test worker attached to the devnet the paymaster runs in
+   * the main process, so a policy with a `sponsor` function fails with `Unsupported` there.
+   */
+  readonly setPolicy: (policy: Policy) => Effect.Effect<void, DevnetError.DevnetError>
 }
 
 /**
@@ -461,8 +464,8 @@ const factory = SetupModule.define<AaContribution>()({
   options: Options,
   setup: (ctx, options) => setup(ctx as never, options) as unknown as Effect.Effect<Data, DevnetError.DevnetError>,
   start,
-  // Workers run their own in-process bundler and server: nothing is shared but the chain.
-  attach: (context, options) => start(context, options)
+  // Workers use the bundler and paymaster the main process serves, so their state is reverted with the chains.
+  attach
 })
 
 /**

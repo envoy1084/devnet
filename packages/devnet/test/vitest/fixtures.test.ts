@@ -47,3 +47,14 @@ describe("DevnetTest with the plugin", () => {
     assert.include(failed.annotations.find((annotation) => annotation.type === "devnet")?.message, "eth_blockNumber")
   })
 })
+
+describe("aa under the plugin", () => {
+  it("shares the main process's bundler and paymaster, whose policies end with each test", async () => {
+    const { records, tests } = await runFixture("aa")
+    const record = (name: string) => records.find((entry) => entry.test === name)!
+
+    assert.deepStrictEqual(tests.map((test) => test.state), ["pass", "pass"])
+    assert.include(record("refused").refused, "devnet")
+    assert.isTrue(record("sponsored").success)
+  })
+})

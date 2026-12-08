@@ -9,16 +9,22 @@ import { createBundlerClient, createPaymasterClient, type SmartAccount } from "v
 
 import type * as Bundler from "../../../effect/Bundler.ts"
 import type * as Chain from "../../../effect/Chain.ts"
+import type * as DevnetError from "../../../effect/DevnetError.ts"
 import type { ModuleRunner } from "../../../effect/internal/moduleTypes.ts"
 import type { AccountHelpers } from "./accounts/helpers.ts"
 import type * as Policies from "./paymaster/policies.ts"
-import type * as Paymaster from "./paymaster/server.ts"
 import type { Sponsor, UserOperations } from "./userOperations.ts"
 
-/** @internal */
-export type PaymasterState = Effect.Success<ReturnType<typeof Paymaster.make>> & {
+/**
+ * The paymaster as the chain's fields see it: the in-process one, or a client on the main process's.
+ *
+ * @internal
+ */
+export interface PaymasterState {
   readonly url: string
+  readonly transport: Transport
   readonly addresses: Readonly<Record<string, Address>>
+  readonly setPolicy: (policy: Policies.Policy) => Effect.Effect<void, DevnetError.DevnetError>
 }
 
 /** @internal */

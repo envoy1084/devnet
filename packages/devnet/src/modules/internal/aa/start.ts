@@ -13,14 +13,15 @@ import type { SmartAccount } from "viem/account-abstraction"
 
 import * as Bundler from "../../../effect/Bundler.ts"
 import * as DevnetError from "../../../effect/DevnetError.ts"
-import type { ModuleInstance, ModuleRuntimeContext } from "../../../effect/internal/moduleTypes.ts"
+import type { ManifestEntry, ModuleInstance, ModuleRuntimeContext } from "../../../effect/internal/moduleTypes.ts"
 import type * as Isolation from "../../../effect/Isolation.ts"
 import { accountHelpers } from "./accounts/helpers.ts"
 import type { EntryPointVersion } from "./catalogue.ts"
 import { topUp } from "./deposits.ts"
 import { defaultDeposit, defaultThreshold, type Options, paymasterOptions } from "./options.ts"
-import { chainFields, type ChainState, clientOf } from "./outputs.ts"
+import { chainFields, type ChainState, clientOf, type PaymasterState } from "./outputs.ts"
 import * as Paymaster from "./paymaster/server.ts"
+import { type AaEntry, controlRoutes, remoteBundler, remotePaymaster } from "./remote.ts"
 import { serve } from "./server.ts"
 import { selectionOf } from "./setup.ts"
 import { type Sponsor, userOperations } from "./userOperations.ts"
@@ -48,28 +49,95 @@ export const bundlerDeclaration = (
   return Bundler.isDeclaration(value) ? Effect.succeed(value) : Effect.fail(invalidBundler(value))
 }
 
+interface ChainData {
+  readonly entryPoints: Readonly<Record<string, { readonly address: Address }>>
+  readonly paymasters: Readonly<Record<string, Address>>
+  readonly addresses: Readonly<Record<string, Address>>
+}
+
+// The chain's state from its bundler and paymaster, wherever they run.
+const chainState = (
+  context: ModuleRuntimeContext,
+  options: Options,
+  name: string,
+  parts: {
+    readonly started: Bundler.Started | undefined
+    readonly kind: Bundler.Kind
+    readonly url: string
+    readonly paymaster: PaymasterState | undefined
+  }
+): ChainState => {
+  const { accounts, versions } = selectionOf(options)
+  const chain = context.chain(name)
+  const data = context.outputs("aa", name) as ChainData
+  const paymasterConfig = paymasterOptions(options)
+  const entryPoints = entryPointsOf(versions, data)
+  const deposit = {
+    amount: paymasterConfig?.deposit?.initial ?? defaultDeposit,
+    threshold: paymasterConfig?.deposit?.threshold ?? defaultThreshold
+  }
+  const upkeep = parts.paymaster === undefined ? Effect.void : chain.use(async (client) => {
+    for (const { address, version } of entryPoints) {
+      const account = data.paymasters[version]
+      if (account !== undefined) await topUp(client, { entryPoint: address, version, account, ...deposit })
+    }
+  })
+  const { started } = parts
+  // The client needs the finished state (for its paymaster), and the state holds the operations that use the client.
+  let state: ChainState | undefined
+  const client = started === undefined
+    ? undefined
+    : (clientOptions: { readonly account: SmartAccount; readonly sponsor?: Sponsor | undefined }) =>
+      clientOf(state!, started)(clientOptions)
+  state = {
+    chain,
+    kind: parts.kind,
+    started,
+    url: parts.url,
+    paymaster: parts.paymaster,
+    accounts: accountHelpers({ chain, versions, accounts, addresses: data.addresses }),
+    operations: userOperations({
+      chain,
+      client,
+      flush: started?.flush ?? Effect.void,
+      senderCreators: Object.fromEntries(
+        versions.map((version) => [version, data.addresses[`entrypoint@${version}/senderCreator`]!])
+      )
+    }),
+    upkeep
+  }
+  return state
+}
+
+const entryPointsOf = (versions: ReadonlyArray<EntryPointVersion>, data: ChainData) =>
+  versions.map((version) => ({ version, address: data.entryPoints[version]!.address }))
+
+const instanceOf = (
+  states: ReadonlyMap<string, ChainState>,
+  extra: Pick<ModuleInstance, "participants" | "manifest">
+): ModuleInstance => ({
+  chain: (name) => chainFields(states.get(name)!, undefined),
+  promise: (name, run) => chainFields(states.get(name)!, run),
+  ...extra
+})
+
 /**
- * Starts the bundler and the server on each of the module's chains.
+ * Starts the bundler, the paymaster and the server on each of the module's chains, and records their URLs for
+ * workers.
  *
  * @internal
  */
 export const start = Effect.fnUntraced(function*(context: ModuleRuntimeContext, options: Options) {
-  const { accounts, versions } = selectionOf(options)
+  const { versions } = selectionOf(options)
   const declaration = yield* bundlerDeclaration(options.bundler)
   const paymasterConfig = paymasterOptions(options)
   const states = new Map<string, ChainState>()
+  const entries = new Map<string, AaEntry>()
   const participants: Array<Isolation.Participant> = []
   for (const name of context.chains) {
     const chain = context.chain(name)
-    const data = context.outputs("aa", name) as {
-      readonly entryPoints: Readonly<Record<string, { readonly address: Address }>>
-      readonly paymasters: Readonly<Record<string, Address>>
-      readonly addresses: Readonly<Record<string, Address>>
-    }
-    const entryPoints = versions.map((version: EntryPointVersion) => ({
-      version,
-      address: data.entryPoints[version]!.address
-    }))
+    const data = context.outputs("aa", name) as ChainData
+    const entryPoints = entryPointsOf(versions, data)
     const routes: Array<Layer.Layer<never, never, HttpRouter.HttpRouter>> = []
     let started: Bundler.Started | undefined
     if (declaration !== undefined) {
@@ -77,6 +145,7 @@ export const start = Effect.fnUntraced(function*(context: ModuleRuntimeContext, 
       started = yield* backend.start({ chain, entryPoints, options: declaration.options })
       if (started.routes !== undefined) routes.push(started.routes("/bundler"))
       if (started.participant !== undefined) participants.push(started.participant)
+      routes.push(controlRoutes(started))
     }
     const paymaster = paymasterConfig === undefined ? undefined : yield* Paymaster.make({
       chain,
@@ -90,48 +159,72 @@ export const start = Effect.fnUntraced(function*(context: ModuleRuntimeContext, 
       participants.push(paymaster.participant)
     }
     const base = yield* serve(routes)
-    const paymasterState = paymaster === undefined
-      ? undefined
-      : { ...paymaster, url: `${base}/paymaster`, addresses: data.paymasters }
-    const deposit = {
-      amount: paymasterConfig?.deposit?.initial ?? defaultDeposit,
-      threshold: paymasterConfig?.deposit?.threshold ?? defaultThreshold
+    const url = started?.url ?? `${base}/bundler`
+    const paymasterState: PaymasterState | undefined = paymaster === undefined ? undefined : {
+      url: `${base}/paymaster`,
+      transport: paymaster.transport,
+      addresses: data.paymasters,
+      setPolicy: paymaster.setPolicy
     }
-    const upkeep = paymasterState === undefined ? Effect.void : chain.use(async (client) => {
-      for (const { address, version } of entryPoints) {
-        const account = data.paymasters[version]
-        if (account !== undefined) await topUp(client, { entryPoint: address, version, account, ...deposit })
-      }
+    states.set(
+      name,
+      chainState(context, options, name, {
+        started,
+        kind: declaration?.kind ?? "dev",
+        url,
+        paymaster: paymasterState
+      })
+    )
+    entries.set(name, {
+      base,
+      bundler: started === undefined ? undefined : url,
+      paymaster: paymasterState?.url,
+      kind: declaration?.kind ?? "dev"
     })
-    // The client needs the finished state (for its paymaster), and the state holds the operations that use the client.
-    let state: ChainState | undefined
-    const client = started === undefined
-      ? undefined
-      : (clientOptions: { readonly account: SmartAccount; readonly sponsor?: Sponsor | undefined }) =>
-        clientOf(state!, started)(clientOptions)
-    state = {
-      chain,
-      kind: declaration?.kind ?? "dev",
-      started,
-      url: started?.url ?? `${base}/bundler`,
-      paymaster: paymasterState,
-      accounts: accountHelpers({ chain, versions, accounts, addresses: data.addresses }),
-      operations: userOperations({
-        chain,
-        client,
-        flush: started?.flush ?? Effect.void,
-        senderCreators: Object.fromEntries(
-          versions.map((version) => [version, data.addresses[`entrypoint@${version}/senderCreator`]!])
-        )
-      }),
-      upkeep
-    }
-    states.set(name, state)
   }
-  const stateOf = (name: string) => states.get(name)!
-  return {
-    chain: (name) => chainFields(stateOf(name), undefined),
-    promise: (name, run) => chainFields(stateOf(name), run),
-    participants
-  } satisfies ModuleInstance
+  return instanceOf(states, { participants, manifest: (name) => ({ ...entries.get(name)! }) })
+})
+
+/**
+ * Builds the same fields in a worker on the bundler and paymaster the main process serves: nothing starts, and their
+ * state is reverted with the chains by the process that owns them.
+ *
+ * @internal
+ */
+export const attach = Effect.fnUntraced(function*(
+  context: ModuleRuntimeContext,
+  options: Options,
+  entries: Readonly<Record<string, ManifestEntry>>
+) {
+  const { versions } = selectionOf(options)
+  const states = new Map<string, ChainState>()
+  for (const name of context.chains) {
+    const entry = entries[name] as unknown as AaEntry | undefined
+    if (entry === undefined || entry.base === undefined) {
+      return yield* new DevnetError.DevnetError({
+        module: "aa",
+        method: "attach",
+        reason: new DevnetError.ModuleFailed({
+          module: "aa",
+          chain: name,
+          phase: "Attach",
+          cause: new Error("the manifest has no aa entry for this chain; restart the run")
+        })
+      })
+    }
+    const data = context.outputs("aa", name) as ChainData
+    const started = entry.bundler === undefined
+      ? undefined
+      : remoteBundler({ ...entry, bundler: entry.bundler }, entryPointsOf(versions, data))
+    states.set(
+      name,
+      chainState(context, options, name, {
+        started,
+        kind: entry.kind,
+        url: entry.bundler ?? `${entry.base}/bundler`,
+        paymaster: entry.paymaster === undefined ? undefined : remotePaymaster(entry.paymaster, data.paymasters)
+      })
+    )
+  }
+  return instanceOf(states, {})
 })

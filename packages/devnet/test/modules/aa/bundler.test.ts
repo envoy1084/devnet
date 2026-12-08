@@ -116,18 +116,37 @@ describe("aa bundler", () => {
           assert.deepStrictEqual(after, [])
         }))
 
-      it.effect("starts its own bundler and server in a worker, without setup", () =>
+      it.effect("uses the main process's bundler and paymaster in a worker, without setup", () =>
         Effect.gen(function*() {
           const shared = yield* Devnet.chain(Local, "app")
           const manifest = structuredClone(yield* Devnet.describe(Local))
           const block = yield* shared.use((client) => client.getBlockNumber())
+          const snapshot = yield* Snapshot.take(Local)
           const worker = yield* Effect.gen(function*() {
             const app = yield* Devnet.chain(Local, "app")
-            return { url: app.aa.bundler!.url, entryPoint: app.aa.entryPoints["0.7"].address }
+            yield* app.aa.bundler!.flush
+            yield* app.aa.paymaster!.setPolicy({ id: "devnet", sponsor: "never" })
+            const refused = yield* Effect.flip(app.aa.paymaster!.setPolicy({ id: "custom", sponsor: () => true }))
+            return {
+              url: app.aa.bundler!.url,
+              paymaster: app.aa.paymaster!.url,
+              entryPoint: app.aa.entryPoints["0.7"].address,
+              refused
+            }
           }).pipe(Effect.provide(Devnet.layerAttach(Local, manifest)))
+          const sponsored = yield* shared.use(async (client) => {
+            const account = await simpleAccount(client, "0.7", privateKeyToAccount(`0x${"a5".padStart(64, "0")}`))
+            return shared.aa.bundler!.client({ account, sponsor: true }).prepareUserOperation({
+              calls: [{ to: recipient, value: BigInt(0) }]
+            }).then(() => undefined, (error: Error) => error.message)
+          })
+          yield* Snapshot.revert(Local, snapshot)
 
-          assert.notStrictEqual(worker.url, shared.aa.bundler!.url)
+          assert.strictEqual(worker.url, shared.aa.bundler!.url)
+          assert.strictEqual(worker.paymaster, shared.aa.paymaster!.url)
           assert.strictEqual(worker.entryPoint, entryPointAddresses["0.7"])
+          assert.strictEqual(worker.refused.reason._tag, "Unsupported")
+          assert.include(sponsored, "devnet")
           assert.strictEqual(yield* shared.use((client) => client.getBlockNumber()), block)
         }))
     }

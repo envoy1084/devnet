@@ -798,8 +798,9 @@ annotation and the slot log. This repository runs its own fixture suite that way
   (functions, class instances).
 - Several Vitest projects each start their own slots: cores are shared, so lower `slots` per
   project.
-- Module servers (the dev bundler and paymaster of `aa`) are started again in each worker that
-  attaches, so their state is the worker's own and is not reverted between tests yet.
+- `aa`'s bundler and paymaster run in the main process; workers use them over HTTP. A paymaster
+  policy with a `sponsor` function cannot cross processes, so `setPolicy` with one fails with
+  `Unsupported` in a worker: use `"always"`/`"never"` with `senders` and `maxOps`.
 
 ## Errors
 

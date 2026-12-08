@@ -254,6 +254,16 @@ export const make = Effect.fnUntraced(function*(input: Input) {
             }))
           }
         })
+      // Sets a policy from another process (a test worker attached to this devnet); data policies only.
+      case "devnet_setPolicy":
+        return Effect.gen(function*() {
+          const policy = params[0] as Policies.Policy | undefined
+          if (!isObject(policy) || typeof policy.id !== "string" || typeof policy.sponsor !== "string") {
+            return yield* invalidParams("paymaster: devnet_setPolicy takes { id, sponsor: \"always\" | \"never\" }")
+          }
+          yield* policies.set(policy)
+          return null
+        })
       default:
         return Effect.fail(new BundlerRpcError({ code: -32601, message: `paymaster: no method ${method}` }))
     }

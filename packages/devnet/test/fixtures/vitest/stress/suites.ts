@@ -1,5 +1,6 @@
 import { devnetTest } from "devnet/vitest"
 import { encodeFunctionData } from "viem"
+import { privateKeyToAccount } from "viem/accounts"
 import { expect } from "vitest"
 
 import { counterAbi, counterBytecode } from "../../contracts/counter.ts"
@@ -74,7 +75,7 @@ export const accounts = () => {
     test(`funds the test's account ${index}`, async ({ l1, op, account }) => {
       expect(await l1.client.getBalance({ address: account.address })).toBe(10n ** 20n)
       expect(await op.client.getBalance({ address: account.address })).toBe(10n ** 20n)
-      expect(await l1.client.getBlockNumber()).toBe(0n)
+      expect(await l1.client.getTransactionCount({ address: account.address })).toBe(0)
     })
   }
 }
@@ -86,6 +87,23 @@ export const isolatedFile = () => {
     own(`warps its own devnet ${index}`, async ({ devnet, l1 }) => {
       await devnet.clock.advance("365 days")
       expect(await l1.client.getBlockNumber()).toBeGreaterThan(0n)
+    })
+  }
+}
+
+/** Sponsored user operations through the main process's bundler and paymaster. */
+export const userOperations = () => {
+  for (const index of tests) {
+    test(`sends a user operation ${index}`, async ({ l1 }) => {
+      const owner = privateKeyToAccount(`0x${(0x5000 + index).toString(16).padStart(64, "0")}`)
+      const account = await l1.aa.accounts.simple({ owner })
+      const { receipt } = await l1.aa.sendUserOperation({
+        account,
+        calls: [{ to: holder, value: 0n }],
+        sponsor: true
+      })
+      expect(receipt.success).toBe(true)
+      expect(await l1.aa.bundler!.client({ account }).request({ method: "eth_supportedEntryPoints" })).toHaveLength(1)
     })
   }
 }
