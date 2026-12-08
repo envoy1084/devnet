@@ -1,0 +1,160 @@
+# devnet/effect/Module
+
+Process modules: processes that run next to a devnet's chains, such as a bundler, a relayer or an indexer.
+
+A module is defined once with `Module.define<Contribution>()({ name, start })` and enabled on chains with its
+options (`devnet.enable(indexer({ chains: ["app"], … }))`). It starts after its chains and the modules it depends
+on, and contributes fields to its chains' handles, services, isolation participants, logs and manifest entries.
+The `Contribution` type says what the fields are, so `handle.app.indexer` is typed.
+
+```ts
+import { Module } from "devnet/effect"
+```
+
+Since 0.0.1. Stability: unstable.
+
+## Constructors
+
+### define
+
+Since 0.0.1. Stability: unstable.
+
+Defines a process module.
+
+**Details**
+
+`start` runs in a scope that lives as long as the devnet: processes it starts there stop with it. It returns an
+`Instance`: `chain(name)` gives the fields added to each of its chains' handles. `attach`, when given, builds the
+same instance in a worker from the manifest entries `manifest` returned, without starting anything; a module
+without it cannot be attached to.
+
+```ts
+declare function define<C extends ModuleTypes.Contribution>(): <
+  const Name extends string,
+  Options = {},
+  const Caps extends Capability = never,
+  R = never
+>(
+  spec: {
+    readonly name: Name
+    readonly identifier?: string | undefined
+    readonly requires?: ReadonlyArray<Caps> | undefined
+    readonly dependsOn?: ReadonlyArray<{ readonly name: string }> | undefined
+    readonly start?:
+      | ((
+        context: ModuleTypes.ModuleRuntimeContext,
+        options: Options
+      ) => Effect<ModuleTypes.ModuleInstance, DevnetError, Scope | R>)
+      | undefined
+    readonly attach?:
+      | ((
+        context: ModuleTypes.ModuleRuntimeContext,
+        options: Options,
+        entries: Readonly<Record<string, ModuleTypes.ManifestEntry>>
+      ) => Effect<ModuleTypes.ModuleInstance, DevnetError, Scope>)
+      | undefined
+  }
+) => <const Chains extends string, const O extends Options>(
+  options: O & { readonly chains: ReadonlyArray<Chains> }
+) => ModuleTypes.ProcessModule<Name, C, Chains, O, Caps, R>
+```
+
+**Example** (A module that adds a field to its chains)
+
+```ts
+import { Module } from "devnet/effect"
+import { Effect } from "effect"
+
+interface Greeter extends Module.Contribution {
+  readonly effect: { readonly greeting: string }
+  readonly promise: { readonly greeting: string }
+}
+
+export const greeter = Module.define<Greeter>()({
+  name: "greeter",
+  start: (context, options: { readonly word: string }) =>
+    Effect.succeed({ chain: (chain) => ({ greeting: `${options.word}, ${chain}` }) })
+})
+```
+
+## Guards
+
+### isModule
+
+Since 0.0.1. Stability: unstable.
+
+Checks whether a value is a module (a process module or a setup module).
+
+```ts
+declare function isModule(u: unknown): u is ModuleTypes.AnyModule
+```
+
+## Models
+
+### Contribution
+
+Since 0.0.1. Stability: unstable.
+
+What a module adds to the types of its chains' handles, as a type-level function of the devnet, the chain and the
+options (`this["Chain"]`, `this["Options"]`): `effect` for the Effect handle, `promise` for the Promise one.
+
+```ts
+type Contribution = ModuleTypes.Contribution
+```
+
+### Instance
+
+Since 0.0.1. Stability: unstable.
+
+What a started module gives the devnet.
+
+```ts
+type Instance = ModuleTypes.ModuleInstance
+```
+
+### ManifestEntry
+
+Since 0.0.1. Stability: unstable.
+
+What a module records about itself on one chain, for workers that attach.
+
+```ts
+type ManifestEntry = ModuleTypes.ManifestEntry
+```
+
+### Module
+
+Since 0.0.1. Stability: unstable.
+
+A process module enabled on some chains, with its options.
+
+```ts
+type Module<
+  Name extends string = string,
+  C extends ModuleTypes.Contribution = ModuleTypes.Contribution,
+  Chains extends string = string,
+  Options = unknown,
+  Caps extends Capability = never,
+  R = never
+> = ModuleTypes.ProcessModule<Name, C, Chains, Options, Caps, R>
+```
+
+### Runner
+
+Since 0.0.1. Stability: unstable.
+
+Runs an effect for a module's Promise field, under the Promise handle's rejection contract.
+
+```ts
+type Runner = ModuleTypes.ModuleRunner
+```
+
+### StartContext
+
+Since 0.0.1. Stability: unstable.
+
+What a module gets when it starts.
+
+```ts
+type StartContext = ModuleTypes.ModuleRuntimeContext
+```

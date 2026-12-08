@@ -1,0 +1,178 @@
+# devnet/promise/types
+
+The types of the Promise handles.
+
+```ts
+import { … } from "devnet/promise/types"
+```
+
+Since 0.0.1. Stability: unstable.
+
+## Models
+
+### CallOptions
+
+Since 0.0.1. Stability: unstable.
+
+The trailing options of every async member: `signal` aborts the call, which then rejects with `signal.reason`.
+
+```ts
+interface CallOptions {
+  readonly signal?: AbortSignal | undefined
+}
+```
+
+### ChainHandle
+
+Since 0.0.1. Stability: unstable.
+
+A chain of a running devnet: its viem client and details, and Promise verbs for the anvil operations tests use
+most.
+
+**Details**
+
+`client`, `chain`, `transport` and `accounts` are the same objects as on the Effect handle. Every async member
+rejects with a `DevnetError` (`isDevnetError(error)`, then `error.reason._tag`), with `signal.reason` when its
+signal aborts, and with reason `Disposed` after the devnet stopped; the client's own calls reject with viem's
+errors, and with `ClientClosedError` after the devnet stopped.
+
+```ts
+interface ChainHandle<out Name extends string = string, out Client = DevnetClient> {
+  readonly name: Name
+  readonly devnet: string
+  readonly chainId: number
+  readonly family: FamilyName
+  readonly hardfork: string
+  readonly parent: string | undefined
+  readonly chain: ViemChain
+  readonly client: Client
+  readonly transport: TransportHandle
+  readonly rpcUrl: string
+  readonly wsUrl: string
+  readonly accounts: ReadonlyArray<PrivateKeyAccount>
+  readonly logs: (options?: CallOptions) => AsyncIterable<Logs.LogLine>
+  readonly status: (options?: CallOptions) => Promise<Chain.Status>
+  readonly restart: (options?: CallOptions) => Promise<void>
+  readonly use: <A>(
+    f: (client: Client, signal: AbortSignal) => PromiseLike<A>,
+    options?: CallOptions
+  ) => Promise<A>
+  readonly mine: (
+    params?: { readonly blocks?: number | undefined; readonly interval?: number | undefined },
+    options?: CallOptions
+  ) => Promise<void>
+  readonly setBalance: (
+    params: { readonly address: Address; readonly value: bigint },
+    options?: CallOptions
+  ) => Promise<void>
+  readonly impersonate: (
+    params: { readonly address: Address; readonly lendEther?: bigint | undefined },
+    options?: CallOptions
+  ) => Promise<JsonRpcAccount & AsyncDisposable>
+  readonly fund: (
+    params: {
+      readonly address: Address
+      readonly ether?: bigint | undefined
+      readonly tokens?: Readonly<Record<Address, bigint>> | undefined
+      readonly mine?: boolean | undefined
+    },
+    options?: CallOptions
+  ) => Promise<void>
+  readonly setAllowance: (
+    params: { readonly token: Address; readonly owner: Address; readonly spender: Address; readonly amount: bigint },
+    options?: CallOptions
+  ) => Promise<void>
+  readonly dealErc20: (
+    params: { readonly token: Address; readonly to: Address; readonly amount: bigint },
+    options?: CallOptions
+  ) => Promise<void>
+  readonly send: (request: SendParameters, options?: CallOptions) => Promise<SendReturnType>
+  readonly simulateAt: <const calls extends ReadonlyArray<unknown>>(
+    options: SimulateAtOptions<calls>,
+    callOptions?: CallOptions
+  ) => Promise<SimulateAtResult<calls>>
+  readonly deploy: <const abi extends Abi>(
+    parameters: DeployArtifactParameters<abi>,
+    options?: CallOptions
+  ) => Promise<DeployArtifactReturnType<abi, ViemClient>>
+  readonly label: (
+    parameters: { readonly address: Address; readonly label: string; readonly abi?: Abi | undefined },
+// … 5 more lines
+```
+
+**Members**
+
+- `logs`: The node's log lines: the buffered ones, then new ones, until the devnet stops or `signal` aborts.
+- `restart`: Restarts the node on the same port; the client keeps working. Counterpart: `Chain.Handle.restart`.
+- `use`: Runs viem calls with a client bound to the call's signal, so aborting stops its requests and polling.
+- `mine`: Mines `blocks` blocks (1 by default), `interval` seconds apart (0 by default).
+- `impersonate`: Impersonates an address until the returned account is disposed (`await using`) or the devnet stops. With
+  `lendEther`, its balance is topped up meanwhile and set back exactly afterwards.
+- `fund`: Funds an address without a transaction: `ether`, and exact `tokens` balances. Counterpart: `Chain.Handle.fund`.
+- `setAllowance`: Sets an ERC-20 allowance and checks it.
+- `send`: Sends a transaction and returns its receipt; a revert rejects with `ContractReverted` naming the deepest call.
+- `simulateAt`: Runs calls as if in the next block at a chosen time, without changing anything.
+- `deploy`: Deploys an artifact and registers its label. Counterpart: `Chain.Handle.deploy`.
+- `label`: Names an address (with its ABI) for traces, logs and reverts.
+- `snapshot`: A snapshot of this chain only. Counterpart: `Chain.Handle.snapshot`.
+- `revert`: Reverts this chain to a snapshot; the snapshot stays usable, later ones are dropped.
+
+### Isolation
+
+Since 0.0.1. Stability: unstable.
+
+A snapshot that reverts when disposed: `await using isolation = await devnet.isolate()`.
+
+```ts
+interface Isolation extends AsyncDisposable {
+  readonly snapshot: SnapshotValue
+  readonly revert: (options?: CallOptions) => Promise<void>
+}
+```
+
+**Members**
+
+- `revert`: Reverts to the snapshot now; disposing reverts again.
+
+### TempoHandle
+
+Since 0.0.1. Stability: unstable.
+
+The Tempo verbs of a Tempo chain's handle, `devnet.<chain>.tempo`. Counterparts: the `Tempo` module of
+`devnet/effect`.
+
+```ts
+interface TempoHandle {
+  readonly fundFeeToken: (
+    parameters: { readonly to: Address; readonly amount: bigint; readonly token?: Address | undefined },
+    options?: CallOptions
+  ) => Promise<{ readonly token: Address; readonly balance: bigint }>
+  readonly setFeeTokenBalance: (
+    parameters: { readonly address: Address; readonly amount: bigint; readonly token?: Address | undefined },
+    options?: CallOptions
+  ) => Promise<void>
+  readonly setFeeToken: (
+    parameters: { readonly account: Address; readonly token: Address },
+    options?: CallOptions
+  ) => Promise<void>
+  readonly createToken: (parameters: Tempo.CreateTokenParameters, options?: CallOptions) => Promise<Address>
+  readonly consensusIdentity: (options?: CallOptions) => Promise<Tempo.ConsensusIdentity>
+  readonly rotateConsensusIdentity: (options?: CallOptions) => Promise<Tempo.ConsensusIdentity>
+  readonly feePayer: (options?: CallOptions) => Promise<LocalAccount | undefined>
+  readonly withFeePayer: (
+    account: LocalAccount | null,
+    options?: CallOptions
+  ) => Promise<Tempo.SponsorChange & AsyncDisposable>
+}
+```
+
+**Members**
+
+- `fundFeeToken`: Adds to an address's fee-token balance without a transaction, and returns the token and the new balance.
+- `setFeeTokenBalance`: Sets an address's fee-token balance exactly, without a transaction.
+- `setFeeToken`: Sets the token an account pays fees in, without a transaction.
+- `createToken`: Creates a TIP-20 token without a transaction and returns its address.
+- `rotateConsensusIdentity`: Schedules a new development consensus identity and returns it.
+- `feePayer`: The account that sponsors the client's transactions, if one is set.
+- `withFeePayer`: Sponsors the client's transactions with `account` until the result is disposed (`await using`), then restores
+  the previous sponsor; `null` sends unsponsored meanwhile.
