@@ -94,6 +94,16 @@ The names are the preset keys in upper case (`UNICHAIN`, `INK`, `WORLDCHAIN`, `M
 `SCROLL`, `BNB`, `POLYGON`, `AVALANCHE`, `ARBITRUM`). Check a preset's pin against the URL in its
 `source` when you change it.
 
+### Mainnet capture test
+
+`packages/devnet/test/modules/capture.mainnet.test.ts` captures a contract read from Ethereum
+mainnet at a pinned block. It is skipped unless `DEVNET_TEST_ETH_RPC` names an endpoint that serves
+that block's state (an archive node):
+
+```sh
+DEVNET_TEST_ETH_RPC=https://… pnpm vitest run packages/devnet/test/modules/capture.mainnet.test.ts
+```
+
 ## Commits and pull requests
 
 Use [Conventional Commits](https://www.conventionalcommits.org) with an optional kebab-case scope:
