@@ -12,7 +12,10 @@ const packageRoot = path.join(import.meta.dirname, "..", "..")
 const startFixture = (dataDir: string, ...flags: ReadonlyArray<string>) => {
   const child = spawn(globalThis.process.execPath, [fixture("signals"), dataDir, ...flags], {
     cwd: packageRoot,
-    stdio: ["ignore", "pipe", "inherit"]
+    stdio: ["ignore", "pipe", "inherit"],
+    // Pid files of its own: every devnet sweeps orphans of dead owners at startup, so another test file's sweep
+    // would stop the anvil the `handleSignals: false` test expects to outlive the fixture.
+    env: { ...globalThis.process.env, DEVNET_STATE_DIR: path.join(dataDir, "state") }
   })
   const exited = new Promise<{ readonly code: number | null; readonly signal: NodeJS.Signals | null }>((resolve) =>
     child.once("exit", (code, signal) => resolve({ code, signal }))
