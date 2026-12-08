@@ -20,7 +20,7 @@ import { createDevnet } from "../../promise/createDevnet.ts"
 import { attachDevnet, isolatedDevnet } from "../../promise/internal/attach.ts"
 import { decodeDescriptor, pickSlot } from "../../vitest/descriptor.ts"
 import { buildReport, type Cursor, cursorOf } from "./attachments.ts"
-import { callControl } from "./control.ts"
+import { slotHandle, snapshotSlot } from "./slotHandle.ts"
 
 /**
  * The options of `devnetTest`.
@@ -100,11 +100,12 @@ const startWorker = async (config: Devnet.Devnet.Any, mode: "slot" | "file"): Pr
       leased: false
     }
   }
-  const handle = await attachDevnet(config, slot.success.manifest)
+  const control = { ...descriptor.control, slot: slot.success.poolId }
+  const handle = slotHandle(await attachDevnet(config, slot.success.manifest), control)
   return {
     handle: handle as never,
     session: descriptor.session,
-    control: { ...descriptor.control, slot: slot.success.poolId },
+    control,
     logFile: slot.success.logFile,
     reportsDir: descriptor.reportsDir,
     leased: false
@@ -164,10 +165,7 @@ const writeReport = async (
 // Snapshots the worker's devnet and returns what reverts to it.
 const snapshot = async (worker: Worker): Promise<() => Promise<void>> => {
   const { control, handle } = worker
-  if (control !== undefined) {
-    const { id } = await callControl(control, "devnet_snapshot", { slot: control.slot })
-    return async () => void await callControl(control, "devnet_revert", { slot: control.slot, id, release: true })
-  }
+  if (control !== undefined) return snapshotSlot(control)
   const taken: SnapshotValue = await (handle as unknown as { snapshot: () => Promise<SnapshotValue> }).snapshot()
   return () => (handle as unknown as { revert: (snapshot: SnapshotValue) => Promise<void> }).revert(taken)
 }

@@ -26,3 +26,14 @@ test.concurrent("concurrent one", async ({ l1 }) => {
 test.concurrent("concurrent two", async ({ l1 }) => {
   await l1.client.getBlockNumber()
 })
+
+test("nests isolate and reset inside a slot", async ({ devnet, l1 }) => {
+  {
+    await using _inner = await devnet.isolate()
+    await l1.setBalance({ address: holder, value: 8n })
+  }
+  const afterInner = await l1.client.getBalance({ address: holder })
+  await l1.setBalance({ address: holder, value: 9n })
+  await devnet.reset()
+  write({ test: "nested", afterInner, afterReset: await l1.client.getBalance({ address: holder }) })
+})
