@@ -3,7 +3,7 @@ import type { Address } from "viem"
 
 import { defineDevnet, ethereum } from "devnet"
 import type { DevnetHandle } from "devnet/effect/internal/surface"
-import { aa, type SentUserOperation } from "devnet/modules/aa"
+import { aa, type AaContribution, type SentUserOperation } from "devnet/modules/aa"
 import type { SmartAccount } from "viem/account-abstraction"
 
 const Local = defineDevnet({
@@ -33,6 +33,13 @@ describe("aa", () => {
     expect(devnet.app.aa.accounts.kernel({ owner: null as never })).type.toBe<Promise<SmartAccount>>()
     expect(devnet.app.aa.sendUserOperation({ account: null as never, calls: [] })).type.toBe<
       Promise<SentUserOperation>
+    >()
+  })
+
+  it("has the same members on the Effect and Promise handles", () => {
+    expect<keyof AaContribution["promise"]>().type.toBe<keyof AaContribution["effect"]>()
+    expect<keyof NonNullable<AaContribution["promise"]["bundler"]>>().type.toBe<
+      keyof NonNullable<AaContribution["effect"]["bundler"]>
     >()
   })
 
