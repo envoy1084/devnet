@@ -1028,6 +1028,33 @@ export class ExtensionFailed extends Data.TaggedError("ExtensionFailed")<{
 }
 
 /**
+ * A captured state answers a sample call differently from the chain it was captured from: the samples did not cover
+ * a slot the call reads, or the result depends on time.
+ *
+ * @see {@link DevnetError} for the wrapper that carries this reason
+ *
+ * @stability unstable
+ * @category reasons
+ * @since 0.0.1
+ */
+export class CaptureMismatch extends Data.TaggedError("CaptureMismatch")<{
+  readonly sample: string
+  readonly expected: { readonly status: "success" | "reverted"; readonly data: string }
+  readonly actual: { readonly status: "success" | "reverted"; readonly data: string }
+}> {
+  /**
+   * Names the sample and both outcomes.
+   *
+   * @since 0.0.1
+   */
+  override get message(): string {
+    const show = (outcome: { readonly status: string; readonly data: string }) =>
+      `${outcome.status} ${outcome.data.length > 74 ? `${outcome.data.slice(0, 74)}…` : outcome.data}`
+    return `sample "${this.sample}" gives ${show(this.actual)} on the capture, ${show(this.expected)} on its source`
+  }
+}
+
+/**
  * Every reason a `DevnetError` can carry.
  *
  * **Details**
@@ -1075,6 +1102,7 @@ export type Reason =
   | ResourceExhausted
   | Aborted
   | ExtensionFailed
+  | CaptureMismatch
   | Unsupported
   | Disposed
 

@@ -1,0 +1,258 @@
+import { assert, describe, layer } from "@effect/vitest"
+import * as Context from "effect/Context"
+import * as Effect from "effect/Effect"
+import * as FileSystem from "effect/FileSystem"
+import * as Layer from "effect/Layer"
+import * as Path from "effect/Path"
+import { type Address, createClient, encodeFunctionData, http, keccak256, numberToHex, parseEther } from "viem"
+import { privateKeyToAccount } from "viem/accounts"
+import { foundry } from "viem/chains"
+
+import * as Chain from "devnet/effect/Chain"
+import * as Devnet from "devnet/effect/Devnet"
+import type * as DevnetError from "devnet/effect/DevnetError"
+import { use } from "devnet/effect/internal/chainUse"
+import * as SetupModule from "devnet/effect/SetupModule"
+import { capture, runCapture, type Sample } from "devnet/modules/capture"
+import * as Redacted from "effect/Redacted"
+import { deployContract, getBalance, waitForTransactionReceipt } from "viem/actions"
+
+import { anvilServices, startAnvil } from "../anvil.test-utils.ts"
+import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
+import { vaultAbi, vaultBytecode } from "../fixtures/contracts/vault.ts"
+import { processesMentioning } from "../promise/promise.test-utils.ts"
+
+const holder: Address = "0x00000000000000000000000000000000000a11ce"
+
+/** The chain captures read from: a local anvil with a token, a vault holding some of it, and a funded holder. */
+interface SourceService {
+  readonly url: string
+  readonly blockNumber: bigint
+  readonly token: Address
+  readonly vault: Address
+}
+class SourceChain extends Context.Service<SourceChain, SourceService>()("test/SourceChain") {
+  static readonly layer = Layer.effect(
+    SourceChain,
+    Effect.gen(function*() {
+      const anvil = yield* startAnvil({ chainId: 4242 })
+      const account = privateKeyToAccount(Redacted.value(anvil.accounts[0]!.privateKey))
+      const client = createClient({
+        chain: { ...foundry, id: 4242 },
+        transport: http(anvil.rpcUrl),
+        account,
+        pollingInterval: 50
+      })
+      const deploy = (abi: typeof tokenAbi | typeof vaultAbi, bytecode: `0x${string}`, args?: ReadonlyArray<unknown>) =>
+        use(client, async (scoped) => {
+          const hash = await deployContract(scoped, { abi, bytecode, args } as never)
+          return (await waitForTransactionReceipt(scoped, { hash })).contractAddress!
+        })
+      const token = yield* deploy(tokenAbi, tokenBytecode)
+      const vault = yield* deploy(vaultAbi, vaultBytecode, [token, account.address])
+      const rpc = (method: string, params: ReadonlyArray<unknown>) =>
+        use(
+          client,
+          (scoped) => scoped.request({ method: method as never, params: params as never }) as Promise<unknown>
+        )
+      yield* rpc("anvil_dealERC20", [holder, token, numberToHex(BigInt(1000))])
+      yield* rpc("anvil_dealERC20", [vault, token, numberToHex(BigInt(250))])
+      yield* rpc("anvil_setBalance", [holder, numberToHex(parseEther("3"))])
+      yield* rpc("anvil_mine", ["0x1", "0x0"])
+      const blockNumber = yield* use(client, (scoped) => scoped.request({ method: "eth_blockNumber" }))
+      return { url: anvil.rpcUrl, blockNumber: BigInt(blockNumber), token, vault }
+    })
+  ).pipe(Layer.provide(anvilServices))
+}
+
+const samplesOf = (source: SourceService): ReadonlyArray<Sample> => [
+  {
+    label: "holder balance",
+    to: source.token,
+    data: encodeFunctionData({ abi: tokenAbi, functionName: "balanceOf", args: [holder] })
+  },
+  { label: "vault assets", to: source.vault, data: encodeFunctionData({ abi: vaultAbi, functionName: "totalAssets" }) }
+]
+
+const contractsOf = (source: SourceService) => ({
+  token: { address: source.token, abi: tokenAbi },
+  vault: { address: source.vault, abi: vaultAbi }
+})
+
+/** Starts `devnet` with the cache in `directory` and reads its l1 chain. */
+const withL1 = <A>(
+  devnet: Devnet.Devnet.Any,
+  read: (l1: Chain.Handle & Record<string, any>) => Effect.Effect<A, DevnetError.DevnetError>,
+  cache?: { readonly directory: string; readonly mode: SetupModule.CacheMode }
+) =>
+  Effect.scoped(Effect.gen(function*() {
+    const context = yield* Layer.build(Devnet.layer(devnet) as unknown as Layer.Layer<never, DevnetError.DevnetError>)
+    const l1 = yield* Effect.orDie(Effect.provideContext(Effect.service(Devnet.chain(devnet, "l1")), context as never))
+    return yield* read(l1 as never)
+  })).pipe(
+    Effect.provideService(SetupModule.CacheMode, cache?.mode ?? "off"),
+    Effect.provideService(SetupModule.CacheDirectory, cache?.directory),
+    Effect.provide(anvilServices)
+  )
+
+describe("capture", () => {
+  layer(SourceChain.layer, { timeout: "60 seconds", excludeTestServices: true })((it) => {
+    it.effect("copies the contracts the samples read, and the copy answers the samples as the source does", () =>
+      Effect.gen(function*() {
+        const source = yield* SourceChain
+        class Captured extends Devnet.make("captured").add({ l1: Chain.ethereum() }).enable(
+          capture({
+            chains: ["l1"],
+            fork: { url: source.url, blockNumber: source.blockNumber },
+            samples: samplesOf(source),
+            contracts: contractsOf(source)
+          })
+        ) {}
+
+        const result = yield* withL1(Captured, (l1) =>
+          Effect.gen(function*() {
+            const read = (address: Address, data: `0x${string}`) =>
+              l1.use((client) => client.call({ to: address, data }).then((outcome) => outcome.data))
+            return {
+              data: { source: l1.capture.source, accounts: l1.capture.accounts > 0 },
+              tokenCode: yield* l1.use((client) => client.getCode({ address: source.token })),
+              holderBalance: yield* l1.use(() => l1.capture.token.read.balanceOf([holder])),
+              vaultAssets: yield* l1.use(() => l1.contracts.vault.read.totalAssets()),
+              holderEther: yield* l1.use((client) => getBalance(client, { address: holder })),
+              unread: yield* read(source.token, encodeFunctionData({ abi: tokenAbi, functionName: "totalSupply" }))
+            }
+          }))
+
+        assert.deepStrictEqual(result.data, {
+          source: { chainId: 4242, blockNumber: source.blockNumber },
+          accounts: true
+        })
+        assert.isDefined(result.tokenCode)
+        assert.strictEqual(result.holderBalance, BigInt(1000))
+        assert.strictEqual(result.vaultAssets, BigInt(250))
+        // Balances are not copied by default, and slots no sample read stay empty.
+        assert.strictEqual(result.holderEther, BigInt(0))
+        assert.strictEqual(BigInt(result.unread!), BigInt(0))
+      }))
+
+    it.effect("names the sample a missing slot breaks", () =>
+      Effect.gen(function*() {
+        const source = yield* SourceChain
+        const holderSlot = keccak256(`0x${holder.slice(2).padStart(64, "0")}${"0".repeat(64)}`)
+        class Excluded extends Devnet.make("excluded").add({ l1: Chain.ethereum() }).enable(
+          capture({
+            chains: ["l1"],
+            fork: { url: source.url, blockNumber: source.blockNumber },
+            samples: samplesOf(source),
+            exclude: [{ address: source.token, slots: [holderSlot] }]
+          })
+        ) {}
+
+        const error = yield* Effect.flip(withL1(Excluded, () => Effect.void))
+        const cause = (error.reason as { readonly cause: DevnetError.DevnetError }).cause
+
+        assert.strictEqual(cause.reason._tag, "CaptureMismatch")
+        assert.strictEqual((cause.reason as { readonly sample: string }).sample, "holder balance")
+      }))
+
+    it.effect("fails when a listed contract was not copied", () =>
+      Effect.gen(function*() {
+        const source = yield* SourceChain
+        class Untouched extends Devnet.make("untouched").add({ l1: Chain.ethereum() }).enable(
+          capture({
+            chains: ["l1"],
+            fork: { url: source.url, blockNumber: source.blockNumber },
+            samples: samplesOf(source).slice(0, 1),
+            contracts: { vault: { address: source.vault, abi: vaultAbi } }
+          })
+        ) {}
+
+        const error = yield* Effect.flip(withL1(Untouched, () => Effect.void))
+        const cause = (error.reason as { readonly cause: DevnetError.DevnetError }).cause
+
+        assert.strictEqual(cause.reason._tag, "DeployFailed")
+        assert.include(cause.message, "vault")
+      }))
+
+    it.effect("runs install after the copy, and stops the fork when setup ends", () =>
+      Effect.gen(function*() {
+        const source = yield* SourceChain
+        class Installed extends Devnet.make("installed").add({ l1: Chain.ethereum() }).enable(
+          capture({
+            chains: ["l1"],
+            fork: { url: source.url, blockNumber: source.blockNumber },
+            samples: samplesOf(source),
+            install: (ctx) =>
+              Effect.asVoid(
+                ctx.write(
+                  { address: source.token, abi: tokenAbi } as never,
+                  "transfer",
+                  [holder, BigInt(0)],
+                  { account: ctx.accounts.deployer }
+                )
+              )
+          })
+        ) {}
+
+        const forks = yield* withL1(Installed, () => Effect.sync(() => processesMentioning("devnet-capture-").length))
+        assert.strictEqual(forks, 0)
+      }))
+
+    it.effect("starts from the cache without forking again", () =>
+      Effect.scoped(Effect.gen(function*() {
+        const source = yield* SourceChain
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const directory = path.join(yield* fs.makeTempDirectoryScoped({ prefix: "devnet-capture-cache-" }), "cache")
+        const declare = (url: string) =>
+          Devnet.make("capture-cache").add({ l1: Chain.ethereum() }).enable(
+            capture({
+              chains: ["l1"],
+              fork: { url, blockNumber: source.blockNumber },
+              samples: samplesOf(source),
+              contracts: contractsOf(source)
+            })
+          )
+
+        const first = yield* withL1(declare(source.url), (l1) =>
+          l1.use(() => l1.capture.token.read.balanceOf([holder])), {
+          directory,
+          mode: "use"
+        })
+        // Nothing listens there: a fork would fail to start.
+        const second = yield* withL1(
+          declare("http://127.0.0.1:9"),
+          (l1) =>
+            l1.use(() =>
+              l1.capture.token.read.balanceOf([holder])
+            ),
+          { directory, mode: "use" }
+        )
+
+        assert.deepStrictEqual([first, second], [BigInt(1000), BigInt(1000)])
+      })).pipe(Effect.provide(anvilServices)))
+
+    it.effect("captures into a running chain with runCapture", () =>
+      Effect.gen(function*() {
+        const source = yield* SourceChain
+        class Target extends Devnet.make("capture-target").add({ l1: Chain.ethereum() }) {}
+
+        const report = yield* withL1(Target, (l1) =>
+          runCapture(
+            {
+              fork: { url: source.url, blockNumber: source.blockNumber },
+              samples: samplesOf(source),
+              contracts: contractsOf(source)
+            },
+            l1
+          ).pipe(Effect.provide(anvilServices)))
+
+        assert.deepStrictEqual(report.samples, [
+          { label: "holder balance", verified: true },
+          { label: "vault assets", verified: true }
+        ])
+        assert.deepStrictEqual(Object.keys(report.codeHashes), ["token", "vault"])
+        assert.isAbove(report.slots, 1)
+      }))
+  })
+})

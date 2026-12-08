@@ -30,6 +30,7 @@ describe("DevnetError", () => {
     expect<DevnetError.ContainerFailed>().type.toBeAssignableTo<DevnetError.Reason>()
     expect<DevnetError.Aborted>().type.toBeAssignableTo<DevnetError.Reason>()
     expect<DevnetError.ExtensionFailed>().type.toBeAssignableTo<DevnetError.Reason>()
+    expect<DevnetError.CaptureMismatch>().type.toBeAssignableTo<DevnetError.Reason>()
     expect<DevnetError.Reason["_tag"]>().type.toBe<
       | "BinaryNotFound"
       | "VersionUnsupported"
@@ -67,6 +68,7 @@ describe("DevnetError", () => {
       | "ResourceExhausted"
       | "Aborted"
       | "ExtensionFailed"
+      | "CaptureMismatch"
       | "Unsupported"
       | "Disposed"
     >()

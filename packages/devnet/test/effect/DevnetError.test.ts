@@ -211,6 +211,14 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
   [
     new DevnetError.FundingFailed({ token: "0xt", holder: "0xh", tried: ["anvil_dealERC20", "slot"] }),
     "could not fund 0xh with 0xt (tried anvil_dealERC20, slot)"
+  ],
+  [
+    new DevnetError.CaptureMismatch({
+      sample: "balanceOf",
+      expected: { status: "success", data: "0x01" },
+      actual: { status: "reverted", data: "0x" }
+    }),
+    "sample \"balanceOf\" gives reverted 0x on the capture, success 0x01 on its source"
   ]
 ]
 
@@ -220,7 +228,7 @@ describe("DevnetError", () => {
       assert.strictEqual(reason.message, message, reason._tag)
     }
 
-    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 38)
+    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 39)
   })
 
   it.effect("catchReason narrows to the matching reason", () =>
