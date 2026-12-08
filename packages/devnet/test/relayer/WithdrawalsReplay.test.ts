@@ -10,7 +10,7 @@ import { waitForTransactionReceipt } from "viem/actions"
 import { extractWithdrawalMessageLogs } from "viem/op-stack"
 
 import { anvilServices } from "../anvil.test-utils.ts"
-import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
+import { bridgeTokenAbi as tokenAbi, bridgeTokenBytecode as tokenBytecode } from "../fixtures/contracts/bridgeToken.ts"
 import { chains, op } from "./relayer.test-utils.ts"
 
 class WithWithdrawals extends Devnet.make("relayer-withdrawals").add(chains).enable(

@@ -2,7 +2,7 @@
 pragma solidity 0.8.30;
 
 /// A plain mintable ERC-20, for bridge round trips.
-contract Token {
+contract BridgeToken {
     mapping(address => uint256) public balanceOf;
     mapping(address => mapping(address => uint256)) public allowance;
     uint256 public totalSupply;
