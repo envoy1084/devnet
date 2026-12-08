@@ -67,6 +67,19 @@ source during development, so tests need no build.
 at once with `--repeats 20 --sequence.shuffle` and fails on any failure (CI runs it too). Timings
 are reported, never asserted. A failure there is a bug to fix, never a retry.
 
+### eth-infinitism's bundler-spec-tests
+
+`node scripts/bin.ts bundler-spec run` runs the pinned suite against the dev bundler in `full`
+mode on anvil, as the `bundler-spec` CI job does. It needs [uv](https://docs.astral.sh/uv/) (it
+provides Python 3.10 and the suite's locked packages), npm and anvil 1.10.1. The first run checks
+out the suite into `tmp/bundler-spec/`, builds its environment and downloads solc (checked against
+its published SHA-256); later runs reuse them and take under a minute. `--select <expr>` runs only
+the tests a pytest `-k` expression selects.
+
+Known outcomes live in `packages/devnet/test/bundler-spec/expectations.json`: `skip` for tests that
+cannot run on anvil, `xfail` (strict) for known gaps, each with a reason. A failure, an xfail that
+passes, or an entry that matches no test fails the run.
+
 ### Preset fork smoke tests
 
 `packages/devnet/test/effect/presets.test.ts` can fork each live chain of `Family.presets`

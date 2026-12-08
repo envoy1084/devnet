@@ -371,9 +371,11 @@ Effect: `DevBundler.make({ rpc: l1 })` (scoped) or `DevBundler.layer`; `DevBundl
   /health`) on `127.0.0.1` and a free port, or `http: { port, host }`; `http: false` serves none.
 - **Methods**: ERC-7769's `eth_sendUserOperation`, `eth_estimateUserOperationGas`,
   `eth_getUserOperationReceipt`, `eth_getUserOperationByHash`, `eth_supportedEntryPoints` and
-  `eth_chainId`; `debug_bundler_sendBundleNow`, `setBundlingMode`, `dumpMempool` and
-  `clearState`; `pimlico_getUserOperationGasPrice`, `pimlico_getUserOperationStatus` and
-  `pimlico_sendUserOperationNow`. Errors carry ERC-7769's codes and the EntryPoint's `AAxx`
+  `eth_chainId`; `debug_bundler_sendBundleNow` (one bundle), `setBundlingMode`, `dumpMempool`,
+  `clearState`, `clearMempool`, `dumpReputation`, `setReputation`, `clearReputation`,
+  `getStakeStatus`, `setConfiguration` and `sendUserOperationSkipValidation`;
+  `devnet_validateUserOperation`; `pimlico_getUserOperationGasPrice`,
+  `pimlico_getUserOperationStatus` and `pimlico_sendUserOperationNow`. Errors carry ERC-7769's codes and the EntryPoint's `AAxx`
   reason, so viem's typed errors (`UserOperationSignatureError`, …) work; from `request` they are
   `UserOperationFailed` reasons.
 - **Bundling**: `immediate` (the default; one op per bundle, sent before the call returns), `auto`
@@ -381,7 +383,7 @@ Effect: `DevBundler.make({ rpc: l1 })` (scoped) or `DevBundler.layer`; `DevBundl
   test pending ops and bundle composition). `immediate` needs a chain that mines on its own.
 - **Validation**: `entrypoint` (the default) simulates with the EntryPoint's own checks (signature,
   prefund, nonce, validity window on chain time) and runs `handleOps` as an `eth_call` first;
-  `off` sends what it gets. ERC-7562's rules, reputation and aggregators are not checked.
+  `full` adds ERC-7562's rules, reputation and mempool rules on a traced validation (see [Full validation](#full-validation-erc-7562)); `off` sends what it gets.
 - **Estimation**: limits are measured with the EntryPoint's simulation plus a 10 % margin
   (`gas.margin`), and a binary search finds the gas a call that checks `gasleft()` needs.
   `preVerificationGas` counts calldata (with EIP-7623's floor from Prague on) and, on OP Stack
@@ -390,7 +392,8 @@ Effect: `DevBundler.make({ rpc: l1 })` (scoped) or `DevBundler.layer`; `DevBundl
   replacement must raise both fees by 10 %, at most 4 queued ops per sender, ops expire on chain
   time and wait for their `validAfter`.
 - **EIP-7702**: an op carrying an authorization delegates the EOA in its bundle (v0.8 and v0.9);
-  the authorization is checked first, so a forged one fails the op, not the bundle.
+  the authorization is checked first: one signed by another key or for another chain is refused
+  (`-32602`), one at a stale nonce fails the op, not the bundle.
 - **Executors**: keys derived per EntryPoint version (`executors`, 1 by default), funded without a
   transaction and topped up before each bundle.
 - **Isolation**: under the `aa` module its participant is registered for you, and its mempool
@@ -400,6 +403,56 @@ Effect: `DevBundler.make({ rpc: l1 })` (scoped) or `DevBundler.layer`; `DevBundl
 - **Speed**: about 6 ms per op (estimate, send and receipt, p50; 8 ms p95) on a chain that mines
   at once. devnet's default mining mode coalesces transactions for 20 ms before mining a block,
   which each bundle waits for; give a chain `anvil: { mining: { mode: "auto" } }` where that matters.
+
+### Full validation (ERC-7562)
+
+`validation: "full"` traces each operation's validation (a JS tracer anvil runs, a few KB per
+trace; `compliance.collector: "struct"` uses the struct logger instead) and applies ERC-7562 as a
+public bundler would, so an account, paymaster or module that passes here behaves on a real mempool.
+
+```ts
+const bundler = yield * DevBundler.make({ rpc: l1, validation: "full" })
+const report = yield * DevBundler.validate(bundler, userOperation, { entryPoint: entryPoint07Address })
+// report.violations: [{ rule: "STO-031", entity: "paymaster", code: -32502, message: "…" }]
+```
+
+`validate` (also `bundler.validate` on `createDevBundler`'s handle and on
+`devnet.<chain>.aa.bundler`) runs full validation without admitting the op, whatever the mode;
+`userOpCompliant(bundler, op, { entryPoint })` from `devnet/assert` throws a `DevnetAssertionError`
+listing every violation. In `full` mode `eth_sendUserOperation` answers the first violation with
+`-32502` and a message naming the entity and the rule (`paymaster uses banned opcode: TIMESTAMP
+(OP-011)`).
+
+| Rules                                                                  | What is checked                                                                                                                                                 |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OP-011, 012, 013, 020, 031, 032, 041, 042, 051–055, 061, 062, 070, 080 | Opcodes, creations, code-less targets, EntryPoint access, value calls, precompiles (those `eth_config` lists among 0x01–0x11 and P256VERIFY), transient storage |
+| STO-010, 021, 022, 031–033                                             | Storage by entity and stake, with associated slots from the traced `KECCAK256` inputs                                                                           |
+| STO-040, AUTH-040, EREP-010, LIM-070                                   | At admission: an entity that is another op's sender, one delegate per sender, the paymaster's deposit, `preVerificationGas`                                     |
+| STO-041, GREP-020, GREP-010                                            | At bundling: associated storage in another bundled op's sender waits; throttled and banned entities' ops                                                        |
+| COD-010, EREP-055, EREP-015/020/030, GREP-040                          | The second validation at bundle time: changed code, a context of another size, and who is penalised                                                             |
+| GREP-010/020, UREP-010/020, GREP-050                                   | Reputation                                                                                                                                                      |
+| EREP-040, EREP-050, AUTH-030                                           | Aggregators must be staked, unstaked paymasters return no context, 7702 accounts only as their own sender                                                       |
+
+Not implemented: EREP-070, LIM-010/020/030/040/050/060; the P2P and alt-mempool rules do not apply
+to a local bundler.
+
+- **Reputation** runs on chain time: `opsSeen` and `opsIncluded` decay by 23/24 per hour of chain
+  time, so `ChainClock.advance` decays it, and it reverts with the chains. A sender counts only
+  when staked. `bundler.reputation.dump(entryPoint)` / `set` / `clear` read and set it;
+  `compliance.reputation: false` turns it off, `compliance.limits` changes ERC-7562's constants.
+- **Staking**: an entity is staked with at least `compliance.minStake` (1 ether) for at least
+  `compliance.minUnstakeDelay` seconds (86,400). `DevBundler.specTestProfile` is what
+  eth-infinitism's bundler-spec-tests expects (`manual` bundling, a 2-second delay).
+- **Aggregators**: an account that names an aggregator carries the signature its
+  `validateUserOpSignature` returns, bundles group ops by aggregator into `handleAggregatedOps`,
+  and full mode traces the aggregator as an entity. On v0.7+ the aggregated account must be
+  deployed (Alto's simulation contracts refuse aggregated ops; devnet rebuilds the result).
+- **Cost**: one `debug_traceCall` replaces the simulation's `eth_call`; tracing takes 6–9 ms per
+  validation on anvil 1.10.1, gated in tests by request count, trace size and traced steps.
+- **Conformance**: all 473 of eth-infinitism's bundler-spec-tests that run (pinned at `17bd608d`,
+  EntryPoint v0.8) pass on anvil, in CI. Against Alto 0.0.21 in safe mode the corpus of 224 rule
+  cases agrees but for eight documented differences, all on Alto's side or its error code
+  (`test/conformance/divergences.ts`).
 
 ### Alto and Rundler
 
