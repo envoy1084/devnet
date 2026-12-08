@@ -11,7 +11,6 @@ import * as Semaphore from "effect/Semaphore"
 import {
   type Address,
   type Client,
-  decodeErrorResult,
   encodeFunctionData,
   getAddress,
   type Hash,
@@ -23,12 +22,14 @@ import type { PrivateKeyAccount } from "viem/accounts"
 
 import * as DevnetError from "../../DevnetError.ts"
 import type * as Isolation from "../../Isolation.ts"
-import { decode, encode, handleOps, hashOf, nonceOf, type Operation } from "./codec.ts"
+import { bundleCalldata } from "./aggregation.ts"
+import { filterBundle } from "./bundle.ts"
+import { decode, encode, hashOf, nonceOf, type Operation } from "./codec.ts"
 import { byAddress, type EntryPoint } from "./entryPoints.ts"
 import { makeCompliance } from "./erc7562/admission.ts"
 import { type Checked, checkValidation, type Compliance } from "./erc7562/check.ts"
 import type { Limits } from "./erc7562/reputation.ts"
-import { type BundlerRpcError, BundlerRpcError as RpcError, codes, internal, invalidParams } from "./errors.ts"
+import { type BundlerRpcError, BundlerRpcError as RpcError, codes, invalidParams } from "./errors.ts"
 import { estimate } from "./estimation.ts"
 import { executorKeys, makePool, type Pool, sendBundle } from "./executors.ts"
 import { byHash, receipt } from "./lookup.ts"
@@ -152,9 +153,10 @@ export const make = Effect.fnUntraced(function*(config: Config) {
   const submit = Effect.fnUntraced(function*(
     entryPoint: EntryPoint,
     executor: PrivateKeyAccount,
-    entries: ReadonlyArray<Pick<Entry, "op" | "hash" | "admitted">>
+    entries: ReadonlyArray<Pick<Entry, "op" | "hash" | "admitted" | "aggregation">>
   ) {
-    const sent = yield* sendBundle(client, entryPoint, executor, entries.map((entry) => entry.op))
+    const { data, ordered } = yield* bundleCalldata(client, entryPoint, entries, executor.address)
+    const sent = yield* sendBundle(client, entryPoint, executor, ordered.map((entry) => entry.op), data)
     yield* Ref.update(state, (current) =>
       remove(
         current,
@@ -188,38 +190,18 @@ export const make = Effect.fnUntraced(function*(config: Config) {
               expired.map((entry) => [entry.hash, { _tag: "rejected", reason: "expired" }] as const)
             ))
         }
-        let candidates = [...bundle]
-        // filterOps: an op that fails in the bundle's eth_call leaves it, with its reason.
-        while (candidates.length > 0) {
-          const outcome = yield* attempt(client, "eth_call", [
-            {
-              from: executor.address,
-              to: entryPoint.address,
-              data: handleOps(candidates.map((entry) => entry.op), entryPoint, executor.address),
-              gas: numberToHex(30_000_000)
-            },
-            "latest",
-            Object.assign({}, ...candidates.map((entry) => delegationOverride(entry.op) ?? {}))
-          ])
-          if (outcome.status === "success") break
-          const failure = (() => {
-            try {
-              return decodeErrorResult({ abi: entryPoint.abi, data: outcome.data })
-            } catch {
-              return undefined
-            }
-          })()
-          if (failure === undefined || !failure.errorName.startsWith("FailedOp")) {
-            return yield* internal(`handleOps reverted: ${outcome.message}`, outcome.data)
-          }
-          const index = Number(failure.args![0])
-          const dropped = candidates[index]!
-          candidates = candidates.filter((_, position) => position !== index)
+        const { candidates, rejected } = yield* filterBundle(client, entryPoint, executor.address, bundle)
+        if (rejected.length > 0) {
           yield* Ref.update(
             state,
-            (current) => remove(current, [[dropped.hash, { _tag: "rejected", reason: String(failure.args![1]) }]])
+            (current) =>
+              remove(current, rejected.map(({ entry, reason }) => [entry.hash, { _tag: "rejected", reason }] as const))
           )
-          if (full) yield* compliance.crashed(entryPoint, dropped, String(failure.args![1]))
+        }
+        if (full) {
+          for (const { entry, failedOp, reason } of rejected) {
+            if (failedOp) yield* compliance.crashed(entryPoint, entry, reason)
+          }
         }
         // Nothing left to select. (A bundle the second validation emptied removed its ops, so the next pass moves on.)
         if (candidates.length === 0 && next.bundle.length === 0) {
@@ -248,7 +230,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     senderLock(entryPoint, op.sender).withPermits(1)(
       pause.withPermits(1)(
         poolOf(entryPoint).withExecutor(Effect.fnUntraced(function*(executor) {
-          const { checked } = yield* validate(client, entryPoint, op, {
+          const { aggregation, checked } = yield* validate(client, entryPoint, op, {
             mode: config.validation,
             compliance: yield* compliance.settings,
             immediate: true,
@@ -259,7 +241,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
             ? undefined
             : yield* compliance.admit(entryPoint, op, checked, undefined)
           if (admitted !== undefined) yield* compliance.seen(entryPoint, op, undefined)
-          return yield* submit(entryPoint, executor, [{ op, hash, admitted }])
+          return yield* submit(entryPoint, executor, [{ op, hash, admitted, aggregation }])
         }))
       )
     )
@@ -297,7 +279,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
       )
     }
     const executor = poolOf(entryPoint).accounts[0]!.address
-    const { checked, ...validity } = yield* validate(client, entryPoint, op, {
+    const { aggregation, checked, ...validity } = yield* validate(client, entryPoint, op, {
       mode: config.validation,
       compliance: yield* compliance.settings,
       immediate: false,
@@ -308,7 +290,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     const admitted: Admitted | undefined = checked === undefined
       ? undefined
       : yield* compliance.admit(entryPoint, op, checked, replaced)
-    const added = add(yield* Ref.get(state), { op, entryPoint, hash, ...validity, admitted }, {
+    const added = add(yield* Ref.get(state), { op, entryPoint, hash, ...validity, admitted, aggregation }, {
       // SREP-040: a staked sender is not limited (UREP-010 limits unstaked ones).
       maxPerSender: admitted?.staked.account === true ? Number.POSITIVE_INFINITY : config.maxPerSender,
       bumpPercent: config.replacementBumpPercent

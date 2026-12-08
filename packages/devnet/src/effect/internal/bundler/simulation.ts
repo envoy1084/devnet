@@ -198,14 +198,20 @@ export interface ValidationResult {
   readonly senderInfo: StakeInfo
   readonly factoryInfo: StakeInfo
   readonly paymasterInfo: StakeInfo
+  /** The aggregator's stake; zero without one. */
+  readonly aggregatorInfo: StakeInfo
   readonly paymasterContext: Hex
 }
 
 const mask160 = (BigInt(1) << BigInt(160)) - BigInt(1)
 const mask48 = (BigInt(1) << BigInt(48)) - BigInt(1)
 
-// ERC-4337's packed validation data: aggregator (or 1 for a failed signature), validUntil, validAfter.
-const unpackValidationData = (data: bigint) => {
+/**
+ * ERC-4337's packed validation data: aggregator (or 1 for a failed signature), validUntil, validAfter.
+ *
+ * @internal
+ */
+export const unpackValidationData = (data: bigint) => {
   const aggregator = data & mask160
   return {
     sigFailed: aggregator === BigInt(1),
@@ -215,7 +221,15 @@ const unpackValidationData = (data: bigint) => {
   }
 }
 
-const intersect = (a: { validAfter: bigint; validUntil: bigint }, b: { validAfter: bigint; validUntil: bigint }) => {
+/**
+ * The time range two validation data both allow.
+ *
+ * @internal
+ */
+export const intersect = (
+  a: { validAfter: bigint; validUntil: bigint },
+  b: { validAfter: bigint; validUntil: bigint }
+) => {
   const until = (x: bigint) => (x === BigInt(0) ? mask48 : x)
   const validUntil = until(a.validUntil) < until(b.validUntil) ? a.validUntil : b.validUntil
   return { validAfter: a.validAfter > b.validAfter ? a.validAfter : b.validAfter, validUntil }
@@ -228,6 +242,8 @@ const tryDecodeError = (abi: EntryPoint["abi"], data: Hex) => {
     return undefined
   }
 }
+
+const noStake: StakeInfo = { stake: BigInt(0), unstakeDelaySec: BigInt(0) }
 
 const stakeOf = (info: { readonly stake: bigint; readonly unstakeDelaySec: bigint | number }): StakeInfo => ({
   stake: info.stake,
@@ -284,13 +300,15 @@ export const decodeValidation = (
         StakeInfo,
         StakeInfo
       ]
+      const aggregation = decoded.errorName === "ValidationResultWithAggregation"
+        ? decoded.args![4] as { readonly aggregator: Address; readonly stakeInfo: StakeInfo }
+        : undefined
       return {
         preOpGas: returnInfo.preOpGas,
         accountSigFailed: returnInfo.sigFailed,
         paymasterSigFailed: false,
-        aggregator: decoded.errorName === "ValidationResultWithAggregation"
-          ? (decoded.args![4] as { readonly aggregator: Address }).aggregator
-          : undefined,
+        aggregator: aggregation?.aggregator,
+        aggregatorInfo: stakeOf(aggregation?.stakeInfo ?? noStake),
         validAfter: BigInt(returnInfo.validAfter),
         validUntil: BigInt(returnInfo.validUntil),
         senderInfo: stakeOf(senderInfo),
@@ -315,6 +333,7 @@ export const decodeValidation = (
       readonly senderInfo: StakeInfo
       readonly factoryInfo: StakeInfo
       readonly paymasterInfo: StakeInfo
+      readonly aggregatorInfo: { readonly stakeInfo: StakeInfo }
     }
     const account = unpackValidationData(result.returnInfo.accountValidationData)
     const paymaster = unpackValidationData(result.returnInfo.paymasterValidationData)
@@ -327,6 +346,7 @@ export const decodeValidation = (
       senderInfo: stakeOf(result.senderInfo),
       factoryInfo: stakeOf(result.factoryInfo),
       paymasterInfo: stakeOf(result.paymasterInfo),
+      aggregatorInfo: stakeOf(result.aggregatorInfo.stakeInfo),
       paymasterContext: result.returnInfo.paymasterContext
     }
   })

@@ -21,6 +21,7 @@ export interface RuleContext {
   readonly sender: Hex
   readonly factory: Hex | undefined
   readonly paymaster: Hex | undefined
+  readonly aggregator?: Hex | undefined
   readonly staked: Readonly<Record<Entity, boolean>>
   /** The sender existed before the operation (no factory). */
   readonly senderExists: boolean
@@ -60,7 +61,13 @@ interface Access {
 }
 
 const addressOf = (entity: Entity, context: RuleContext): Hex | undefined =>
-  entity === "account" ? context.sender : entity === "factory" ? context.factory : context.paymaster
+  entity === "account"
+    ? context.sender
+    : entity === "factory"
+    ? context.factory
+    : entity === "paymaster"
+    ? context.paymaster
+    : context.aggregator
 
 const phaseViolations = (
   phase: Phase,
@@ -196,6 +203,9 @@ export const evaluate = (trace: ValidationTrace, context: RuleContext): Readonly
   const all = trace.phases.flatMap((phase) => phaseViolations(phase, trace, context, bases))
   if (context.paymaster !== undefined && !context.staked.paymaster && context.paymasterContext !== "0x") {
     all.push(violation("EREP-050", "paymaster"))
+  }
+  if (context.aggregator !== undefined && !context.staked.aggregator) {
+    all.push(violation("EREP-040", "aggregator", { address: context.aggregator }))
   }
   const seen = new Set<string>()
   return all.filter((found) => {

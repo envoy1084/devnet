@@ -6,6 +6,7 @@
  */
 import type { Hex } from "viem"
 
+import type { Aggregation } from "./aggregation.ts"
 import { nonceOf, type Operation } from "./codec.ts"
 import type { EntryPoint } from "./entryPoints.ts"
 import type { Reputation } from "./erc7562/reputation.ts"
@@ -26,12 +27,17 @@ export type Bundling = "immediate" | "auto" | "manual"
  * @internal
  */
 export interface Admitted {
-  readonly staked: { readonly account: boolean; readonly factory: boolean; readonly paymaster: boolean }
+  readonly staked: {
+    readonly account: boolean
+    readonly factory: boolean
+    readonly paymaster: boolean
+    readonly aggregator: boolean
+  }
   readonly associated: ReadonlyArray<Hex>
   readonly block: bigint
   /** The code hash of every visited address at admission, and the phase that visited it (COD-010). */
   readonly codeHashes: ReadonlyArray<{
-    readonly entity: "account" | "factory" | "paymaster"
+    readonly entity: "account" | "factory" | "paymaster" | "aggregator"
     readonly address: Hex
     readonly hash: Hex
   }>
@@ -53,6 +59,8 @@ export interface Entry {
   readonly arrival: number
   /** Set when the op passed full validation. */
   readonly admitted?: Admitted | undefined
+  /** Set when its account names an aggregator. */
+  readonly aggregation?: Aggregation | undefined
 }
 
 /**

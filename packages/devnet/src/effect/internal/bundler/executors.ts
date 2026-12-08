@@ -106,12 +106,13 @@ export const sendBundle = (
   client: Client,
   entryPoint: EntryPoint,
   executor: PrivateKeyAccount,
-  ops: ReadonlyArray<Operation>
+  ops: ReadonlyArray<Operation>,
+  calldata?: Hex | undefined
 ): Effect.Effect<{ readonly hash: Hash; readonly success: boolean }, BundlerRpcError> =>
   Effect.gen(function*() {
     yield* topUp(client, executor)
     const pending = yield* pendingBlock(client)
-    const data = handleOps(ops, entryPoint, executor.address)
+    const data = calldata ?? handleOps(ops, entryPoint, executor.address)
     const authorizationList = ops.flatMap((
       op
     ) => (op.authorization === undefined ? [] : [op.authorization as SignedAuthorization]))

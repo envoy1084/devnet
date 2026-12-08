@@ -137,7 +137,7 @@ describe("ERC-7562 second validation", () => {
       sender: "0x1111111111111111111111111111111111111111",
       factory: "0x2222222222222222222222222222222222222222"
     } as never
-    const unstaked = { account: false, factory: false, paymaster: false }
+    const unstaked = { account: false, factory: false, paymaster: false, aggregator: false }
     const factoryStaked = { ...unstaked, factory: true }
 
     assert.strictEqual(blamed(op, unstaked, "AA13 initCode failed or OOG"), "factory")

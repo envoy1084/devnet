@@ -10,7 +10,8 @@ import * as Effect from "effect/Effect"
 import { type Address, type Client, concat, getAddress, type Hex, numberToHex } from "viem"
 import { recoverAuthorizationAddress } from "viem/utils"
 
-import { handleOps, type Operation } from "./codec.ts"
+import { type Aggregation, bundleCalldata, recoverAggregated, userOpSignature } from "./aggregation.ts"
+import type { Operation } from "./codec.ts"
 import type { EntryPoint } from "./entryPoints.ts"
 import { type Checked, checkValidation, type Compliance } from "./erc7562/check.ts"
 import {
@@ -111,11 +112,15 @@ export const validate = (
     readonly chainId: number
     readonly queued?: ReadonlyArray<Operation> | undefined
   }
-): Effect.Effect<Validity & { readonly checked?: Checked | undefined }, BundlerRpcError> =>
+): Effect.Effect<
+  Validity & { readonly checked?: Checked | undefined; readonly aggregation?: Aggregation | undefined },
+  BundlerRpcError
+> =>
   Effect.gen(function*() {
     const stateOverride = yield* checkedDelegation(client, op, options.chainId)
     let validity: Validity = { validAfter: BigInt(0), validUntil: BigInt(0) }
     let checked: Checked | undefined
+    let aggregation: Aggregation | undefined
     if (options.mode !== "off") {
       // `full` traces the same simulation; the first broken rule is the answer.
       const simulate = (time?: bigint): Effect.Effect<ValidationResult, BundlerRpcError> =>
@@ -135,7 +140,9 @@ export const validate = (
               return Effect.succeed(found.result)
             }
           )
-          : simulateValidation(client, entryPoint, op, { queued: options.queued, stateOverride, time })
+          : simulateValidation(client, entryPoint, op, { queued: options.queued, stateOverride, time }).pipe(
+            recoverAggregated(client, entryPoint, op, stateOverride)
+          )
       // Some EntryPoint simulations refuse an op outside its window (AA22/AA32): a queued op may wait for it, so
       // its window is read at a time far ahead instead, and checked below.
       const result = options.immediate
@@ -152,11 +159,13 @@ export const validate = (
         )
       if (result.accountSigFailed) return yield* failedOp("AA24 signature error")
       if (result.paymasterSigFailed) return yield* failedOp("AA34 signature error")
+      // An aggregated op carries the signature its aggregator gives it (traced as its phase in full mode).
       if (result.aggregator !== undefined) {
-        return yield* new RpcError({
-          code: codes.unsupportedAggregator,
-          message: `aggregator ${result.aggregator} is not supported`
-        })
+        aggregation = checked?.aggregation ??
+          {
+            aggregator: result.aggregator,
+            signature: yield* userOpSignature(client, entryPoint, result.aggregator, op)
+          }
       }
       validity = { validAfter: result.validAfter, validUntil: result.validUntil }
       const pending = yield* pendingBlock(client)
@@ -166,18 +175,14 @@ export const validate = (
       if (!due) {
         if (options.immediate || expired) return yield* failedOp("AA22 expired or not due")
         // A queued op waits for its window; its execution is checked when a bundle is built.
-        return { ...validity, checked }
+        return { ...validity, checked, aggregation }
       }
     }
     // Queued predecessors are not on chain yet: only the first op of a sequence can be checked by execution.
     if ((options.queued ?? []).length === 0) {
+      const { data } = yield* bundleCalldata(client, entryPoint, [{ op, aggregation }], options.executor)
       const outcome = yield* attempt(client, "eth_call", [
-        {
-          from: options.executor,
-          to: entryPoint.address,
-          data: handleOps([op], entryPoint, options.executor),
-          gas: numberToHex(30_000_000)
-        },
+        { from: options.executor, to: entryPoint.address, data, gas: numberToHex(30_000_000) },
         "latest",
         stateOverride ?? {}
       ])
@@ -186,5 +191,5 @@ export const validate = (
           internal(`handleOps reverted: ${outcome.message}`, outcome.data))
       }
     }
-    return { ...validity, checked }
+    return { ...validity, checked, aggregation }
   })

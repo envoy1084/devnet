@@ -194,12 +194,17 @@ export const byHash = (
       "eth_getTransactionByHash",
       [event.transactionHash]
     )
-    const { args } = decodeFunctionData({ abi: entryPoint.abi, data: transaction.input }) as unknown as {
+    const { args, functionName } = decodeFunctionData({ abi: entryPoint.abi, data: transaction.input }) as unknown as {
+      readonly functionName: string
       readonly args: readonly [ReadonlyArray<Record<string, unknown>>, Address]
     }
+    // handleAggregatedOps takes groups of ops, one per aggregator.
+    const ops = functionName === "handleAggregatedOps"
+      ? args[0].flatMap((group) => group["userOps"] as ReadonlyArray<Record<string, unknown>>)
+      : args[0]
     const sender = getAddress(`0x${event.topics[2]!.slice(26)}`)
     const nonce = word(event.data, 0)
-    const included = args[0].find((op) => getAddress(op.sender as Address) === sender && op.nonce === nonce)
+    const included = ops.find((op) => getAddress(op.sender as Address) === sender && op.nonce === nonce)
     if (included === undefined) return null
     const userOperation = entryPoint.version === "0.6"
       ? encode(included as unknown as Operation)

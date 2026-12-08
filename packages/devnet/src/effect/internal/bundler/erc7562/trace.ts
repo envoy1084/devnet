@@ -15,7 +15,7 @@ import type { RawFrame, RawTrace } from "./rawTrace.ts"
  *
  * @internal
  */
-export type Entity = "factory" | "account" | "paymaster"
+export type Entity = "factory" | "account" | "paymaster" | "aggregator"
 
 /**
  * A frame with its position: index in the trace, call depth (1 for the top-level call) and the address whose storage
@@ -89,6 +89,24 @@ const subtree = (frames: ReadonlyArray<Frame>, root: Frame): ReadonlyArray<Frame
     result.push(frames[index]!)
   }
   return result
+}
+
+/**
+ * A trace of one entity's own call (the aggregator's `validateUserOpSignature`): one phase of every frame.
+ *
+ * @internal
+ */
+export const singlePhase = (raw: RawTrace, entity: Entity): ValidationTrace => {
+  const frames = positioned(raw)
+  return {
+    frames,
+    phases: [{ entity, frames }],
+    keccak: raw.keccak,
+    delegated: raw.delegated,
+    steps: raw.steps,
+    output: raw.output,
+    reverted: raw.reverted
+  }
 }
 
 /**

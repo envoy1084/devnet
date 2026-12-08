@@ -65,6 +65,10 @@ const catalogue: Record<
         ? `${entity} must be staked: ${inContract(detail)}`
         : `${entity} has forbidden ${inContract(detail)}`
   },
+  "EREP-040": {
+    stake: true,
+    text: (_, detail) => `aggregator ${detail.address} must be staked: an aggregator always is`
+  },
   "EREP-050": { stake: true, text: () => "paymaster must be staked: an unstaked paymaster may not return a context" },
   "AUTH-030": {
     stake: false,

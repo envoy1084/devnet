@@ -15,7 +15,7 @@ import { request } from "../node.ts"
 import type { StateOverride } from "../simulation.ts"
 import { checkValidation, type Compliance } from "./check.ts"
 
-type Role = "account" | "factory" | "paymaster"
+type Role = "account" | "factory" | "paymaster" | "aggregator"
 
 // EXTCODEHASH of each 32-byte word of the calldata, returned in the same order (hand-assembled, run by state override):
 //   0x00 PUSH1 0; 0x02 JUMPDEST; DUP1 CALLDATASIZE GT ISZERO PUSH1 0x15 JUMPI;
@@ -56,7 +56,7 @@ export const codeHashesOf = (
  * @internal
  */
 export const blamed = (op: Operation, staked: Admitted["staked"], failure: string | Role): Role | undefined => {
-  const digit = failure === "account" || failure === "factory" || failure === "paymaster"
+  const digit = failure === "account" || failure === "factory" || failure === "paymaster" || failure === "aggregator"
     ? undefined
     : /AA(\d)\d/.exec(failure)?.[1]
   const role: Role | undefined = digit === undefined

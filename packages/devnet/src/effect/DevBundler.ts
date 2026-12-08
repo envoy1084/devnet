@@ -81,6 +81,7 @@ export type RuleId =
   | "STO-031"
   | "STO-032"
   | "STO-033"
+  | "EREP-040"
   | "EREP-050"
   | "AUTH-030"
 
@@ -91,7 +92,7 @@ export type RuleId =
  * @category models
  * @since 0.0.1
  */
-export type ViolationEntity = "account" | "factory" | "paymaster"
+export type ViolationEntity = "account" | "factory" | "paymaster" | "aggregator"
 
 /**
  * A broken ERC-7562 rule: the ERC-7769 code the bundler answers with (`-32502`, or `-32505` when staking the entity

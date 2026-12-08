@@ -45,7 +45,7 @@ describe("DevBundler", () => {
     expect<"OP-011">().type.toBeAssignableTo<DevBundler.RuleId>()
     expect<"STO-033">().type.toBeAssignableTo<DevBundler.RuleId>()
     expect<"OP-999">().type.not.toBeAssignableTo<DevBundler.RuleId>()
-    expect<DevBundler.Violation["entity"]>().type.toBe<"account" | "factory" | "paymaster">()
+    expect<DevBundler.Violation["entity"]>().type.toBe<"account" | "factory" | "paymaster" | "aggregator">()
     expect<DevBundler.ValidationReport["trace"]["collector"]>().type.toBe<"js" | "struct">()
   })
 

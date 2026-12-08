@@ -16,7 +16,7 @@ const context = (overrides: Partial<RuleContext> = {}): RuleContext => ({
   sender,
   factory: undefined,
   paymaster: undefined,
-  staked: { account: false, factory: false, paymaster: false },
+  staked: { account: false, factory: false, paymaster: false, aggregator: false },
   senderExists: true,
   precompiles: new Set([BigInt(1)]),
   paymasterContext: "0x",
@@ -150,7 +150,11 @@ describe("ERC-7562 rules (pure)", () => {
 
     assert.deepStrictEqual(rules(read, { factory, senderExists: false }), ["STO-022"])
     assert.deepStrictEqual(
-      rules(read, { factory, senderExists: false, staked: { account: false, factory: true, paymaster: false } }),
+      rules(read, {
+        factory,
+        senderExists: false,
+        staked: { account: false, factory: true, paymaster: false, aggregator: false }
+      }),
       []
     )
     assert.deepStrictEqual(rules({ ...read, phases: [{ ...read.phases[0]!, entity: "account" }] }), [])
@@ -163,7 +167,7 @@ describe("ERC-7562 rules (pure)", () => {
       phase("paymaster", paymaster, [{ to: other, writes: [`0x${(base + BigInt(offset)).toString(16)}` as Hex] }], {}, {
         keccak: [mappingKey]
       })
-    const staked = { paymaster, staked: { account: false, factory: false, paymaster: true } }
+    const staked = { paymaster, staked: { account: false, factory: false, paymaster: true, aggregator: false } }
 
     assert.deepStrictEqual(rules(at(128), staked), [])
     assert.deepStrictEqual(rules(at(129), staked), ["STO-033"])
