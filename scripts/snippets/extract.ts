@@ -67,7 +67,7 @@ export const mapDiagnostics = (
   output.split("\n").filter((line) => line.trim().length > 0).map((line) => {
     const match = diagnostic.exec(line.trim())
     if (match === null) return line
-    const snippet = generated.get(match[1]!.replace(/^.*?tmp\/docs-snippets\//, ""))
+    const snippet = generated.get(match[1]!.replace(/^.*?tmp\/docs-snippets\/run-\d+\//, ""))
     if (snippet === undefined) return line
     return `${snippet.file}:${snippet.line + Number(match[2]) - 1}:${match[3]}: ${match[4]}`
   })

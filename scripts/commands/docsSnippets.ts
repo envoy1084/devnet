@@ -5,7 +5,8 @@ import { CheckFailed } from "../errors.ts"
 import { Tools } from "../services/Tools.ts"
 import { extractSnippets, mapDiagnostics, moduleSource, type Snippet, snippetPaths } from "../snippets/extract.ts"
 
-const workspace = "tmp/docs-snippets"
+// One folder per run, so runs at the same time (several writers checking their pages) never share files.
+const workspace = `tmp/docs-snippets/run-${process.pid}`
 const defaults = ["docs", "packages/devnet/README.md"]
 // Generated pages show signatures (`declare …`), not programs.
 const skipped = (file: string) => file.startsWith("docs/reference/")
@@ -29,11 +30,11 @@ const markdownFiles = Effect.fnUntraced(function*(paths: ReadonlyArray<string>) 
 })
 
 const tsconfig = {
-  extends: "../../tsconfig.tests.json",
+  extends: "../../../tsconfig.tests.json",
   include: ["./**/*.ts"],
   references: [],
   compilerOptions: {
-    rootDir: "../..",
+    rootDir: "../../..",
     noEmit: true,
     composite: false,
     incremental: false,
@@ -57,7 +58,6 @@ export const docsSnippets = Command.make("docs-snippets", {
     const snippets: Array<Snippet> = []
     for (const file of files) snippets.push(...extractSnippets(file, yield* fs.readFileString(file)))
 
-    yield* fs.remove(workspace, { recursive: true, force: true })
     yield* fs.makeDirectory(workspace, { recursive: true })
     const generated = new Map<string, Snippet>()
     const targets = snippetPaths(snippets)
@@ -71,7 +71,7 @@ export const docsSnippets = Command.make("docs-snippets", {
 
     const output = yield* tools.run("pnpm", ["exec", "tsc", "-p", path.join(workspace, "tsconfig.json")], {
       acceptExitCodes: [0, 1, 2]
-    })
+    }).pipe(Effect.ensuring(Effect.ignore(fs.remove(workspace, { recursive: true }))))
     const problems = mapDiagnostics(output, generated)
     if (problems.length > 0) return yield* CheckFailed.make({ check: "docs-snippets", problems })
     yield* Console.log(`docs-snippets: ok (${snippets.length} blocks in ${files.length} files)`)

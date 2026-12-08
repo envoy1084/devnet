@@ -55,7 +55,7 @@ describe("docs snippets", () => {
     const generated = new Map([["docs_a/test/devnet.ts", { file: "docs/a.md", line: 10, code: "" }]])
     assert.deepStrictEqual(
       mapDiagnostics(
-        "tmp/docs-snippets/docs_a/test/devnet.ts(3,7): error TS2322: Type 'number' is not assignable to type 'string'.\n",
+        "tmp/docs-snippets/run-42/docs_a/test/devnet.ts(3,7): error TS2322: Type 'number' is not assignable to type 'string'.\n",
         generated
       ),
       ["docs/a.md:12:7: error TS2322: Type 'number' is not assignable to type 'string'."]
