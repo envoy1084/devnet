@@ -1067,6 +1067,82 @@ annotation and the slot log. This repository runs its own fixture suite that way
   policy with a `sponsor` function cannot cross processes, so `setPolicy` with one fails with
   `Unsupported` in a worker: use `"always"`/`"never"` with `senders` and `maxOps`.
 
+## Testing dApps with Playwright
+
+`devnet/playwright` starts one devnet per Playwright worker in global setup, isolates every test
+with a snapshot, and injects a test wallet into the page, so the dApp's production connector path
+(EIP-6963 discovery, `window.ethereum`, wagmi's `injected()`) runs unchanged. Install
+`@playwright/test` (1.50 or later); Chromium is the browser tested in CI.
+
+```ts
+// playwright.config.ts
+import { defineConfig } from "@playwright/test"
+import { devnetAppEnv } from "devnet/playwright"
+import config from "./devnet.config.ts"
+
+export default defineConfig({
+  globalSetup: "./e2e/devnet.setup.ts",
+  use: { baseURL: "http://127.0.0.1:5173" },
+  // VITE_DEVNET_<CHAIN>_RPC_URL, _WS_URL and _CHAIN_ID, the same for every worker.
+  webServer: { command: "pnpm dev", url: "http://127.0.0.1:5173", env: devnetAppEnv(config, { prefix: "VITE" }) }
+})
+```
+
+```ts
+// e2e/devnet.setup.ts
+import { devnetGlobalSetup } from "devnet/playwright"
+import config from "../devnet.config.ts"
+
+export default devnetGlobalSetup(config)
+```
+
+```ts
+// e2e/swap.spec.ts
+import { expect } from "@playwright/test"
+import { devnetTest } from "devnet/playwright"
+import config from "../devnet.config.ts"
+
+const test = devnetTest(config)
+
+test("swaps", async ({ page, wallet, devnet }) => {
+  await page.goto("/")
+  await page.getByRole("button", { name: "Connect" }).click()
+  await expect(page.getByText(wallet.account.address)).toBeVisible()
+  await devnet.clock.advance("1 day") // the page's Date.now() and timers follow
+})
+```
+
+- **Workers and slots.** Global setup starts one devnet per worker (`instances: n` overrides) and
+  workers attach by `parallelIndex`. A worker restarted after a failure resets its slot to the
+  baseline first. Without the global setup, each worker starts a devnet of its own.
+- **Isolation and accounts.** Each test runs between a snapshot and a revert of the whole devnet
+  (`isolation: "none"` turns it off). `account` is a fresh funded key per test, repeat and retry,
+  and the wallet signs with it.
+- **The wallet.** Announced as "Devnet" (`local.devnet.wallet`; `wallet.info` changes it) through
+  EIP-6963 and as `window.ethereum`, in every frame. It signs locally (`personal_sign`,
+  `eth_signTypedData_v4`) and sends transactions that are mined before the page sees the hash. A
+  reverting send fails with code 3 and the decoded reason. It switches between the declared chains
+  (an unknown chain is 4902), answers EIP-5792 `wallet_sendCalls` one call at a time, and forwards
+  other methods to the current chain. Signing before connecting fails with 4100; `eth_sign` with 4200.
+- **Approvals.** `approval: "auto"` (default) answers every request. `"manual"` queues connection,
+  signing and sending requests until the test calls
+  `wallet.approve(await wallet.waitForRequest({ method }))` or `wallet.reject(request)` (4001). A
+  wait fails with the list of pending requests just before the test's timeout. wagmi connects with
+  `wallet_requestPermissions`, not `eth_requestAccounts`.
+- **From the test.** `wallet.switchChain`, `setAccounts` and `disconnect` emit the provider events
+  in every frame. `wallet.requests` logs every request with its outcome.
+- **RPC routing.** The `devnetAppEnv` URLs point at `devnet.invalid`, which never resolves. Each
+  test's browser context forwards HTTP and WebSocket requests for them to its worker's chains, so
+  the app's own reads see the same devnet as the wallet. `rpcRouting: false` turns it off.
+- **Clock.** Before the first navigation the browser clock starts at chain time and then runs.
+  `devnet.clock.advance` and `warp` fast-forward it (due timers fire); `revert` and `reset` set it
+  back. `clock: "none"` leaves the browser clock alone.
+- **Failure reports.** A failing test, expected failures included, gets a `devnet` attachment: the
+  slot's log lines, the JSON-RPC calls since the test began, the wallet's last revert and its
+  request log, with remote URLs reduced to their host.
+- **Not covered.** Browser extensions, smart-account wallets, and providers in service or web
+  workers. Firefox and WebKit are not tested in CI.
+
 ## Errors
 
 Every devnet failure is a `DevnetError` with a tagged `reason`, such as `BinaryNotFound`,
