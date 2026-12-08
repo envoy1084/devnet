@@ -21,8 +21,10 @@ import { runSession } from "../internal/testing/project.ts"
 export const setup = async (project: TestProject): Promise<() => Promise<void>> => {
   const options = project.getProvidedContext()["devnet:options"]
   const file = Path.resolve(project.config.root, options.config)
+  let loads = 0
   const load = async () => {
-    const exports = await project.import<Record<string, unknown>>(file)
+    // A query per load: the module runner keeps evaluated modules, so a rerun would see the old declaration.
+    const exports = await project.import<Record<string, unknown>>(loads++ === 0 ? file : `${file}?devnet=${loads}`)
     const declaration = exports[options.export ?? "default"]
     if (!Devnet.isDevnet(declaration)) {
       throw new Error(
