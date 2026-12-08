@@ -26,6 +26,12 @@ const shared: ViteUserConfig = {
 const project = (name: string, directory: string, config: ViteUserConfig = {}) =>
   mergeConfig(shared, mergeConfig({ root: directory, test: { name } }, config))
 
+// `mergeConfig` concatenates arrays: a project that runs a subset of the shared include replaces it afterwards.
+const only = (config: ViteUserConfig, include: Array<string>): ViteUserConfig => ({
+  ...config,
+  test: { ...config.test, include }
+})
+
 export default defineConfig({
   test: {
     passWithNoTests: true,
@@ -33,8 +39,20 @@ export default defineConfig({
       project("scripts", "scripts"),
       project("devnet", "packages/devnet", {
         // Setup modules write no cache unless a test asks for one (with its own directory).
-        test: { globalSetup: ["test/setup/strayProcesses.ts"], env: { DEVNET_CACHE: "off" } }
-      })
+        test: {
+          globalSetup: ["test/setup/strayProcesses.ts"],
+          env: { DEVNET_CACHE: "off" },
+          exclude: [...exclude, "test/vitest/**"]
+        }
+      }),
+      // Tests that run whole Vitest projects (each with its own workers and anvils): one file at a time, in a stage
+      // of their own (`pnpm test:vitest`), so they never compete with the rest of the suite for cores.
+      only(
+        project("devnet-vitest", "packages/devnet", {
+          test: { globalSetup: ["test/setup/strayProcesses.ts"], env: { DEVNET_CACHE: "off" }, fileParallelism: false }
+        }),
+        ["test/vitest/**/*.test.ts"]
+      )
     ]
   }
 })
