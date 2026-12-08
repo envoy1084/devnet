@@ -8,6 +8,7 @@ import { clean } from "./commands/clean.ts"
 import { distTypes } from "./commands/distTypes.ts"
 import { dockerImages } from "./commands/dockerImages.ts"
 import { docsReference } from "./commands/docsReference.ts"
+import { docsSnippets } from "./commands/docsSnippets.ts"
 import { lint } from "./commands/lint.ts"
 import { opGenesis } from "./commands/opGenesis.ts"
 import { packCheck } from "./commands/packCheck.ts"
@@ -26,6 +27,7 @@ export const cli = Command.make("scripts").pipe(
     clean,
     dockerImages,
     docsReference,
+    docsSnippets,
     lint,
     distTypes,
     opGenesis,

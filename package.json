@@ -18,6 +18,7 @@
     "codegen": "effect-kit-codegen codegen --pattern \"packages/*/src/**/index.ts\"",
     "docs:check": "effect-kit-jsdocs --check",
     "docs:reference": "node scripts/bin.ts docs-reference",
+    "docs:snippets": "node scripts/bin.ts docs-snippets",
     "format": "dprint fmt",
     "format:check": "dprint check",
     "lint": "oxlint --deny-warnings && node scripts/bin.ts lint",
