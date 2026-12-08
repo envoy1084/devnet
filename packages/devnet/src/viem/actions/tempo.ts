@@ -5,7 +5,7 @@
  * @stability unstable
  * @since 0.0.1
  */
-import { type Address, type Client, type Hex, numberToHex } from "viem"
+import { type Address, type Client, type Hex, type LocalAccount, numberToHex } from "viem"
 
 import { request } from "../internal/request.ts"
 
@@ -209,4 +209,85 @@ export function classifyTransaction(
   parameters: { readonly serializedTransaction: Hex }
 ): Promise<TransactionClassification> {
   return request(client, "anvil_classifyTransaction", [parameters.serializedTransaction])
+}
+
+const pathUsd: Address = "0x20c0000000000000000000000000000000000000"
+
+const feeTokenOf = (client: Client, token: Address | undefined): Address =>
+  token ?? (client.chain as { readonly feeToken?: Address } | undefined)?.feeToken ?? pathUsd
+
+const balanceOfSelector = "0x70a08231"
+
+/**
+ * Adds `amount` (base units; TIP-20 tokens have 6 decimals) to an address's fee-token balance without a
+ * transaction, and returns the new balance. The token is the chain's fee token (PathUSD by default) unless named.
+ * The token's `totalSupply` is not changed.
+ *
+ * @stability unstable
+ * @category tempo
+ * @since 0.0.1
+ */
+export async function fundFeeToken(
+  client: Client,
+  parameters: { readonly to: Address; readonly amount: bigint; readonly token?: Address | undefined }
+): Promise<{ readonly token: Address; readonly balance: bigint }> {
+  const token = feeTokenOf(client, parameters.token)
+  const current = BigInt(
+    await request<Hex>(client, "eth_call", [
+      { to: token, data: `${balanceOfSelector}${parameters.to.slice(2).toLowerCase().padStart(64, "0")}` },
+      "latest"
+    ])
+  )
+  const balance = current + parameters.amount
+  await dealTip20(client, { token, to: parameters.to, amount: balance })
+  return { token, balance }
+}
+
+/**
+ * Sets an address's fee-token balance exactly, without a transaction: the chain's fee token unless `token` is named.
+ *
+ * @stability unstable
+ * @category tempo
+ * @since 0.0.1
+ */
+export function setFeeTokenBalance(
+  client: Client,
+  parameters: { readonly address: Address; readonly amount: bigint; readonly token?: Address | undefined }
+): Promise<void> {
+  return dealTip20(client, {
+    token: feeTokenOf(client, parameters.token),
+    to: parameters.address,
+    amount: parameters.amount
+  })
+}
+
+const feePayerCell = (client: Client) => {
+  const cell = (client.transport as { readonly devnet?: { readonly feePayer?: { current: LocalAccount | undefined } } })
+    .devnet?.feePayer
+  if (cell === undefined) throw new Error("setFeePayer needs a devnet transport")
+  return cell
+}
+
+/**
+ * Has `account` pay the fees of this chain's transactions, signed client-side: every transaction that does not
+ * choose its fee payer, and those asking for one (`feePayer: true`). `null` hands sponsorship back to the node's
+ * `--tempo.fee-payer`, which signs only `feePayer: true` transactions.
+ *
+ * @stability unstable
+ * @category tempo
+ * @since 0.0.1
+ */
+export function setFeePayer(client: Client, parameters: { readonly account: LocalAccount | null }): void {
+  feePayerCell(client).current = parameters.account ?? undefined
+}
+
+/**
+ * The account `setFeePayer` set, or `undefined`.
+ *
+ * @stability unstable
+ * @category tempo
+ * @since 0.0.1
+ */
+export function getFeePayer(client: Client): LocalAccount | undefined {
+  return feePayerCell(client).current
 }

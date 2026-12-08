@@ -74,6 +74,10 @@ const actions = {
 
 const tempoActions = {
   dealTip20: Tempo.dealTip20,
+  fundFeeToken: Tempo.fundFeeToken,
+  setFeeTokenBalance: Tempo.setFeeTokenBalance,
+  setFeePayer: Tempo.setFeePayer,
+  getFeePayer: Tempo.getFeePayer,
   setFeeToken: Tempo.setFeeToken,
   setValidatorFeeToken: Tempo.setValidatorFeeToken,
   setFeeAmmLiquidity: Tempo.setFeeAmmLiquidity,
