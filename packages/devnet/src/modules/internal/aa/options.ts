@@ -59,3 +59,6 @@ export const paymasterOptions = (options: Options): PaymasterOptions | undefined
 
 /** @internal */
 export const defaultDeposit = BigInt(10) ** BigInt(21)
+
+/** @internal */
+export const defaultThreshold = BigInt(10) ** BigInt(19)

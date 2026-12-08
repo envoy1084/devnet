@@ -2,7 +2,7 @@ import { assert, describe, it, layer } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
-import { parseEther } from "viem"
+import { type Address, type Hex, hexToBigInt, parseEther } from "viem"
 import { entryPoint06Abi, entryPoint07Abi, entryPoint07Address } from "viem/account-abstraction"
 
 import * as Chain from "devnet/effect/Chain"
@@ -10,6 +10,7 @@ import * as Devnet from "devnet/effect/Devnet"
 import * as Source from "devnet/effect/Source"
 import { aa, entryPointAddresses, senderCreatorAddresses } from "devnet/modules/aa"
 import { factoryStakerAbi, singletonPaymaster06Abi } from "devnet/modules/internal/aa/abis"
+import { depositOf, depositSlot, topUp } from "devnet/modules/internal/aa/deposits"
 import { paymasterSigner } from "devnet/modules/internal/aa/paymasterContracts"
 
 import { anvilServices } from "../../anvil.test-utils.ts"
@@ -110,6 +111,43 @@ describe("aa install", () => {
           }
           assert.strictEqual(new Set(Object.values(l1.aa.paymasters)).size, 4)
         }))
+
+      it.effect("reads and raises deposits in storage on every version, without a block", () =>
+        Effect.scoped(Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(Local, "l1")
+          yield* Effect.acquireRelease(Effect.orDie(l1.snapshot), (snapshot) => Effect.orDie(l1.revert(snapshot)))
+          for (const version of versions) {
+            const entryPoint = entryPointAddresses[version] as Address
+            const paymaster = l1.aa.paymasters[version]!
+            const result = yield* l1.use(async (client) => {
+              const block = await client.getBlockNumber()
+              const before = await client.getBalance({ address: entryPoint })
+              const added = await topUp(client, { entryPoint, version, account: paymaster, amount: parseEther("1500") })
+              const word = await client.request({
+                method: "eth_getStorageAt" as never,
+                params: [entryPoint, depositSlot(paymaster), "latest"] as never
+              }) as Hex
+              return {
+                added,
+                stored: depositOf(version, hexToBigInt(word)),
+                deposit: await client.readContract({
+                  address: entryPoint,
+                  abi: entryPoint06Abi,
+                  functionName: "balanceOf",
+                  args: [paymaster]
+                }),
+                raised: (await client.getBalance({ address: entryPoint })) - before,
+                mined: (await client.getBlockNumber()) - block
+              }
+            })
+
+            assert.strictEqual(result.added, parseEther("500"), version)
+            assert.strictEqual(result.stored, parseEther("1500"), version)
+            assert.strictEqual(result.deposit, parseEther("1500"), version)
+            assert.strictEqual(result.raised, parseEther("500"), version)
+            assert.strictEqual(result.mined, BigInt(0), version)
+          }
+        })))
 
       it.effect("installs nothing on a fork of a chain that has everything", () =>
         Effect.scoped(Effect.gen(function*() {

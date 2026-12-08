@@ -19,6 +19,7 @@ import type {
   entryPoint07Abi,
   entryPoint08Abi,
   entryPoint09Abi,
+  PaymasterClient,
   SmartAccount
 } from "viem/account-abstraction"
 
@@ -128,9 +129,15 @@ export interface AaBundler {
   readonly entryPoints: ReadonlyArray<{ readonly version: EntryPointVersion; readonly address: Address }>
   /** Bundles every eligible queued operation now (nothing to do in `immediate` mode). */
   readonly flush: Effect.Effect<void, DevnetError.DevnetError>
-  /** A viem bundler client on the chain's client and `transport`, polling every 50 ms. */
+  /**
+   * A viem bundler client on the chain's client and `transport`, polling every 50 ms. With `sponsor`, the mock
+   * paymaster pays: `true` under the first policy, `{ policy }` under a named one, `{ token }` in an ERC-20 token.
+   */
   readonly client: <account extends SmartAccount | undefined = undefined>(
-    options?: { readonly account?: account | undefined }
+    options?: {
+      readonly account?: account | undefined
+      readonly sponsor?: boolean | { readonly policy?: string | undefined } | { readonly token: Address } | undefined
+    }
   ) => BundlerClient<Transport, Chain | undefined, account>
 }
 
@@ -146,6 +153,36 @@ export interface AaBundlerPromise extends Omit<AaBundler, "flush"> {
 }
 
 /**
+ * The mock ERC-7677 paymaster `aa` serves on a chain (Effect form): its endpoint and in-process transport, the
+ * singleton paymaster of each EntryPoint version, a viem paymaster client, and `setPolicy`, which lasts until the
+ * devnet reverts (the end of the test).
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface AaPaymaster {
+  /** `http://127.0.0.1:<port>/paymaster`. */
+  readonly url: string
+  readonly transport: Transport
+  readonly addresses: Readonly<Partial<Record<EntryPointVersion, Address>>>
+  readonly client: () => PaymasterClient
+  /** Replaces the policy with the same id, or adds one. */
+  readonly setPolicy: (policy: Policy) => Effect.Effect<void>
+}
+
+/**
+ * The mock paymaster (Promise form).
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface AaPaymasterPromise extends Omit<AaPaymaster, "setPolicy"> {
+  readonly setPolicy: (policy: Policy, options?: { readonly signal?: AbortSignal | undefined }) => Promise<void>
+}
+
+/**
  * What `aa`'s start half adds to `devnet.<chain>.aa`, next to its setup data.
  *
  * @stability unstable
@@ -156,9 +193,12 @@ export interface AaContribution extends Module.Contribution {
   readonly effect: {
     /** `undefined` with `bundler: "none"`. */
     readonly bundler: AaBundler | undefined
+    /** `undefined` with `paymaster: false`. */
+    readonly paymaster: AaPaymaster | undefined
   }
   readonly promise: {
     readonly bundler: AaBundlerPromise | undefined
+    readonly paymaster: AaPaymasterPromise | undefined
   }
   readonly services: never
 }
@@ -211,7 +251,7 @@ export interface PaymasterOptions {
     | undefined
   /** The deposit each paymaster starts with (1,000 ether) and tops up to when below `threshold` (10 ether). */
   readonly deposit?: { readonly initial?: bigint | undefined; readonly threshold?: bigint | undefined } | undefined
-  /** The window signed into `paymasterData`, in chain-time seconds (0 and 2^48 - 1 by default: always valid). */
+  /** The window signed into `paymasterData`, in chain-time seconds (0 and 0 by default: always valid). */
   readonly validity?: { readonly validAfter?: number | undefined; readonly validUntil?: number | undefined } | undefined
   /** The `sponsor` ERC-7677 returns with stub data. */
   readonly sponsor?: { readonly name: string; readonly icon?: string | undefined } | undefined

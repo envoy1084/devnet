@@ -20,9 +20,11 @@ describe("aa", () => {
     expect<Handle["l1"]>().type.not.toHaveProperty("aa")
   })
 
-  it("adds the bundler, with Promise verbs on the Promise handle", () => {
+  it("adds the bundler and the paymaster, with Promise verbs on the Promise handle", () => {
     expect(devnet.app.aa.bundler!.url).type.toBe<string>()
     expect(devnet.app.aa.bundler!.flush()).type.toBe<Promise<void>>()
+    expect(devnet.app.aa.paymaster!.setPolicy({ id: "free", sponsor: "always" })).type.toBe<Promise<void>>()
+    expect(devnet.app.aa.paymaster!.addresses["0.7"]).type.toBe<Address | undefined>()
   })
 
   it("rejects an account no selected EntryPoint serves", () => {

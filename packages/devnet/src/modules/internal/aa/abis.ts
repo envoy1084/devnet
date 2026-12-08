@@ -96,3 +96,36 @@ export const singletonPaymaster06Abi = [
     stateMutability: "view"
   }
 ] as const
+
+/**
+ * SingletonPaymasterV7 and V8, for the packed user operation of EntryPoint v0.7 and later.
+ *
+ * @internal
+ */
+export const singletonPaymaster07Abi = [
+  ...paymasterCommon,
+  {
+    type: "function",
+    name: "getHash",
+    inputs: [
+      { name: "_mode", type: "uint8" },
+      {
+        name: "_userOp",
+        type: "tuple",
+        components: [
+          { name: "sender", type: "address" },
+          { name: "nonce", type: "uint256" },
+          { name: "initCode", type: "bytes" },
+          { name: "callData", type: "bytes" },
+          { name: "accountGasLimits", type: "bytes32" },
+          { name: "preVerificationGas", type: "uint256" },
+          { name: "gasFees", type: "bytes32" },
+          { name: "paymasterAndData", type: "bytes" },
+          { name: "signature", type: "bytes" }
+        ]
+      }
+    ],
+    outputs: [{ name: "", type: "bytes32" }],
+    stateMutability: "view"
+  }
+] as const
