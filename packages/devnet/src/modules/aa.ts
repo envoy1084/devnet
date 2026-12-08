@@ -89,6 +89,16 @@ export interface EntryPointAbi {
 export const alto: typeof Bundler.alto = Bundler.alto
 
 /**
+ * Alchemy's Rundler 0.11 as the bundler (`aa({ bundler: rundler() })`), downloaded and checksummed on first use. See
+ * `Rundler` in `devnet/effect`.
+ *
+ * @stability unstable
+ * @category bundlers
+ * @since 0.0.1
+ */
+export const rundler: typeof Bundler.rundler = Bundler.rundler
+
+/**
  * The EntryPoints' canonical addresses.
  *
  * @stability unstable

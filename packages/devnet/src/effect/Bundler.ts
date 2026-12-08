@@ -17,6 +17,7 @@ import type * as Chain from "./Chain.ts"
 import * as DevBundler from "./DevBundler.ts"
 import * as DevnetError from "./DevnetError.ts"
 import type * as Isolation from "./Isolation.ts"
+import type * as Rundler from "./Rundler.ts"
 
 const TypeId = "~devnet/effect/Bundler"
 
@@ -80,6 +81,20 @@ export const dev = (options: DevOptions = {}): Declaration => ({ [TypeId]: TypeI
  * @since 0.0.1
  */
 export const alto = (options: Alto.Options = {}): Declaration => ({ [TypeId]: TypeId, kind: "alto", options })
+
+/**
+ * Alchemy's Rundler 0.11 (the sha256-pinned release binary, downloaded on first use), with its options. Its
+ * implementation loads when a Rundler bundler first starts.
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
+ */
+export const rundler = (options: Rundler.Options = {}): Declaration => ({
+  [TypeId]: TypeId,
+  kind: "rundler",
+  options
+})
 
 /**
  * What a backend gets to start a bundler on one chain.
@@ -170,11 +185,17 @@ export const register = (backend: Backend): Backend => {
  */
 export const backendOf = (declaration: Declaration): Effect.Effect<Backend, DevnetError.DevnetError> => {
   const backend = backends.get(declaration.kind)
+  // Loaded on first use, so devnets without Alto or Rundler never load their implementations.
   if (backend === undefined && declaration.kind === "alto") {
-    // Loaded on first use, so devnets without Alto never load its implementation.
     return Effect.map(
       Effect.promise(() => import("./internal/alto/backend.ts")),
       (implementation) => register({ kind: "alto", start: implementation.start })
+    )
+  }
+  if (backend === undefined && declaration.kind === "rundler") {
+    return Effect.map(
+      Effect.promise(() => import("./internal/rundler/backend.ts")),
+      (implementation) => register({ kind: "rundler", start: implementation.start })
     )
   }
   return backend === undefined

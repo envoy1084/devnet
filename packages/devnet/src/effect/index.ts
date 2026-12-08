@@ -153,6 +153,12 @@ export * as ResourceBudget from "./ResourceBudget.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as Rundler from "./Rundler.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as SetupModule from "./SetupModule.ts"
 
 /**
