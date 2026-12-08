@@ -27,7 +27,9 @@ import * as DevnetError from "./DevnetError.ts"
 import { makeEndpoints } from "./internal/docker/client.ts"
 import { lines } from "./internal/docker/demux.ts"
 import { makeEngine } from "./internal/docker/engine.ts"
+import { labelsFor } from "./internal/docker/labels.ts"
 import { candidates, contextHost, runtimeOf } from "./internal/docker/socket.ts"
+import { sweep as sweepStale } from "./internal/docker/sweep.ts"
 import { negotiate } from "./internal/docker/version.ts"
 import * as Logs from "./Logs.ts"
 
@@ -59,6 +61,42 @@ export interface Options {
   readonly socket?: "auto" | string | undefined
   /** Pins the API version, skipping negotiation (`DOCKER_API_VERSION` pins too). */
   readonly apiVersion?: string | undefined
+  /** Sweeps stale sessions when the layer is built (`"on-start"`, the default) or not (`"never"`). */
+  readonly sweep?: "on-start" | "never" | undefined
+  /** How long, in seconds, devnet's resources may outlive an owner the sweep cannot check (86,400 by default). */
+  readonly ttlSeconds?: number | undefined
+}
+
+/**
+ * What to sweep: by default every stale session (owner gone, or past its time to live).
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface SweepOptions {
+  /** Counts any session created longer ago than this, in milliseconds, as stale, whatever its time to live. */
+  readonly olderThanMs?: number | undefined
+  /** Lists what would go, removes nothing. */
+  readonly dryRun?: boolean | undefined
+  /** Sweeps this one session (unless it is the current one). */
+  readonly session?: string | undefined
+}
+
+/**
+ * What a sweep removed, by kind, and what it could not.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface SweepReport {
+  readonly sessions: ReadonlyArray<string>
+  readonly containers: ReadonlyArray<string>
+  readonly networks: ReadonlyArray<string>
+  readonly volumes: ReadonlyArray<string>
+  readonly composeProjects: ReadonlyArray<string>
+  readonly failures: ReadonlyArray<{ readonly resource: string; readonly detail: string }>
 }
 
 /**
@@ -239,6 +277,8 @@ export class Docker extends Context.Service<Docker, {
   /** The API version in use. */
   readonly apiVersion: string
   readonly info: Info
+  /** The labels of a resource this session creates now, for `source` (and `chain`). */
+  readonly labels: (source: string, chain?: string | undefined) => Labels
   /** Makes an image present; concurrent pulls of one image share one. */
   readonly pull: (image: string, options?: PullOptions) => Effect.Effect<void, DevnetError.DevnetError>
   /** Creates a container; its id. */
@@ -414,8 +454,10 @@ export const layerClient = (
           })
         }
         const endpoints = yield* makeEndpoints(makeEngine(client, candidate.path, negotiated.success))
-        return Docker.of({
+        const ttlSeconds = options.ttlSeconds ?? 86_400
+        const service = Docker.of({
           ...endpoints,
+          labels: (source, chain) => labelsFor({ source, chain, ttlSeconds }),
           socket: candidate.path,
           apiVersion: negotiated.success,
           info: {
@@ -429,6 +471,17 @@ export const layerClient = (
             })
           }
         })
+        if (options.sweep !== "never") {
+          yield* sweepStale(service).pipe(
+            Effect.tap((report) =>
+              report.containers.length + report.networks.length + report.volumes.length === 0
+                ? Effect.void
+                : Effect.logInfo("devnet: swept stale Docker resources", report)
+            ),
+            Effect.catchCause((cause) => Effect.logWarning("devnet: the Docker startup sweep failed", cause))
+          )
+        }
+        return service
       }
       return yield* unavailable(tried)
     })
@@ -461,3 +514,26 @@ export const layer = (
   DevnetError.DevnetError,
   FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 > => layerClient((socket) => NodeHttpClient.layerUndiciOptions({ connect: { socketPath: socket } }), options)
+
+/**
+ * Removes Docker resources earlier devnet runs left behind: those of a session whose owner process on this host is
+ * gone, or that outlived their time to live. The current session's are never touched; failures are reported, not
+ * raised.
+ *
+ * **Example** (Clearing leftovers by hand)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Docker } from "devnet/effect"
+ *
+ * const report = Docker.sweep({ dryRun: true }) // what would go
+ * ```
+ *
+ * @stability experimental
+ * @category cleanup
+ * @since 0.0.1
+ */
+export const sweep = (options?: SweepOptions): Effect.Effect<SweepReport, DevnetError.DevnetError, Docker> =>
+  Effect.gen(function*() {
+    return yield* sweepStale(yield* Docker, options)
+  })

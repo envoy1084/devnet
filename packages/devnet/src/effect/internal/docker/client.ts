@@ -21,7 +21,7 @@ import type { Engine, Operation } from "./engine.ts"
 import { localName, parseReference } from "./reference.ts"
 import { authHeader, resolveAuth } from "./registryAuth.ts"
 
-type Endpoints = Omit<Docker.Docker["Service"], "socket" | "apiVersion" | "info">
+type Endpoints = Omit<Docker.Docker["Service"], "socket" | "apiVersion" | "info" | "labels">
 
 const encode = encodeURIComponent
 
