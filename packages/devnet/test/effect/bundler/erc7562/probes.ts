@@ -1,0 +1,135 @@
+import type * as Effect from "effect/Effect"
+import { type Address, type Client, encodeFunctionData, type Hex, parseEther, toHex } from "viem"
+import { entryPoint07Address, type UserOperation } from "viem/account-abstraction"
+import { deployContract, readContract, waitForTransactionReceipt, writeContract } from "viem/actions"
+
+import type * as Chain from "devnet/effect/Chain"
+
+import {
+  probeAccountAbi,
+  probeFactoryAbi,
+  probeFactoryBytecode,
+  probePaymasterAbi,
+  probePaymasterBytecode,
+  probeTargetAbi,
+  probeTargetBytecode
+} from "../../../fixtures/contracts/erc7562Probes.ts"
+import type { Case } from "./cases.ts"
+
+/** The probes on a chain: one target, and an unstaked and a staked factory and paymaster. */
+export interface Probes {
+  readonly target: Address
+  readonly factories: { readonly unstaked: Address; readonly staked: Address }
+  readonly paymasters: { readonly unstaked: Address; readonly staked: Address }
+}
+
+const deploy = async (client: Client, abi: ReadonlyArray<unknown>, bytecode: Hex, args?: ReadonlyArray<unknown>) => {
+  const hash = await deployContract(client as never, { abi, bytecode, args, account: (client as any).account } as never)
+  return (await waitForTransactionReceipt(client as never, { hash })).contractAddress!
+}
+
+const call = async (
+  client: Client,
+  address: Address,
+  abi: ReadonlyArray<unknown>,
+  functionName: string,
+  args: Array<unknown>,
+  value?: bigint
+) => {
+  const hash = await writeContract(
+    client as never,
+    { address, abi, functionName, args, value, account: (client as any).account } as never
+  )
+  await waitForTransactionReceipt(client as never, { hash })
+}
+
+/** Deploys the probes (EntryPoint v0.7): staked ones hold 1 ether for a day; every probe holds ether to spend. */
+export const deployProbes = (chain: Chain.Handle<string, any>): Effect.Effect<Probes, unknown> =>
+  chain.use(async (client) => {
+    const target = await deploy(client, probeTargetAbi, probeTargetBytecode)
+    const make = (abi: ReadonlyArray<unknown>, bytecode: Hex) =>
+      deploy(client, abi, bytecode, [entryPoint07Address, target])
+    const factories = {
+      unstaked: await make(probeFactoryAbi, probeFactoryBytecode),
+      staked: await make(probeFactoryAbi, probeFactoryBytecode)
+    }
+    const paymasters = {
+      unstaked: await make(probePaymasterAbi, probePaymasterBytecode),
+      staked: await make(probePaymasterAbi, probePaymasterBytecode)
+    }
+    for (const address of [factories.staked, paymasters.staked]) {
+      await call(client, address, probeFactoryAbi, "addStake", [86_400], parseEther("1"))
+    }
+    for (const address of [paymasters.unstaked, paymasters.staked]) {
+      await call(client, address, probePaymasterAbi, "deposit", [], parseEther("10"))
+    }
+    for (const address of [target, factories.unstaked, factories.staked, paymasters.unstaked, paymasters.staked]) {
+      await client.request({ method: "anvil_setBalance" as never, params: [address, toHex(parseEther("10"))] as never })
+    }
+    return { target, factories, paymasters }
+  })
+
+const gas = {
+  callGasLimit: BigInt(100_000),
+  verificationGasLimit: BigInt(400_000),
+  preVerificationGas: BigInt(80_000),
+  maxFeePerGas: BigInt(2_000_000_000),
+  maxPriorityFeePerGas: BigInt(1_000_000_000)
+}
+
+/**
+ * The user operation of a case: the action in the account's signature, the factory's `createAccount` or the
+ * paymaster's data; the account is deployed beforehand unless the factory is the case. Each case gets its own salt.
+ */
+export const operationFor = (
+  chain: Chain.Handle<string, any>,
+  probes: Probes,
+  scenario: Case,
+  salt: bigint
+): Effect.Effect<UserOperation<"0.7">, unknown> =>
+  chain.use(async (client) => {
+    const factory = scenario.entity === "factory" && scenario.staked
+      ? probes.factories.staked
+      : probes.factories.unstaked
+    const sender = await readContract(client as never, {
+      address: factory,
+      abi: probeFactoryAbi,
+      functionName: "accountAddress",
+      args: [salt]
+    }) as Address
+    const action = toHex(scenario.action)
+    if (scenario.entity !== "factory") {
+      await call(client, factory, probeFactoryAbi, "createAccount", ["0x", salt])
+      await client.request({ method: "anvil_setBalance" as never, params: [sender, toHex(parseEther("10"))] as never })
+    } else {
+      await client.request({ method: "anvil_setBalance" as never, params: [sender, toHex(parseEther("10"))] as never })
+    }
+    const paymaster = scenario.entity === "paymaster"
+      ? {
+        paymaster: scenario.staked ? probes.paymasters.staked : probes.paymasters.unstaked,
+        paymasterVerificationGasLimit: BigInt(300_000),
+        paymasterPostOpGasLimit: BigInt(50_000),
+        paymasterData: action
+      }
+      : {}
+    return {
+      sender,
+      nonce: BigInt(0),
+      ...(scenario.entity === "factory"
+        ? {
+          factory,
+          factoryData: encodeFunctionData({ abi: probeFactoryAbi, functionName: "createAccount", args: [action, salt] })
+        }
+        : {}),
+      callData: encodeFunctionData({ abi: probeAccountAbi, functionName: "execute" }),
+      ...gas,
+      ...paymaster,
+      signature: scenario.entity === "account" ? action : "0x"
+    } as UserOperation<"0.7">
+  })
+
+/** A short readable name of a case. */
+export const caseName = (scenario: Case) =>
+  `${scenario.entity}${scenario.staked ? " (staked)" : ""}: ${
+    scenario.action === "" ? "(nothing)" : scenario.action
+  } → ${scenario.expect}`
