@@ -226,6 +226,8 @@ export const simulateValidation = (
   options?: {
     readonly queued?: ReadonlyArray<Operation> | undefined
     readonly stateOverride?: StateOverride | undefined
+    /** Simulates at this block time instead of the latest block's (an `eth_call` block override). */
+    readonly time?: bigint | undefined
   }
 ): Effect.Effect<ValidationResult, BundlerRpcError> =>
   Effect.gen(function*() {
@@ -236,7 +238,12 @@ export const simulateValidation = (
       : [(options?.queued ?? []).map((queued) => structOf(queued, entryPoint.version)), struct]
     const outcome = unwrapSimulation(
       entryPoint,
-      yield* attempt(client, "eth_call", [simulationCall(entryPoint, "simulateValidation", args), "latest", override])
+      yield* attempt(client, "eth_call", [
+        simulationCall(entryPoint, "simulateValidation", args),
+        "latest",
+        override,
+        ...(options?.time === undefined ? [] : [{ time: numberToHex(options.time) }])
+      ])
     )
     const failed = decodeFailedOp(entryPoint, outcome.data)
     if (failed !== undefined) return yield* failed

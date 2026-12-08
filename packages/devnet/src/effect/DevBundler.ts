@@ -109,7 +109,9 @@ export interface Service {
   readonly flush: Effect.Effect<ReadonlyArray<Hash>, DevnetError.DevnetError>
   readonly setBundling: (mode: Bundling) => Effect.Effect<void>
   /** The queued ops in arrival order, in RPC form, for one EntryPoint or all. */
-  readonly dumpMempool: (entryPoint?: Address | undefined) => Effect.Effect<ReadonlyArray<RpcUserOperation>>
+  readonly dumpMempool: (
+    entryPoint?: Address | undefined
+  ) => Effect.Effect<ReadonlyArray<RpcUserOperation>, DevnetError.DevnetError>
   /** Empties the mempool and forgets every op's status. */
   readonly clear: Effect.Effect<void>
   /** Snapshots and restores the mempool with the chains; register it with the devnet's isolation registry. */
@@ -194,7 +196,11 @@ export const make: (options: Options) => Effect.Effect<Service, DevnetError.Devn
     transport,
     flush: engine.flush.pipe(Effect.mapError((error) => toDevnetError(error, "flush"))),
     setBundling: engine.setBundling,
-    dumpMempool: (entryPoint) => engine.dumpMempool(entryPoint) as Effect.Effect<ReadonlyArray<RpcUserOperation>>,
+    dumpMempool: (entryPoint) =>
+      engine.dumpMempool(entryPoint).pipe(
+        Effect.map((ops) => ops as ReadonlyArray<RpcUserOperation>),
+        Effect.mapError((error) => toDevnetError(error, "dumpMempool"))
+      ),
     clear: engine.clear,
     participant: engine.participant
   } satisfies Service

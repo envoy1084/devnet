@@ -88,7 +88,22 @@ export const validate = (
     const stateOverride = delegationOverride(op)
     let validity: Validity = { validAfter: BigInt(0), validUntil: BigInt(0) }
     if (options.mode === "entrypoint") {
-      const result = yield* simulateValidation(client, entryPoint, op, { queued: options.queued, stateOverride })
+      const simulate = (time?: bigint) =>
+        simulateValidation(client, entryPoint, op, { queued: options.queued, stateOverride, time })
+      // Some EntryPoint simulations refuse an op outside its window (AA22/AA32): a queued op may wait for it, so
+      // its window is read at a time far ahead instead, and checked below.
+      const result = options.immediate
+        ? yield* simulate()
+        : yield* simulate().pipe(
+          Effect.catchIf(
+            (error) => error.code === codes.outOfTimeRange,
+            () =>
+              Effect.flatMap(
+                pendingBlock(client),
+                (pending) => simulate(pending.timestamp + BigInt(10) * BigInt(365 * 86_400))
+              )
+          )
+        )
       if (result.accountSigFailed) return yield* failedOp("AA24 signature error")
       if (result.paymasterSigFailed) return yield* failedOp("AA34 signature error")
       if (result.aggregator !== undefined) {
@@ -98,14 +113,14 @@ export const validate = (
         })
       }
       validity = { validAfter: result.validAfter, validUntil: result.validUntil }
-      if (options.immediate) {
-        const pending = yield* pendingBlock(client)
-        if (
-          validity.validAfter > pending.timestamp ||
-          (validity.validUntil !== BigInt(0) && validity.validUntil < pending.timestamp)
-        ) {
-          return yield* failedOp("AA22 expired or not due")
-        }
+      const pending = yield* pendingBlock(client)
+      const due = validity.validAfter <= pending.timestamp &&
+        (validity.validUntil === BigInt(0) || validity.validUntil >= pending.timestamp)
+      const expired = validity.validUntil !== BigInt(0) && validity.validUntil < pending.timestamp
+      if (!due) {
+        if (options.immediate || expired) return yield* failedOp("AA22 expired or not due")
+        // A queued op waits for its window; its execution is checked when a bundle is built.
+        return validity
       }
     }
     // Queued predecessors are not on chain yet: only the first op of a sequence can be checked by execution.

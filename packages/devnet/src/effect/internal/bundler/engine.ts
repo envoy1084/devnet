@@ -76,7 +76,7 @@ export interface Engine {
   readonly handle: (method: string, params: ReadonlyArray<unknown>) => Effect.Effect<unknown, BundlerRpcError>
   readonly flush: Effect.Effect<ReadonlyArray<Hash>, BundlerRpcError>
   readonly setBundling: (mode: Bundling) => Effect.Effect<void>
-  readonly dumpMempool: (entryPoint?: Address | undefined) => Effect.Effect<ReadonlyArray<unknown>>
+  readonly dumpMempool: (entryPoint?: Address | undefined) => Effect.Effect<ReadonlyArray<unknown>, BundlerRpcError>
   readonly clear: Effect.Effect<void>
   readonly participant: Isolation.Participant
 }
@@ -309,12 +309,24 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     return { slow: tier, standard: tier, fast: tier }
   })
 
-  const dumpMempool = (address?: Address | undefined) =>
-    Effect.map(Ref.get(state), (current) =>
-      current.entries
-        .filter((entry) => address === undefined || getAddress(entry.entryPoint.address) === getAddress(address))
-        .sort((a, b) => a.arrival - b.arrival)
-        .map((entry) => encode(entry.op)))
+  // Expiry is lazy, on chain time: an op whose validUntil has passed leaves the mempool when it is next looked at.
+  const dumpMempool = Effect.fnUntraced(function*(address?: Address | undefined) {
+    const now = (yield* pendingBlock(client)).timestamp
+    const expired = (yield* Ref.get(state)).entries.filter((entry) =>
+      entry.validUntil !== BigInt(0) && entry.validUntil <= now
+    )
+    if (expired.length > 0) {
+      yield* Ref.update(
+        state,
+        (current) =>
+          remove(current, expired.map((entry) => [entry.hash, { _tag: "rejected", reason: "expired" }] as const))
+      )
+    }
+    return (yield* Ref.get(state)).entries
+      .filter((entry) => address === undefined || getAddress(entry.entryPoint.address) === getAddress(address))
+      .sort((a, b) => a.arrival - b.arrival)
+      .map((entry) => encode(entry.op))
+  })
 
   const clear = Ref.update(state, (current) => ({ ...empty(current.bundling), arrivals: current.arrivals }))
 
