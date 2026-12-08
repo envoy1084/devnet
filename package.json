@@ -27,6 +27,7 @@
     "release:check": "node scripts/bin.ts release check",
     "release:pack": "changeset pack --out-dir tmp/release",
     "release:smoke": "node scripts/bin.ts release smoke",
+    "stress": "node scripts/bin.ts stress",
     "release:version": "changeset version && pnpm install --ignore-scripts --no-frozen-lockfile && dprint fmt",
     "test": "vitest run",
     "test:docs": "vitest run --config vitest.docs.ts",

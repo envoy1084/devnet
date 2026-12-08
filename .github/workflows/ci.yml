@@ -113,6 +113,24 @@ jobs:
       - run: pnpm test
       - run: pnpm test:docs
 
+  stress:
+    name: Stress gate
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
+      # The Vitest fixture suite twice at once, every test 20 times in shuffled order: any failure is a bug.
+      - run: pnpm stress
+
   zizmor:
     name: Workflow audit
     runs-on: ubuntu-latest
