@@ -93,7 +93,7 @@ const families: ReadonlyArray<readonly [Family.Family.Any, string, string]> = [
   [Family.ethereum, "ethereum", "Bpo2"],
   [Family.opStack, "optimism", "Karst"],
   [Family.base, "base", "Denim"],
-  [Family.tempo, "tempo", "T13"],
+  [Family.tempo, "tempo", "T14"],
   [Family.monad, "monad", "MonadTen"],
   [Family.celo, "celo", "Bpo2"]
 ]
