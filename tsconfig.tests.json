@@ -8,6 +8,7 @@
   ],
   "include": [
     "./vitest.*.ts",
+    "./playwright.config.ts",
     "./scripts/**/*.ts",
     "./packages/*/test/**/*.ts",
     "./packages/*/test/**/*.tsx",
@@ -37,6 +38,9 @@
       ],
       "devnet/vitest": [
         "./packages/devnet/src/vitest/index.ts"
+      ],
+      "devnet/playwright": [
+        "./packages/devnet/src/playwright/index.ts"
       ],
       "devnet/*": [
         "./packages/devnet/src/*.ts"

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>devnet fixture dApp</title>
+  </head>
+  <body>
+    <h1>devnet fixture dApp</h1>
+    <p>Providers: <output id="providers"></output></p>
+    <p>window.ethereum: <output id="window-ethereum"></output></p>
+    <p>Connectors: <output id="connectors"></output></p>
+    <p>Account: <output id="account"></output></p>
+    <p>Chain: <output id="chain-id"></output></p>
+    <p>Balance (routed read): <output id="balance"></output></p>
+    <p>Transaction: <output id="tx-status"></output></p>
+    <p>Signature: <output id="signature"></output></p>
+    <p>Error: <output id="error"></output></p>
+    <p>Browser time: <output id="now"></output></p>
+    <p>Timer: <output id="timer">waiting</output></p>
+    <button id="connect">Connect</button>
+    <button id="send">Send</button>
+    <button id="sign">Sign</button>
+    <button id="read">Read balance</button>
+    <button id="show-time">Show time</button>
+    <button id="start-timer">Start timer</button>
+    <iframe title="child" srcdoc="<p>child frame</p>"></iframe>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

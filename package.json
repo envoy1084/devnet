@@ -34,6 +34,7 @@
     "test:vitest": "vitest run --project devnet-vitest",
     "test:bundlers": "vitest run --project bundlers",
     "test:docker": "vitest run --project devnet-docker",
+    "test:playwright": "playwright test",
     "test:types": "tstyche",
     "test:watch": "vitest",
     "typecheck": "effect-tsgo tsrs -b tsconfig.json",

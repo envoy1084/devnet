@@ -34,15 +34,18 @@
     "./effect": "./src/effect/index.ts",
     "./viem": "./src/viem/index.ts",
     "./vitest": "./src/vitest/index.ts",
+    "./playwright": "./src/playwright/index.ts",
     "./*": "./src/*.ts",
     "./internal/*": null,
     "./effect/internal/*": null,
     "./viem/internal/*": null,
     "./modules/internal/*": null,
+    "./playwright/internal/*": null,
     "./index": null,
     "./effect/index": null,
     "./viem/index": null,
-    "./vitest/index": null
+    "./vitest/index": null,
+    "./playwright/index": null
   },
   "files": [
     "src/**/*.ts",
@@ -64,15 +67,18 @@
       "./effect": "./dist/effect/index.js",
       "./viem": "./dist/viem/index.js",
       "./vitest": "./dist/vitest/index.js",
+      "./playwright": "./dist/playwright/index.js",
       "./*": "./dist/*.js",
       "./internal/*": null,
       "./effect/internal/*": null,
       "./viem/internal/*": null,
       "./modules/internal/*": null,
+      "./playwright/internal/*": null,
       "./index": null,
       "./effect/index": null,
       "./viem/index": null,
-      "./vitest/index": null
+      "./vitest/index": null,
+      "./playwright/index": null
     }
   },
   "scripts": {
@@ -81,12 +87,16 @@
   "peerDependencies": {
     "@effect/platform-node": "^4.2.0",
     "@effect/vitest": "^4.2.0",
+    "@playwright/test": ">=1.50.0 <2.0.0",
     "effect": "^4.2.0",
     "permissionless": "^0.5.2",
     "viem": ">=2.58.4 <3.0.0",
     "vitest": "^5.1.0"
   },
   "peerDependenciesMeta": {
+    "@playwright/test": {
+      "optional": true
+    },
     "permissionless": {
       "optional": true
     },
