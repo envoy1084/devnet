@@ -72,6 +72,12 @@ export * as Chain from "./Chain.ts"
 export * as ChainClock from "./ChainClock.ts"
 
 /**
+ * @stability experimental
+ * @since 0.0.1
+ */
+export * as Container from "./Container.ts"
+
+/**
  * @stability unstable
  * @since 0.0.1
  */

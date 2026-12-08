@@ -254,7 +254,8 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
       options: port === undefined ? anvilOptions : { ...anvilOptions, server: { ...anvilOptions.server, port } },
       timestampInterval: declaration.timestampInterval,
       directory: path.join(plan.directory, `run-${generation}`),
-      caveats: declaration.caveats
+      caveats: declaration.caveats,
+      backend: declaration.backend
     }
     const instance = yield* provideStart(Anvil.start(config, { binary: plan.options.anvil?.binary }), child).pipe(
       Effect.onError(() => Scope.close(child, Exit.void))

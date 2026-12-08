@@ -176,7 +176,12 @@ export interface CreateContainer {
     readonly AutoRemove?: boolean | undefined
     readonly Tmpfs?: Readonly<Record<string, string>> | undefined
     readonly Mounts?:
-      | ReadonlyArray<{ readonly Type: "volume"; readonly Source: string; readonly Target: string }>
+      | ReadonlyArray<{
+        readonly Type: "volume" | "bind"
+        readonly Source: string
+        readonly Target: string
+        readonly ReadOnly?: boolean | undefined
+      }>
       | undefined
   } | undefined
   readonly NetworkingConfig?: {
@@ -537,3 +542,24 @@ export const sweep = (options?: SweepOptions): Effect.Effect<SweepReport, Devnet
   Effect.gen(function*() {
     return yield* sweepStale(yield* Docker, options)
   })
+
+/**
+ * The address a container uses to reach a server on this host, such as a chain run by the process backend.
+ *
+ * **Details**
+ *
+ * Containers devnet starts map `host.docker.internal` to the host (`host-gateway`). On Docker Desktop, OrbStack,
+ * Colima and Rancher Desktop that name reaches the host's loopback, so it is returned. On a Linux engine it reaches
+ * the bridge gateway instead, and a server bound only to `127.0.0.1` is unreachable: the gateway address is
+ * returned, and the server must also listen on it (for anvil, `server: { host: ["127.0.0.1", address] }`).
+ *
+ * @stability experimental
+ * @category host access
+ * @since 0.0.1
+ */
+export const hostAddress: Effect.Effect<string, DevnetError.DevnetError, Docker> = Effect.gen(function*() {
+  const docker = yield* Docker
+  if (docker.info.runtime !== "engine" && docker.info.runtime !== "unknown") return "host.docker.internal"
+  const bridge = yield* docker.inspectNetwork("bridge")
+  return bridge.IPAM?.Config?.find((config) => config.Gateway !== undefined)?.Gateway ?? "host.docker.internal"
+})

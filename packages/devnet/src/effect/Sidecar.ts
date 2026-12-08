@@ -120,6 +120,14 @@ const HandleProto = {
 }
 
 /**
+ * A handle from its fields, for sidecar services that do not go through `make`, such as the container sidecar.
+ *
+ * @internal
+ */
+export const makeHandle = (fields: Omit<Handle, typeof HandleTypeId | keyof Inspectable.Inspectable>): Handle =>
+  Object.assign(Object.create(HandleProto), fields)
+
+/**
  * Service that runs sidecars.
  *
  * @see {@link layerProcess} for local processes

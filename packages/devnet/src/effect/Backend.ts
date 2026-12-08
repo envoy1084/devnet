@@ -51,6 +51,23 @@ const NodeHandleTypeId = "~devnet/effect/Backend/NodeHandle"
 export type Kind = "process" | "container" | (string & {})
 
 /**
+ * Which backend runs a chain, carried as data by its declaration, such as `ethereum({ backend: Container.anvil() })`.
+ * A chain without one runs on the default backend (local processes).
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Ref {
+  readonly _tag: "BackendRef"
+  readonly kind: Kind
+  /** The node software the backend runs, such as `"anvil"`. */
+  readonly engine: "anvil" | (string & {})
+  /** The image of a container backend, pinned by digest. */
+  readonly image?: string | undefined
+}
+
+/**
  * How to start one chain node, independent of the backend.
  *
  * @stability unstable
@@ -76,6 +93,8 @@ export interface Spec {
   readonly labels?: Readonly<Record<string, string>> | undefined
   /** Units of the `ResourceBudget` the node holds while it runs; 1 by default. */
   readonly cost?: number | undefined
+  /** The backend the chain asked for; none runs it on the default one. */
+  readonly backend?: Ref | undefined
 }
 
 /**
@@ -148,6 +167,8 @@ export interface Raw {
   readonly exit: Effect.Effect<Readiness.Exited>
   readonly isRunning: Effect.Effect<boolean>
   readonly memory: Effect.Effect<Option.Option<number>>
+  /** Where the node listens when the launch already knows, such as a container's published port. */
+  readonly listening?: Ports.Listening | undefined
 }
 
 /**
@@ -298,10 +319,13 @@ export const make: (options: {
         )
         : undefined
       const redaction = spec.redaction ?? Redaction.empty
-      const address = (logs: Logs.Logs) =>
-        fixed === undefined
+      let launched: Ports.Listening | undefined
+      const address = (logs: Logs.Logs) => {
+        if (launched !== undefined) return Effect.succeed(launched)
+        return fixed === undefined
           ? discoverListening(logs, spec.name)
           : Effect.succeed<Ports.Listening>({ host: localHost, port: fixed })
+      }
 
       const argv = renderArgv(spec.binary.path, spec.args, redaction)
       const stateDirectory = yield* Session.StateDirectory
@@ -311,7 +335,7 @@ export const make: (options: {
         chain: spec.chain,
         cost: spec.cost,
         redaction,
-        launch: options.launch(spec),
+        launch: Effect.tap(options.launch(spec), (raw) => Effect.sync(() => (launched = raw.listening))),
         onLaunched: ProcessRegistry.pidFileHook({ fs, path, stateDirectory }, {
           name: spec.name,
           chain: spec.chain,

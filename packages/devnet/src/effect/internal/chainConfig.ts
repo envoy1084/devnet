@@ -4,6 +4,7 @@
 import type { Address, Chain } from "viem"
 
 import type { AnvilOptions } from "../AnvilOptions.ts"
+import type * as Backend from "../Backend.ts"
 import * as Family from "../Family.ts"
 import * as Source from "../Source.ts"
 
@@ -61,6 +62,8 @@ export interface ChainConfig<
   readonly caveats: ReadonlyArray<Family.Caveat>
   /** A preset anvil cannot start from genesis: the declaration needs a fork source. */
   readonly forkOnly: boolean
+  /** The backend that runs the chain; none runs it on the default one. */
+  readonly backend: Backend.Ref | undefined
 }
 
 /** @since 0.0.1 */
@@ -78,6 +81,8 @@ export interface ChainOptions<Id extends number> {
   readonly anvil?: AnvilOptions | undefined
   /** Seconds between block timestamps (the family's block time by default), or `"wall-clock"`. */
   readonly timestampInterval?: number | "wall-clock" | undefined
+  /** Where the chain runs, such as `Container.anvil()`; a local anvil process by default. */
+  readonly backend?: Backend.Ref | undefined
 }
 
 /** @since 0.0.1 */
@@ -108,7 +113,8 @@ const makeConfig = <F extends FamilyName, Id extends number, Parent extends stri
   timestampInterval: options.timestampInterval ?? definition.defaults.blockTimeSeconds,
   viemChain: defaults.viemChain ?? definition.viemChain,
   caveats: defaults.caveats ?? definition.caveats,
-  forkOnly: defaults.forkOnly ?? false
+  forkOnly: defaults.forkOnly ?? false,
+  backend: options.backend
 })
 
 /** @since 0.0.1 */

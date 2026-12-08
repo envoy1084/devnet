@@ -64,6 +64,8 @@ export interface Config {
   readonly directory: string
   /** What anvil does not emulate for this chain: the family's by default, with a preset's own added. */
   readonly caveats?: ReadonlyArray<Family.Caveat> | undefined
+  /** The backend that runs anvil, such as a container; the default one when none. */
+  readonly backend?: Backend.Ref | undefined
 }
 
 /**
@@ -339,7 +341,8 @@ export const toSpec: (
         Readiness.rpc({ expect: (result) => chainId === undefined || result === chainId })
       ),
     redaction: args.redaction,
-    cost: 1
+    cost: 1,
+    backend: config.backend
   }
   return { spec, args }
 })
