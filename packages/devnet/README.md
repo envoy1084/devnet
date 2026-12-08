@@ -268,6 +268,58 @@ the CREATE2 deployer, as data with source, commit, license and code hash) become
 `pnpm bytecode --fetch <id> --rpc-url <url>` refreshes one entry from a live chain. The same command
 regenerates the test fixtures in `test/fixtures/contracts`.
 
+## Dev bundler
+
+An in-process ERC-4337 bundler for EntryPoint v0.6, v0.7, v0.8 and v0.9, made for tests: it shares
+the devnet's snapshots, reads chain time instead of the wall clock, and sends bundles synchronously,
+so `eth_sendUserOperation` returns once the op is on chain.
+
+```ts
+import { createDevBundler } from "devnet/bundler"
+import { createBundlerClient } from "viem/account-abstraction"
+
+await using bundler = await createDevBundler({ rpc: devnet.l1 }) // or any anvil's URL
+const client = createBundlerClient({ client: devnet.l1.client, account, transport: bundler.transport })
+const hash = await client.sendUserOperation({ calls: [{ to, value }] })
+await client.getUserOperationReceipt({ hash }) // already there in "immediate" mode
+```
+
+Effect: `DevBundler.make({ rpc: l1 })` (scoped) or `DevBundler.layer`; `DevBundler.routes(bundler,
+{ path })` mounts it on another `HttpRouter`.
+
+- **Transports**: `transport` answers in process; `url` serves JSON-RPC (batches too, `GET
+  /health`) on `127.0.0.1` and a free port, or `http: { port, host }`; `http: false` serves none.
+- **Methods**: ERC-7769's `eth_sendUserOperation`, `eth_estimateUserOperationGas`,
+  `eth_getUserOperationReceipt`, `eth_getUserOperationByHash`, `eth_supportedEntryPoints` and
+  `eth_chainId`; `debug_bundler_sendBundleNow`, `setBundlingMode`, `dumpMempool` and
+  `clearState`; `pimlico_getUserOperationGasPrice`, `pimlico_getUserOperationStatus` and
+  `pimlico_sendUserOperationNow`. Errors carry ERC-7769's codes and the EntryPoint's `AAxx`
+  reason, so viem's typed errors (`UserOperationSignatureError`, …) work; from `request` they are
+  `UserOperationFailed` reasons.
+- **Bundling**: `immediate` (the default; one op per bundle, sent before the call returns), `auto`
+  (bundles in the background) or `manual` (queued until `flush()` or `sendBundleNow`; use it to
+  test pending ops and bundle composition). `immediate` needs a chain that mines on its own.
+- **Validation**: `entrypoint` (the default) simulates with the EntryPoint's own checks (signature,
+  prefund, nonce, validity window on chain time) and runs `handleOps` as an `eth_call` first;
+  `off` sends what it gets. ERC-7562's rules, reputation and aggregators are not checked.
+- **Estimation**: limits are measured with the EntryPoint's simulation plus a 10 % margin
+  (`gas.margin`), and a binary search finds the gas a call that checks `gasleft()` needs.
+  `preVerificationGas` counts calldata (with EIP-7623's floor from Prague on) and, on OP Stack
+  chains, the L1 data fee from the `GasPriceOracle`. A state override is honoured.
+- **Mempool**: 2D nonces (one op per sender and key per bundle, queued sequences in order), a
+  replacement must raise both fees by 10 %, at most 4 queued ops per sender, ops expire on chain
+  time and wait for their `validAfter`.
+- **EIP-7702**: an op carrying an authorization delegates the EOA in its bundle (v0.8 and v0.9);
+  the authorization is checked first, so a forged one fails the op, not the bundle.
+- **Executors**: keys derived per EntryPoint version (`executors`, 1 by default), funded without a
+  transaction and topped up before each bundle.
+- **Isolation**: inside a devnet, register `bundler.participant` with `Isolation.registry` and its
+  mempool reverts with the chains, so nothing is resubmitted and no receipt outlives its op. A
+  standalone bundler belongs to no devnet: call `clear()` after reverting the chain yourself.
+- **Speed**: about 6 ms per op (estimate, send and receipt, p50; 8 ms p95) on a chain that mines
+  at once. devnet's default mining mode coalesces transactions for 20 ms before mining a block,
+  which each bundle waits for; give a chain `anvil: { mining: { mode: "auto" } }` where that matters.
+
 ## Isolation
 
 A devnet takes a **baseline** snapshot once it is ready (after its modules and `Isolation.OnReady`

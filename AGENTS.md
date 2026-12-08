@@ -263,6 +263,15 @@ Add a changeset for every change a consumer of a published package can observe.
 - Built-in modules (`src/modules/*.ts`, exported as `devnet/modules/<name>`) are setup modules whose
   helpers write storage instead of sending transactions where they can, on chain time, and run one
   at a time per contract (`internal/serial.ts`).
+- The dev bundler (`src/effect/DevBundler.ts`, `internal/bundler/`) keeps no copy of the chain: its
+  mempool is one immutable value in a `Ref` (so its isolation participant snapshots by reference),
+  and receipts, nonces and lookups are read from the node on each request. Simulation runs Alto's
+  `EntryPointSimulations` through state overrides (in place of the EntryPoint's code for v0.7,
+  through `delegateAndRevert` from a separate address for v0.8 and v0.9, since their
+  `senderCreator()` calls itself), and validity windows are judged at the pending block's time,
+  never `Date.now()`. Tests deploy the real EntryPoints from `aaContracts`
+  (`test/effect/bundler/bundler.test-utils.ts`); `DevBundler.regressions.test.ts` holds the
+  revert and time-travel flake classes and runs with `--repeats 20` after bundler changes.
 - The Promise API (`src/promise/`) is a facade over the Effect core; every Promise surface follows
   these rules:
   1. A member is a one-liner over `run(state, method, effect, options)` (`promise/internal/runtime.ts`),
