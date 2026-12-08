@@ -1,6 +1,7 @@
 import { Command } from "effect/cli"
 
 import { anvilFlags } from "./commands/anvilFlags.ts"
+import { bundlerSpec } from "./commands/bundlerSpec.ts"
 import { bytecode } from "./commands/bytecode.ts"
 import { circular } from "./commands/circular.ts"
 import { clean } from "./commands/clean.ts"
@@ -16,6 +17,7 @@ export const cli = Command.make("scripts").pipe(
   Command.withDescription("Repository tooling for devnet, run from the repository root"),
   Command.withSubcommands([
     anvilFlags,
+    bundlerSpec,
     bytecode,
     circular,
     clean,

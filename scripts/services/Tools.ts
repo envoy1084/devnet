@@ -15,6 +15,8 @@ export class Tools extends Context.Service<
         readonly cwd?: string
         readonly inherit?: boolean
         readonly acceptExitCodes?: ReadonlyArray<number>
+        /** Added to the environment it inherits. */
+        readonly env?: Readonly<Record<string, string>>
       }
     ) => Effect.Effect<string, ToolFailed>
   }
@@ -31,6 +33,7 @@ export class Tools extends Context.Service<
           readonly cwd?: string
           readonly inherit?: boolean
           readonly acceptExitCodes?: ReadonlyArray<number>
+          readonly env?: Readonly<Record<string, string>>
         } = {}
       ) {
         const tool = Arr.join([command, ...args.slice(0, 2)], " ")
@@ -39,6 +42,7 @@ export class Tools extends Context.Service<
           .spawn(
             ChildProcess.make(command, [...args], {
               ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+              ...(options.env === undefined ? {} : { env: { ...options.env }, extendEnv: true }),
               ...(options.inherit === true ? { stdout: "inherit", stderr: "inherit" } : {})
             })
           )

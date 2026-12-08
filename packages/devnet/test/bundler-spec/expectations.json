@@ -1,0 +1,5 @@
+{
+  "$comment": "Known outcomes of eth-infinitism's bundler-spec-tests against the dev bundler (node scripts/bin.ts bundler-spec run). skip: tests that cannot run on anvil; xfail: known gaps (strict: a test that starts passing fails the run). Every entry needs a reason. The suite's own skips (test_codehash_changed: SELFDESTRUCT keeps code since Cancun; the pre-verification gas module) need no entry.",
+  "skip": {},
+  "xfail": {}
+}
