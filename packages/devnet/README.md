@@ -1143,6 +1143,24 @@ test("swaps", async ({ page, wallet, devnet }) => {
 - **Not covered.** Browser extensions, smart-account wallets, and providers in service or web
   workers. Firefox and WebKit are not tested in CI.
 
+## Command line
+
+The `devnet` binary runs a declaration outside tests. It reads `./devnet.config.ts` by default (Node strips the
+types; pass another path as the first argument, and `--export <name>` for a named export).
+
+| Command              | What it does                                                                                                                                                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `devnet up`          | Starts the devnet, writes `.devnet/manifest.json` and `.devnet/.env` once it is ready, and runs until Ctrl-C, which removes both. `--env-prefix VITE_DEVNET_` for a Vite app; `--relayer manual` keeps the relayer manual (it is `auto` here). |
+| `devnet state build` | Builds every setup module's cached layer. `--check` builds nothing and fails on a missing or stale layer (for CI); `--force` rebuilds everything.                                                                                              |
+| `devnet capture`     | Runs the declaration's capture modules against their fork RPCs. `--load-env <file>` loads the RPC URLs first; `--verify-only` checks the cached captures without any RPC.                                                                      |
+| `devnet bundler`     | Runs the dev bundler for any anvil (`--rpc <url>`), or Alto or Rundler (`--backend alto`) for a chain of a running `devnet up`.                                                                                                                |
+| `devnet doctor`      | Checks Node, anvil 1.10.1, ports, writable directories, peers, Rundler, Docker and Playwright browsers. With `--config`, what the declaration uses must pass.                                                                                  |
+| `devnet sweep`       | Stops the processes and removes the Docker resources of devnet runs that were killed. `--dry-run` lists them.                                                                                                                                  |
+
+The `.env` keys are `DEVNET_<CHAIN>_RPC_URL`, `_WS_URL` and `_CHAIN_ID` per chain, `DEVNET_<CHAIN>_<MODULE>_<KEY>`
+for each module value (such as the `aa` bundler URL), and `DEVNET_ACCOUNT_<i>_ADDRESS` and `_PRIVATE_KEY` for the
+dev accounts. Every command takes `--json`. Errors print their causes, with URLs reduced to their host.
+
 ## Errors
 
 Every devnet failure is a `DevnetError` with a tagged `reason`, such as `BinaryNotFound`,
