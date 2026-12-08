@@ -41,7 +41,7 @@ import * as Devnet from "../effect/Devnet.ts"
 import * as DevnetError from "../effect/DevnetError.ts"
 import { buildReport, cursorOf } from "../internal/testing/attachments.ts"
 import { callControl } from "../internal/testing/control.ts"
-import { type ContextLike, effectBody, wrapTest } from "../internal/testing/wrapTest.ts"
+import { effectBody, wrapTest } from "../internal/testing/wrapTest.ts"
 import { nodePlatform } from "../promise/internal/platform.ts"
 import { decodeDescriptor, pickSlot } from "./descriptor.ts"
 
@@ -192,6 +192,18 @@ export const isolated = <const D extends Devnet.Devnet.Any>(
   ) as never
 
 /**
+ * What `annotateOnFailure` needs of Vitest's test context: the running test and its `annotate`.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface AnnotationTarget {
+  readonly task: { readonly id: string }
+  readonly annotate: (message: string, type?: string) => Promise<unknown>
+}
+
+/**
  * Attaches the devnet report (decoded revert, trace, slot logs, RPC calls) to the test when `self` fails.
  *
  * @stability unstable
@@ -199,7 +211,7 @@ export const isolated = <const D extends Devnet.Devnet.Any>(
  * @since 0.0.1
  */
 export const annotateOnFailure =
-  <const D extends Devnet.Devnet.Any>(config: D, context: ContextLike) =>
+  <const D extends Devnet.Devnet.Any>(config: D, context: AnnotationTarget) =>
   <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | Devnet.Services<D>> =>
     Effect.gen(function*() {
       const handle = yield* Devnet.tag(config)
