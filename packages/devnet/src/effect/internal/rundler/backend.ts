@@ -23,6 +23,7 @@ import type * as Isolation from "../../Isolation.ts"
 import * as Readiness from "../../Readiness.ts"
 import * as Rundler from "../../Rundler.ts"
 import * as Sidecar from "../../Sidecar.ts"
+import { makeResyncGate } from "../bundler/resyncGate.ts"
 import { serveRouter } from "../bundler/router.ts"
 
 const failed = (operation: string, description: string, cause?: unknown) =>
@@ -165,19 +166,7 @@ export const start = (
       instances.map((instance) => ({ entryPoint: instance.entryPoint.address, url: instance.url }))
     )
 
-    // A revert resyncs only a Rundler a test used since the last snapshot.
-    let touched = false
-    const inner = http(url, { retryCount: 0 })({ retryCount: 0 })
-    const transport = custom({
-      request: (args) => {
-        touched = true
-        return inner.request(args)
-      }
-    })
-
     const resync = Effect.suspend(() => {
-      if (!touched) return Effect.void
-      touched = false
       const mode = options.onRevert ?? "restart"
       const work = mode === "clear"
         ? Effect.forEach(instances, (instance) => call(instance.url(), "debug_bundler_clearState"), {
@@ -204,12 +193,24 @@ export const start = (
 
     // `sendBundleNow` returns once the bundle is mined; on a chain that does not mine by itself, mine it once the
     // bundle is in the pool. An empty pool is skipped: Rundler would retry for seconds and return nothing.
+    // A revert resyncs only a bundler a test used, and only before its next use (see `resyncGate`).
+    const gate = yield* makeResyncGate(resync)
+    const inner = http(url, { retryCount: 0 })({ retryCount: 0 })
+    const transport = custom({
+      request: async (args) => {
+        await Effect.runPromise(gate.ready)
+        gate.touch()
+        return inner.request(args)
+      }
+    })
+
     const flushOne = Effect.fnUntraced(function*(instance: Instance) {
       const pending =
         (yield* call(instance.url(), "debug_bundler_dumpMempool", [instance.entryPoint.address])) as ReadonlyArray<
           unknown
         >
       if (pending.length === 0) return
+      gate.touch()
       const automine = yield* chain.use((client) => client.request({ method: "anvil_getAutomine" as never }))
       const bundling = yield* Effect.forkChild(call(instance.url(), "debug_bundler_sendBundleNow"))
       if (automine !== true) {
@@ -229,18 +230,26 @@ export const start = (
       )
     })
 
-    const flush = Effect.suspend(() => {
-      touched = true
-      return Effect.forEach(instances, flushOne, { concurrency: "unbounded", discard: true })
-    })
+    // An empty flush changes nothing in the bundler, so only one that bundles counts as a use.
+    const flush = Effect.andThen(
+      gate.ready,
+      Effect.forEach(instances, flushOne, { concurrency: "unbounded", discard: true })
+    )
 
     const participant: Isolation.Participant = {
       identifier: `bundler/${chain.name}`,
       kind: "bundler",
       chains: [chain.name],
       snapshot: Effect.void,
-      revert: () => resync
+      revert: () => gate.revert
     }
 
-    return { transport, entryPoints: input.entryPoints, flush, resync, url, participant } satisfies Bundler.Started
+    return {
+      transport,
+      entryPoints: input.entryPoints,
+      flush,
+      resync: gate.ready,
+      url,
+      participant
+    } satisfies Bundler.Started
   })

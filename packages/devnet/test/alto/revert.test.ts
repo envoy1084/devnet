@@ -92,15 +92,21 @@ for (const onRevert of ["reset", "restart"] as const) {
         if (onRevert === "restart") {
           it.effect("restarts Alto only after a test used it", () =>
             Effect.gen(function*() {
+              // A resync the previous test left due happens here, so this test starts from a settled bundler.
+              yield* Effect.flatMap(Devnet.chain(Reverting, "l1"), (l1) => l1.aa.bundler!.flush)
               const snapshot = yield* Snapshot.take(Reverting)
               const initial = altoPids()
               yield* Snapshot.revert(Reverting, snapshot)
               const untouched = altoPids()
               yield* send(0xe6)
               yield* Snapshot.revert(Reverting, snapshot)
+              const beforeNextUse = altoPids()
+              // The restart waits for the next use, by which time the chain itself has reverted.
+              yield* Effect.flatMap(Devnet.chain(Reverting, "l1"), (l1) => l1.aa.bundler!.flush)
               const touched = altoPids()
 
               assert.deepStrictEqual(untouched, initial)
+              assert.deepStrictEqual(beforeNextUse, initial)
               assert.notDeepEqual(touched, initial)
             }))
         }
