@@ -6,7 +6,7 @@
  */
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
-import { toHex } from "viem"
+import { custom, toHex, type Transport } from "viem"
 
 import { type BundlerRpcError, codes } from "./errors.ts"
 
@@ -60,3 +60,18 @@ const one = (handle: Handle, request: unknown): Effect.Effect<Envelope> => {
  */
 export const answer = (handle: Handle, body: unknown): Effect.Effect<Envelope | ReadonlyArray<Envelope>> =>
   Array.isArray(body) ? Effect.forEach(body, (request) => one(handle, request)) : one(handle, body)
+
+/**
+ * A viem transport that answers in process with `handle`: no HTTP hop, no retries; a JSON-RPC error is thrown as an
+ * `Error` carrying its `code` and `data`, as viem's HTTP transport would.
+ *
+ * @internal
+ */
+export const transportOf = (handle: Handle): Transport =>
+  custom({
+    request: ({ method, params }) =>
+      Effect.runPromise(one(handle, { jsonrpc: "2.0", id: 0, method, params })).then(({ error, result }) => {
+        if (error !== undefined) throw Object.assign(new Error(error.message), error)
+        return result
+      })
+  }, { retryCount: 0 })

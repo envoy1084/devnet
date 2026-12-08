@@ -1,12 +1,13 @@
 /**
- * Serving an HTTP app on a local port for as long as the scope lives.
+ * Serving an HTTP app on a local port for as long as the scope lives, and the JSON-RPC app devnet's in-process
+ * services answer with.
  *
  * @since 0.0.1
  */
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import * as Effect from "effect/Effect"
-import type * as HttpServerRequest from "effect/http/HttpServerRequest"
-import type * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import type * as Scope from "effect/Scope"
 import * as Http from "node:http"
 
@@ -26,4 +27,20 @@ export const listen = Effect.fnUntraced(function*<E>(
   const server = yield* NodeHttpServer.make(() => Http.createServer(), { port: options.port, host: options.host })
   yield* server.serve(app)
   return `http://${options.host}:${(server.address as { readonly port: number }).port}`
+})
+
+/**
+ * JSON-RPC over HTTP: a POSTed request or batch is answered by `respond`; a body that is not JSON gets -32700; GET
+ * answers 200 for health checks.
+ *
+ * @internal
+ */
+export const jsonRpcApp = Effect.fnUntraced(function*(respond: (body: unknown) => Effect.Effect<unknown>) {
+  const request = yield* HttpServerRequest.HttpServerRequest
+  if (request.method === "GET") return HttpServerResponse.text("ok")
+  const body = yield* request.json.pipe(Effect.option)
+  if (body._tag === "None") {
+    return HttpServerResponse.jsonUnsafe({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } })
+  }
+  return HttpServerResponse.jsonUnsafe(yield* respond(body.value))
 })

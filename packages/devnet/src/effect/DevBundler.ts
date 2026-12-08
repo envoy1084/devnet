@@ -13,11 +13,10 @@
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as HttpRouter from "effect/http/HttpRouter"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import type * as Scope from "effect/Scope"
-import { type Address, type Client, createClient, custom, type Hash, type Hex, http, type Transport } from "viem"
+import { type Address, type Client, createClient, type Hash, http, type Transport } from "viem"
 import type { RpcUserOperation } from "viem/account-abstraction"
 
 import type * as Chain from "./Chain.ts"
@@ -25,8 +24,8 @@ import * as DevnetError from "./DevnetError.ts"
 import { engineConfig } from "./internal/bundler/config.ts"
 import * as Engine from "./internal/bundler/engine.ts"
 import { type BundlerRpcError, toDevnetError } from "./internal/bundler/errors.ts"
-import { answer, toJson } from "./internal/bundler/rpc.ts"
-import { listen } from "./internal/httpListen.ts"
+import { answer, toJson, transportOf } from "./internal/bundler/rpc.ts"
+import { jsonRpcApp, listen } from "./internal/httpListen.ts"
 import type * as Isolation from "./Isolation.ts"
 
 /**
@@ -188,22 +187,12 @@ export const make: (options: Options) => Effect.Effect<Service, DevnetError.Devn
       Effect.map(toJson),
       Effect.mapError((error: BundlerRpcError) => toDevnetError(error, call.method))
     )
-  const transport = custom({
-    request: ({ method, params }) =>
-      Effect.runPromise(answer(engine.handle, { jsonrpc: "2.0", id: 0, method, params })).then((response) => {
-        const { error, result } = response as {
-          readonly result?: unknown
-          readonly error?: { readonly code: number; readonly message: string; readonly data?: Hex }
-        }
-        if (error !== undefined) throw Object.assign(new Error(error.message), error)
-        return result
-      })
-  }, { retryCount: 0 })
   const respond = (body: unknown) => answer(engine.handle, body)
+  const transport = transportOf(engine.handle)
   const listening = options.http === false
     ? undefined
     : { port: options.http?.port ?? 0, host: options.http?.host ?? "127.0.0.1" }
-  const url = listening === undefined ? undefined : yield* listen(httpApp(respond), listening).pipe(
+  const url = listening === undefined ? undefined : yield* listen(jsonRpcApp(respond), listening).pipe(
     Effect.mapError((cause) =>
       new DevnetError.DevnetError({
         module: "DevBundler",
@@ -242,16 +231,6 @@ export const layer = (options: Options): Layer.Layer<DevBundler, DevnetError.Dev
   Layer.effect(DevBundler, make(options))
 
 // JSON-RPC over HTTP: POST a request or a batch; GET answers 200 for health checks.
-const httpApp = Effect.fnUntraced(function*(respond: (body: unknown) => Effect.Effect<unknown>) {
-  const request = yield* HttpServerRequest.HttpServerRequest
-  if (request.method === "GET") return HttpServerResponse.text("ok")
-  const body = yield* request.json.pipe(Effect.option)
-  if (body._tag === "None") {
-    return HttpServerResponse.jsonUnsafe({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } })
-  }
-  return HttpServerResponse.jsonUnsafe(yield* respond(body.value))
-})
-
 /**
  * The bundler's JSON-RPC routes for an `HttpRouter`: `POST <path>` and `GET <path>/health`, to serve it next to other
  * routes on one server.
@@ -267,7 +246,7 @@ export const routes = (
   const path = (options?.path ?? "/") as HttpRouter.PathInput
   const health = `${path === "/" ? "" : path}/health` as HttpRouter.PathInput
   return Layer.mergeAll(
-    HttpRouter.add("POST", path, httpApp(bundler.answer)),
+    HttpRouter.add("POST", path, jsonRpcApp(bundler.answer)),
     HttpRouter.add("GET", health, HttpServerResponse.text("ok"))
   )
 }
