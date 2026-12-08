@@ -66,6 +66,8 @@ export interface ChainConfig<
   readonly backend: Backend.Ref | undefined
   /** An OP Stack chain's contracts on its parent, keyed into the viem chain's `contracts` by the parent's id. */
   readonly l1Contracts: OpL1Contracts | undefined
+  /** Contracts the chain's genesis already holds, added to its viem chain (such as `multicall3`). */
+  readonly viemContracts: Readonly<Record<string, { readonly address: Address }>> | undefined
 }
 
 /**
@@ -100,6 +102,8 @@ export interface ChainOptions<Id extends number> {
   readonly timestampInterval?: number | "wall-clock" | undefined
   /** Where the chain runs, such as `Container.anvil()`; a local anvil process by default. */
   readonly backend?: Backend.Ref | undefined
+  /** Contracts the chain's genesis already holds, added to its viem chain, such as `{ multicall3: { address } }`. */
+  readonly viemContracts?: Readonly<Record<string, { readonly address: Address }>> | undefined
 }
 
 /** @since 0.0.1 */
@@ -135,7 +139,8 @@ const makeConfig = <F extends FamilyName, Id extends number, Parent extends stri
   caveats: defaults.caveats ?? definition.caveats,
   forkOnly: defaults.forkOnly ?? false,
   backend: options.backend,
-  l1Contracts: (options as { readonly l1Contracts?: OpL1Contracts | undefined }).l1Contracts
+  l1Contracts: (options as { readonly l1Contracts?: OpL1Contracts | undefined }).l1Contracts,
+  viemContracts: options.viemContracts
 })
 
 /** @since 0.0.1 */

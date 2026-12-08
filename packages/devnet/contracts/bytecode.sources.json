@@ -703,6 +703,20 @@
       "npm": "@pimlico/mock-paymaster@0.0.8#constants.ts",
       "constant": "getSingletonPaymaster08InitCode",
       "codeHash": "0x15c11917be18e7de602c399bb98b160f51f70ef261c6a8bc18510d4a5e509315"
+    },
+    {
+      "id": "devnet-dispute-game",
+      "export": "devnetDisputeGame",
+      "module": "relayer",
+      "license": "Apache-2.0",
+      "source": {
+        "repo": "https://github.com/envoy1084/devnet",
+        "commit": "HEAD",
+        "path": "packages/devnet/contracts/src/DevnetDisputeGame.sol",
+        "copyright": "devnet contributors"
+      },
+      "kind": "solidity",
+      "artifact": "DevnetDisputeGame.sol:DevnetDisputeGame"
     }
   ]
 }

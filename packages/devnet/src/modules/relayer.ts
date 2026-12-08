@@ -13,7 +13,7 @@
  */
 import type * as Duration from "effect/Duration"
 import type * as Effect from "effect/Effect"
-import type { Hex } from "viem"
+import type { Address, Hex } from "viem"
 
 import type { OpL1Contracts } from "../effect/internal/chainConfig.ts"
 import * as Module from "../effect/Module.ts"
@@ -24,6 +24,7 @@ import type { DepositFields } from "../viem/actions/opStack.ts"
 import { superchain as topology, type SuperchainL2 } from "./internal/relayer/genesis.ts"
 import { attachRelayer, type ModuleOptions, startRelayer } from "./internal/relayer/module.ts"
 import { depositsRoute } from "./internal/relayer/op/deposits.ts"
+import { provenWithdrawalsRoute } from "./internal/relayer/op/proven.ts"
 import { type Withdrawal, withdrawalsRoute } from "./internal/relayer/op/withdrawals.ts"
 
 /**
@@ -35,10 +36,19 @@ import { type Withdrawal, withdrawalsRoute } from "./internal/relayer/op/withdra
  */
 export interface Superchain<L2 extends 901 | 902 | 903 | 904 | 905> {
   /** The L1, chain 900. */
-  readonly l1: { readonly chainId: 900; readonly source: Source.Genesis }
-  /** Each L2: its chain id, genesis and L1 contracts. */
+  readonly l1: {
+    readonly chainId: 900
+    readonly source: Source.Genesis
+    readonly viemContracts: { readonly multicall3: { readonly address: Address } }
+  }
+  /** Each L2: its chain id, genesis, L1 contracts and the contracts its genesis holds. */
   readonly l2: {
-    readonly [K in L2]: { readonly chainId: K; readonly source: Source.Genesis; readonly l1Contracts: OpL1Contracts }
+    readonly [K in L2]: {
+      readonly chainId: K
+      readonly source: Source.Genesis
+      readonly l1Contracts: OpL1Contracts
+      readonly viemContracts: { readonly multicall3: { readonly address: Address } }
+    }
   }
 }
 
@@ -243,9 +253,15 @@ export const opDeposits = <
  *
  * **Details**
  *
- * The `"replay"` tier (the default) finalizes without a proof: the relayer impersonates the portal, takes the ETH out
- * of the lockbox, sets `l2Sender` for the call and resets it after, and marks the withdrawal finalized. The message id
- * is the withdrawal hash. The L2 must declare `l1Contracts`.
+ * - `"replay"` (the default) finalizes without a proof: the relayer impersonates the portal, takes the ETH out of the
+ *   lockbox, sets `l2Sender` for the call and resets it after, and marks the withdrawal finalized.
+ * - `"proven"` runs a devnet proposer: at start it registers a permissive dispute game (`DevnetDisputeGame`, game type
+ *   4242) with the L1's factory and makes it the respected type; relaying a withdrawal proposes the L2 output root at
+ *   the head (`devnet.relayer.propose` does it on demand). Proving and finalizing are viem's own actions
+ *   (`proveWithdrawal`, `finalizeWithdrawal`, `getWithdrawalStatus`), after the portal's delays
+ *   (`devnet.clock.advance` moves them).
+ *
+ * The message id is the withdrawal hash. The L2 must declare `l1Contracts`.
  *
  * @stability experimental
  * @category routes
@@ -262,12 +278,12 @@ export const opWithdrawals = <
     readonly name?: Name
     readonly tier?: "replay" | "proven" | undefined
   }
-): Route.Route<RouteId<From, To, Name>, Withdrawal, From | To> =>
-  withdrawalsRoute({
-    from: options.from,
-    to: options.to,
-    id: (options.name ?? `${options.from}->${options.to}`) as RouteId<From, To, Name>
-  })
+): Route.Route<RouteId<From, To, Name>, Withdrawal, From | To> => {
+  const id = (options.name ?? `${options.from}->${options.to}`) as RouteId<From, To, Name>
+  return options.tier === "proven"
+    ? provenWithdrawalsRoute({ from: options.from, to: options.to, id })
+    : withdrawalsRoute({ from: options.from, to: options.to, id })
+}
 
 /**
  * An effect or a promise: what route functions may return.

@@ -17,6 +17,7 @@ import type { AbiEvent, AccessList, Address, Hex, Log, PrivateKeyAccount } from 
 
 import type * as Chain from "./Chain.ts"
 import type * as DevnetError from "./DevnetError.ts"
+import type * as Relayer from "./Relayer.ts"
 
 const TypeId = "~devnet/effect/Route"
 
@@ -202,6 +203,18 @@ export interface Definition<Id extends string, Message, Chains extends string = 
   /** Checks a message before it is planned; a failure fails its delivery. */
   readonly validate?: ((message: Message, context: Context) => Effect.Effect<void, DevnetError.DevnetError>) | undefined
   readonly plan: (message: Message, context: Context) => Result<DeliveryPlan>
+  /**
+   * Prepares the chains once when the relayer starts (before the devnet's baseline), such as installing contracts
+   * the route delivers through. Not run in workers that attach to a running devnet.
+   */
+  readonly setup?: ((context: Context) => Effect.Effect<void, DevnetError.DevnetError>) | undefined
+  /** Proposes an L2 output root on the destination, for routes with a proven tier. */
+  readonly propose?:
+    | ((
+      context: Context,
+      l2BlockNumber: bigint | undefined
+    ) => Effect.Effect<Relayer.Proposal, DevnetError.DevnetError>)
+    | undefined
   /**
    * Turns a delivery's revert into "wait for this other message": the message is parked and delivered after the
    * message it names.

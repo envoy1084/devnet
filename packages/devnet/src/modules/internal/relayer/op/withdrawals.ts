@@ -21,9 +21,19 @@ import {
 import * as Route from "../../../../effect/Route.ts"
 import { l1Contract } from "./contracts.ts"
 
-const messagePasser: Address = "0x4200000000000000000000000000000000000016"
+/**
+ * The L2 message passer predeploy.
+ *
+ * @internal
+ */
+export const messagePasser: Address = "0x4200000000000000000000000000000000000016"
 
-const messagePassed = parseAbiItem(
+/**
+ * The event every OP Stack withdrawal starts with.
+ *
+ * @internal
+ */
+export const messagePassed = parseAbiItem(
   "event MessagePassed(uint256 indexed nonce, address indexed sender, address indexed target, uint256 value, uint256 gasLimit, bytes data, bytes32 withdrawalHash)"
 )
 

@@ -32,7 +32,7 @@ const common = {
   id: Schema.String,
   /** The name the generated module data exports it under. */
   export: Schema.String,
-  module: Schema.Literals(["canonical", "tokens", "feeds", "aa"]),
+  module: Schema.Literals(["canonical", "tokens", "feeds", "aa", "relayer"]),
   /** The generated file under the module's directory: `bytecode` (the default) or `data/<file>`. */
   file: Schema.optionalKey(Schema.String),
   /** An SPDX expression. */

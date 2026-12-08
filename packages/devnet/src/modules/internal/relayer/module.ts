@@ -80,7 +80,8 @@ const start = Effect.fnUntraced(function*(context: ModuleRuntimeContext, options
     relayer: relayerAccount,
     mode: options.mode ?? "manual",
     maxFlushRounds: options.maxFlushRounds ?? 16,
-    deliveryTimeout: options.deliveryTimeout ?? "10 seconds"
+    deliveryTimeout: options.deliveryTimeout ?? "10 seconds",
+    setup: fund
   })
   return {
     devnet: () => ({ relayer: engine.service }),

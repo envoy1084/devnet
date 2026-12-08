@@ -87,18 +87,27 @@ export const l1Contracts = (chain: SuperchainL2): OpL1Contracts => {
   }
 }
 
+// Every bundled genesis holds Multicall3, which viem's OP Stack actions batch their reads through.
+const genesisContracts = { multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" as Address } }
+
 /**
  * The sources and contracts of a superchain topology.
  *
  * @internal
  */
 export const superchain = <const L2 extends SuperchainL2>(l2: ReadonlyArray<L2>) => ({
-  l1: { chainId: 900 as const, source: Source.genesis({ path: genesisFile(900) }) },
+  l1: { chainId: 900 as const, source: Source.genesis({ path: genesisFile(900) }), viemContracts: genesisContracts },
   l2: Object.fromEntries(l2.map((id) => [id, {
     chainId: id,
     source: Source.genesis({ path: genesisFile(id) }),
-    l1Contracts: l1Contracts(id)
+    l1Contracts: l1Contracts(id),
+    viemContracts: genesisContracts
   }])) as {
-    readonly [K in L2]: { readonly chainId: K; readonly source: Source.Genesis; readonly l1Contracts: OpL1Contracts }
+    readonly [K in L2]: {
+      readonly chainId: K
+      readonly source: Source.Genesis
+      readonly l1Contracts: OpL1Contracts
+      readonly viemContracts: typeof genesisContracts
+    }
   }
 })

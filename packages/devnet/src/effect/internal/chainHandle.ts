@@ -159,10 +159,13 @@ export const makeViemSide = Effect.fnUntraced(function*(params: {
   const accounts = params.privateKeys.map((key) => privateKeyToAccount(key))
   const l1 = declaration.l1Contracts
   const parentId = params.parentChainId
-  const contracts = l1 === undefined || parentId === undefined ? undefined : {
-    portal: { [parentId]: { address: l1.portal } },
-    l1StandardBridge: { [parentId]: { address: l1.l1StandardBridge } },
-    disputeGameFactory: { [parentId]: { address: l1.disputeGameFactory } }
+  const contracts = {
+    ...declaration.viemContracts,
+    ...(l1 === undefined || parentId === undefined ? {} : {
+      portal: { [parentId]: { address: l1.portal } },
+      l1StandardBridge: { [parentId]: { address: l1.l1StandardBridge } },
+      disputeGameFactory: { [parentId]: { address: l1.disputeGameFactory } }
+    })
   }
   const urls = {
     rpcUrl: params.rpcUrl,

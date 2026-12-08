@@ -92,6 +92,8 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
   readonly mode: Relayer.Mode
   readonly maxFlushRounds: number
   readonly deliveryTimeout: Duration.Input
+  /** Runs the routes' setup: false in a worker attached to a running devnet. */
+  readonly setup: boolean
 }) {
   const routes = new Map(input.routes.map((route) => [route.id, route]))
   const lock = yield* Semaphore.make(1)
@@ -103,6 +105,10 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
     relayer: input.relayer,
     chain: input.endpoint
   })
+
+  if (input.setup) {
+    for (const route of input.routes) if (route.setup !== undefined) yield* route.setup(context(route))
+  }
 
   // Cursors start at the sources' heads: what happened before the relayer started is not relayed.
   const cursors = new Map<string, bigint>()
@@ -394,9 +400,17 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
     setMode: (mode) => Ref.update(state, (current) => ({ ...current, mode })),
     events: Stream.fromPubSub(events),
     propose: (options) =>
-      Effect.fail(
-        relayFailure(options.route, "plan", "route has no proven tier; declare opWithdrawals({ tier: \"proven\" })")
-      )
+      locked(Effect.gen(function*() {
+        const route = routes.get(options.route)
+        if (route?.propose === undefined) {
+          return yield* relayFailure(
+            options.route,
+            "plan",
+            "the route has no proven tier; declare opWithdrawals({ tier: \"proven\" })"
+          )
+        }
+        return yield* route.propose(context(route), options.l2BlockNumber)
+      }))
   }
 
   const participant: Isolation.Participant = {
