@@ -18,8 +18,8 @@ import type { SnapshotValue } from "../../effect/internal/snapshotStore.ts"
 import type { DevnetHandle } from "../../effect/internal/surface.ts"
 import { createDevnet } from "../../promise/createDevnet.ts"
 import { attachDevnet, isolatedDevnet } from "../../promise/internal/attach.ts"
-import { decodeDescriptor, pickSlot } from "../../vitest/descriptor.ts"
 import { buildReport, type Cursor, cursorOf } from "./attachments.ts"
+import { decodeDescriptor, pickSlot } from "./descriptor.ts"
 import { slotHandle, snapshotSlot } from "./slotHandle.ts"
 
 /**

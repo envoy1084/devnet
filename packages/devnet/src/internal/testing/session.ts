@@ -11,9 +11,9 @@ import * as Os from "node:os"
 
 import * as Devnet from "../../effect/Devnet.ts"
 import type * as DevnetError from "../../effect/DevnetError.ts"
-import type { Descriptor } from "../../vitest/descriptor.ts"
 import { budgetOf, type BudgetOptions } from "./budget.ts"
 import { serveControl } from "./control.ts"
+import type { Descriptor } from "./descriptor.ts"
 import { type Slot, startSlots } from "./slots.ts"
 
 /**

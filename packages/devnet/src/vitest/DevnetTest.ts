@@ -41,9 +41,9 @@ import * as Devnet from "../effect/Devnet.ts"
 import * as DevnetError from "../effect/DevnetError.ts"
 import { buildReport, cursorOf } from "../internal/testing/attachments.ts"
 import { callControl } from "../internal/testing/control.ts"
+import { decodeDescriptor, pickSlot } from "../internal/testing/descriptor.ts"
 import { effectBody, wrapTest } from "../internal/testing/wrapTest.ts"
 import { nodePlatform } from "../promise/internal/platform.ts"
-import { decodeDescriptor, pickSlot } from "./descriptor.ts"
 
 /**
  * The account of the current test: a fresh key funded on every chain, reverted with the test.
