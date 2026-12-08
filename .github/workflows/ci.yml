@@ -114,6 +114,28 @@ jobs:
       - run: pnpm test:vitest
       - run: pnpm test:docs
 
+  bundlers:
+    name: Bundlers (Alto, Rundler)
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
+      # The pinned Rundler download, verified by sha256 when it is fetched.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/devnet/rundler
+          key: rundler-0.11.0-${{ runner.os }}-${{ runner.arch }}
+      - run: pnpm test:bundlers
+
   stress:
     name: Stress gate
     needs: static

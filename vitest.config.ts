@@ -42,7 +42,7 @@ export default defineConfig({
         test: {
           globalSetup: ["test/setup/strayProcesses.ts"],
           env: { DEVNET_CACHE: "off" },
-          exclude: [...exclude, "test/vitest/**"]
+          exclude: [...exclude, "test/vitest/**", "test/alto/**", "test/rundler/**", "test/conformance/**"]
         }
       }),
       // Tests that run whole Vitest projects (each with its own workers and anvils): one file at a time, in a stage
@@ -52,6 +52,17 @@ export default defineConfig({
           test: { globalSetup: ["test/setup/strayProcesses.ts"], env: { DEVNET_CACHE: "off" }, fileParallelism: false }
         }),
         ["test/vitest/**/*.test.ts"]
+      ),
+      // Alto and Rundler: real bundler processes, CPU-heavy in safe mode. Rundler is downloaded once before the tests.
+      only(
+        project("bundlers", "packages/devnet", {
+          test: {
+            globalSetup: ["test/setup/strayProcesses.ts", "test/setup/rundlerBinary.ts"],
+            env: { DEVNET_CACHE: "off" },
+            fileParallelism: false
+          }
+        }),
+        ["test/alto/**/*.test.ts", "test/rundler/**/*.test.ts", "test/conformance/**/*.test.ts"]
       )
     ]
   }

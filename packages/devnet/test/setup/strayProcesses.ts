@@ -14,9 +14,12 @@ interface Listed {
 
 const fixtures = "packages/devnet/test/fixtures/"
 
-// Another project's anvil keeps its live parent; only an orphan (adopted by pid 1) or a fixture of ours is a stray.
+// Another project's anvil keeps its live parent; only an orphan (adopted by pid 1) or a fixture of ours is a stray. The
+// bundler tests' Alto and Rundler processes count too.
 const isCandidate = (process: Listed) =>
-  process.command.includes(fixtures) || (process.parent === 1 && /(^|\/)anvil(\s|$)/.test(process.command))
+  process.command.includes(fixtures) ||
+  (process.parent === 1 &&
+    (/(^|\/)(anvil|rundler)(\s|$)/.test(process.command) || process.command.includes("esm/cli/alto.js")))
 
 const list = Effect.gen(function*() {
   const output = yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
