@@ -94,6 +94,46 @@ export const renderFixture = (
 /** The name of a fixture's generated module: `Token.sol` → `token.ts`. */
 export const fixtureModule = (file: string) => `${lowerFirst(file.replace(/\.sol$/, ""))}.ts`
 
+// The images the Docker backend runs; the tags match the digests pinned in the package's images.ts.
+const containerImages = [
+  {
+    name: "ghcr.io/foundry-rs/foundry:v1.10.1",
+    usedBy: "`Container.anvil`",
+    license: "MIT OR Apache-2.0",
+    source: "https://github.com/foundry-rs/foundry"
+  },
+  {
+    name: "ghcr.io/tempoxyz/tempo:1.19.1",
+    usedBy: "`Container.tempoNode`",
+    license: "MIT OR Apache-2.0",
+    source: "https://github.com/tempoxyz/tempo"
+  },
+  {
+    name: "offchainlabs/nitro-node:v3.7.1-926f1ab",
+    usedBy: "`Container.nitroDevnode`",
+    license: "BUSL-1.1",
+    source: "https://github.com/OffchainLabs/nitro"
+  },
+  {
+    name: "alchemyplatform/rundler:v0.11.0",
+    usedBy: "`rundler({ runtime: \"docker\" })`",
+    license: "LGPL-3.0",
+    source: "https://github.com/alchemyplatform/rundler"
+  },
+  {
+    name: "postgres:17-alpine",
+    usedBy: "`Container.postgres`",
+    license: "PostgreSQL",
+    source: "https://github.com/postgres/postgres"
+  },
+  {
+    name: "otterscan/otterscan:v2.11.0",
+    usedBy: "`Container.otterscan`",
+    license: "MIT",
+    source: "https://github.com/otterscan/otterscan"
+  }
+] as const
+
 /** Renders `THIRD_PARTY_NOTICES.md`: every shipped entry that is not devnet's own Apache-2.0 code. */
 export const renderNotices = (sources: Sources) => {
   const shipped = sources.entries.filter((entry) => entry.license !== "Apache-2.0")
@@ -135,6 +175,16 @@ export const renderNotices = (sources: Sources) => {
     "`@pimlico/alto` 0.0.21 when it starts it (Alto is never shipped). The hunks are derived from Alto's published",
     "files and from fixes the Namera and bluechip projects published for them, and are licensed GPL-3.0-or-later,",
     "Copyright (c) Pimlico (https://github.com/pimlicolabs/alto).",
+    "",
+    "## Container images",
+    "",
+    "The Docker backend (`Container`, `Stack`, `devnet/docker`) pulls these images from their registries when it runs",
+    "them; devnet does not ship or redistribute them. Each is pinned by digest in",
+    "`src/effect/internal/docker/images.ts` and keeps its upstream license.",
+    "",
+    "| Image | Used by | Upstream license | Source |",
+    "| --- | --- | --- | --- |",
+    ...containerImages.map((image) => `| \`${image.name}\` | ${image.usedBy} | ${image.license} | ${image.source} |`),
     "",
     `License texts: ${licenses.map((license) => `[${license}](LICENSES/${license}.txt)`).join(", ")}.`,
     ""

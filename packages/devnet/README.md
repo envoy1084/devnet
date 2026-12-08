@@ -734,6 +734,100 @@ default), so a half-started chain is never left running.
 
 Windows support is best effort: processes are stopped with `taskkill /T`, and `sweep` only reports.
 
+## Docker
+
+devnet can run chains, sidecars and services in Docker containers. Everything below is
+`@stability experimental`.
+
+**Requirements.** A Docker Engine on a unix socket: Docker Engine on Linux, Docker Desktop, OrbStack,
+Colima, Rancher Desktop or Podman (API 1.41 or newer). devnet looks for the socket in this order:
+
+1. the `socket` option;
+2. `DOCKER_HOST`;
+3. the current docker context;
+4. `/var/run/docker.sock`;
+5. the sockets of the runtimes above.
+
+`tcp://` and `ssh://` hosts are refused. Compose projects also need the `docker` CLI with its
+compose plugin.
+
+```ts
+import { postgres, startContainer } from "devnet/docker"
+import { Container } from "devnet/effect"
+
+// Effect: a container for the length of a scope
+const web = Container.make({
+  name: "web",
+  image: "busybox:1.37.0",
+  command: ["httpd", "-f", "-p", "8080"],
+  ports: { http: 8080 },
+  readiness: Container.http("http", { status: 404 })
+})
+// yield* Container.run(web) → handle.ports.http.url, handle.logs, handle.exited
+
+// Promise: the same with `await using`
+const db = postgres()
+await using running = await startContainer(db)
+```
+
+- **Containers.** `Container.make` declares an image, named ports (each published on a free port of
+  `127.0.0.1`), files to copy in, a health check and readiness.
+  - Readiness is one of `http`, `rpc`, `log`, `healthy` or `completed` (for one-shot jobs), or
+    several with `all`.
+  - `Container.run` waits for readiness while racing the container's exit and `startupTimeout`.
+    An early exit fails with `ContainerFailed` (phase `exited`), with the exit code and the last
+    output lines.
+- **Chains in containers.** `ethereum({ backend: Container.anvil() })` runs anvil from Foundry's
+  image behind the same chain handle; provide `Container.layerBackend` on top of
+  `Backend.layerProcess`. `createDevnet` provides it when a declaration needs it.
+- **The real Tempo node and Nitro.**
+  - `tempo({ backend: Container.tempoNode() })` runs the real Tempo node (chain id 1337, hardfork
+    T15).
+  - `custom({ backend: Container.nitroDevnode() })` runs Arbitrum Nitro in dev mode (chain id
+    412346), prepared as `nitro-devnode` does.
+  - Both are for checks against the real node. They have no anvil cheats, snapshots or clock
+    control: those calls fail with `Unsupported` naming the engine, so isolate their tests per file.
+  - On the Tempo node, `fundFeeToken` funds through its faucet.
+- **Rundler from its image.** `rundler({ runtime: "docker" })` runs the pinned Rundler image through
+  `Container.layerSidecar`.
+- **Stacks.** `Stack.make(id, { services, dependsOn, env })` runs services on a network of their own,
+  reaching each other by key (`http://db:5432`).
+  - Services start in dependency order (`started`, `healthy`, `completed`) and stop in reverse.
+  - `Stack.module(stack)({ chains })` enables a stack in a devnet. `env` gets the chains' URLs as
+    containers reach them, and workers attach from the manifest without Docker.
+  - A `Container.postgres()` in an enabled stack is restored with the chains through template
+    databases. Outside a stack, use `Container.isolatePostgres`.
+  - `Container.otterscan({ rpcUrl })` serves the Otterscan explorer.
+- **Compose.** `Compose.make(id, { files, ports })` runs a compose file through `docker compose`.
+  - The project gets a unique name, devnet's labels and `up --wait`.
+  - Teardown runs `down -v`.
+  - `network_mode: host` is refused unless `allowHostNetwork` is set.
+- **Host access.** Containers devnet starts map `host.docker.internal` to the host.
+  `Docker.fromContainers(url)` rewrites a host URL (such as a chain's `rpcUrl`) for containers. On a
+  Linux engine it relays a port of the bridge gateway to the loopback, because a server bound to
+  `127.0.0.1` is unreachable from containers there.
+- **Cleanup.**
+  - Every container, network and volume carries `devnet.*` labels (session, owner pid, host, time
+    to live).
+  - `Docker.layer` sweeps the leftovers of dead sessions when it starts, and `Docker.sweep()` (or
+    `sweep()` from `devnet/docker`) does it on demand.
+  - devnet never uses host networking for its own containers.
+- **Images.** Every image is pinned by tag and digest; `Docker.pinnedImages` lists them for
+  pre-pulling in CI. Private registries use the docker config's `auths` and credential helpers.
+
+### Docker troubleshooting
+
+- _No Docker socket found_: start the runtime, or point `DOCKER_HOST` (or `docker context use`) at
+  its socket.
+- _The Engine speaks API 1.40_: devnet needs 1.41 or newer; upgrade the runtime (old Podman).
+- _A published port refuses connections for a moment_: Colima and Docker Desktop forward ports
+  shortly after a start; readiness checks wait for it, your own first request might not.
+- _A pull from ghcr.io fails with 401 or 403_: `docker login ghcr.io`, or pass `auth`.
+- _A container cannot reach a chain on Linux_: use `Docker.fromContainers(chain.rpcUrl)` rather
+  than `host.docker.internal` with the chain's own port.
+- _`Unsupported … tempo-node` or `… nitro`_: the real nodes have no anvil cheats or snapshots; use
+  the anvil-backed family for those tests.
+
 ## Contracts and debugging
 
 ### Artifacts and deploys

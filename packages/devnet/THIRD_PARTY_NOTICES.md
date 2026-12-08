@@ -55,4 +55,19 @@ corresponding source is the repository at the commit listed (GPL-3.0 §6(d)).
 files and from fixes the Namera and bluechip projects published for them, and are licensed GPL-3.0-or-later,
 Copyright (c) Pimlico (https://github.com/pimlicolabs/alto).
 
+## Container images
+
+The Docker backend (`Container`, `Stack`, `devnet/docker`) pulls these images from their registries when it runs
+them; devnet does not ship or redistribute them. Each is pinned by digest in
+`src/effect/internal/docker/images.ts` and keeps its upstream license.
+
+| Image | Used by | Upstream license | Source |
+| --- | --- | --- | --- |
+| `ghcr.io/foundry-rs/foundry:v1.10.1` | `Container.anvil` | MIT OR Apache-2.0 | https://github.com/foundry-rs/foundry |
+| `ghcr.io/tempoxyz/tempo:1.19.1` | `Container.tempoNode` | MIT OR Apache-2.0 | https://github.com/tempoxyz/tempo |
+| `offchainlabs/nitro-node:v3.7.1-926f1ab` | `Container.nitroDevnode` | BUSL-1.1 | https://github.com/OffchainLabs/nitro |
+| `alchemyplatform/rundler:v0.11.0` | `rundler({ runtime: "docker" })` | LGPL-3.0 | https://github.com/alchemyplatform/rundler |
+| `postgres:17-alpine` | `Container.postgres` | PostgreSQL | https://github.com/postgres/postgres |
+| `otterscan/otterscan:v2.11.0` | `Container.otterscan` | MIT | https://github.com/otterscan/otterscan |
+
 License texts: [GPL-3.0](LICENSES/GPL-3.0.txt), [LGPL-3.0](LICENSES/LGPL-3.0.txt), [MIT](LICENSES/MIT.txt), [Unlicense](LICENSES/Unlicense.txt).
