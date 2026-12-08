@@ -43,7 +43,10 @@ export interface ComplianceHooks {
   ) => Effect.Effect<void, BundlerRpcError>
   /** Counts ops a successful bundle included. */
   readonly included: (entryPoint: EntryPoint, ops: ReadonlyArray<Operation>) => Effect.Effect<void, BundlerRpcError>
-  /** Keeps at most `throttledEntityBundleCount` ops per throttled entity, and drops those past their live blocks. */
+  /**
+   * Drops ops of entities banned since admission (GREP-010) and throttled entities' ops past their live blocks, and
+   * keeps at most `throttledEntityBundleCount` ops per throttled entity.
+   */
   readonly throttle: (
     entryPoint: EntryPoint,
     bundle: ReadonlyArray<Entry>
@@ -171,12 +174,23 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
   const throttle = Effect.fnUntraced(function*(entryPoint: EntryPoint, bundle: ReadonlyArray<Entry>) {
     const block = yield* pendingBlock(client)
     const { reputation } = yield* Ref.get(state)
-    const throttled = (address: Hex) =>
-      statusOf(countersOf(reputation, entryPoint.address, address, block.timestamp), limits) === "throttled"
+    const status = (address: Hex) =>
+      statusOf(countersOf(reputation, entryPoint.address, address, block.timestamp), limits)
+    const throttled = (address: Hex) => status(address) === "throttled"
     const perEntity = new Map<Hex, number>()
     const kept: Array<Entry> = []
     const stale: Array<Entry> = []
+    const banned: Array<Entry> = []
     for (const entry of bundle) {
+      // GREP-010: ops of an entity banned since their admission leave the mempool.
+      if (
+        entitiesOf(entry.op).some((entity) =>
+          (entity.role !== "account" || entry.admitted?.staked.account === true) && status(entity.address) === "banned"
+        )
+      ) {
+        banned.push(entry)
+        continue
+      }
       const limited = entitiesOf(entry.op).map((entity) => entity.address).filter(throttled)
       if (limited.length === 0) {
         kept.push(entry)
@@ -193,12 +207,12 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
       for (const address of limited) perEntity.set(address, (perEntity.get(address) ?? 0) + 1)
       kept.push(entry)
     }
-    if (stale.length > 0) {
+    if (stale.length > 0 || banned.length > 0) {
       yield* Ref.update(state, (current) =>
-        remove(
-          current,
-          stale.map((entry) => [entry.hash, { _tag: "rejected", reason: "throttled entity (GREP-020)" }] as const)
-        ))
+        remove(current, [
+          ...stale.map((entry) => [entry.hash, { _tag: "rejected", reason: "throttled entity (GREP-020)" }] as const),
+          ...banned.map((entry) => [entry.hash, { _tag: "rejected", reason: "banned entity (GREP-010)" }] as const)
+        ]))
     }
     return kept
   })

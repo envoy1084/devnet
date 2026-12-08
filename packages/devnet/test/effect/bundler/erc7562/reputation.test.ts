@@ -121,6 +121,27 @@ describe("ERC-7562 reputation", () => {
             assert.deepStrictEqual(yield* bundler.dumpMempool(), [])
           })))
 
+      it.effect("GREP-010: ops of a paymaster banned after their admission leave the mempool at the next bundle", () =>
+        withFull({}, (bundler, l1, probes) =>
+          Effect.gen(function*() {
+            const hash = yield* bundler.request({
+              method: "eth_sendUserOperation",
+              params: [
+                formatUserOperationRequest(yield* operationFor(l1, probes, sponsored(true), BigInt(40))),
+                entryPoint07Address
+              ]
+            })
+            yield* bundler.reputation.set(
+              [{ address: probes.paymasters.staked, opsSeen: 1000, opsIncluded: 0 }],
+              entryPoint07Address
+            )
+            const bundles = yield* bundler.flush
+            const status = yield* bundler.request({ method: "pimlico_getUserOperationStatus", params: [hash] })
+
+            assert.deepStrictEqual(bundles, [])
+            assert.deepInclude(status, { status: "rejected" })
+          })))
+
       it.effect("UREP-020: an unstaked paymaster keeps ten ops in the mempool", () =>
         withFull({}, (bundler, l1, probes) =>
           Effect.gen(function*() {
