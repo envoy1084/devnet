@@ -247,7 +247,12 @@ export const start = (
           Record<string, unknown>
         >
       if (pending.length === 0) return
-      yield* call(instance.url(), "debug_bundler_sendBundleNow")
+      yield* call(instance.url(), "debug_bundler_sendBundleNow").pipe(
+        Effect.timeoutOrElse({
+          duration: receiptTimeout,
+          orElse: () => Effect.fail(failed("flush", "sendBundleNow did not return within 10 seconds"))
+        })
+      )
       const automine = yield* chain.use((client) => client.request({ method: "anvil_getAutomine" as never }))
       if (automine !== true) yield* chain.mine()
       yield* Effect.forEach(pending, (op) => {
