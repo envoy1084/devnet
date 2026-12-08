@@ -56,7 +56,8 @@ describe("ERC-7562 reputation", () => {
               opsIncluded: 0,
               status: "ok"
             })
-            assert.deepInclude(byAddress(queued, op.sender), { opsSeen: 1, opsIncluded: 0 })
+            // An unstaked sender has no reputation: UREP-010 limits it instead.
+            assert.isUndefined(byAddress(queued, op.sender))
             assert.deepInclude(byAddress(landed, probes.paymasters.staked), { opsSeen: 1, opsIncluded: 1 })
           })))
 
@@ -195,7 +196,7 @@ describe("ERC-7562 reputation", () => {
             )
 
             assert.deepStrictEqual(staked, {
-              stakeInfo: { addr: probes.paymasters.staked, stake: "0xde0b6b3a7640000", unstakeDelaySec: "0x15180" },
+              stakeInfo: { addr: probes.paymasters.staked, stake: "1000000000000000000", unstakeDelaySec: "86400" },
               isStaked: true
             })
             assert.deepInclude(unstaked, { isStaked: false })

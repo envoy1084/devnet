@@ -70,7 +70,7 @@ const emptyCodeHash = BigInt("0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b
 const zero = BigInt(0)
 
 const opcodeOf = (name: string) => {
-  if (name === "DIFFICULTY") return "PREVRANDAO"
+  if (name === "PREVRANDAO") return "DIFFICULTY"
   if (name === "SHA3") return "KECCAK256"
   return /^[A-Z][A-Z0-9]*$/.test(name) && name !== "UNKNOWN" ? name : "UNDEFINED"
 }

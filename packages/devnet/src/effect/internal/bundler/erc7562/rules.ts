@@ -38,7 +38,7 @@ const banned = new Set([
   "COINBASE",
   "TIMESTAMP",
   "NUMBER",
-  "PREVRANDAO",
+  "DIFFICULTY",
   "GASLIMIT",
   "BASEFEE",
   "BLOBHASH",
@@ -77,15 +77,17 @@ const phaseViolations = (
 ): ReadonlyArray<Violation> => {
   const { entity } = phase
   const found: Array<Violation> = []
-  const report = (rule: RuleId, detail?: Detail) => found.push(violation(rule, entity, detail))
+  const report = (rule: RuleId, detail?: Detail, by: Entity = entity) => found.push(violation(rule, by, detail))
   const staked = context.staked[entity]
   const delegated = new Set(trace.delegated)
   const root = phase.frames[0]!
   // A staked factory, and the sender itself, may create contracts (EREP-060, EREP-061, OP-032).
-  const mayCreate = (creator: Hex) =>
-    (context.factory !== undefined && context.staked.factory &&
-      (entity === "factory" || (entity === "account" && creator === context.sender))) ||
-    (entity === "account" && context.factory !== undefined && creator === context.sender)
+  // The sender's own code may CREATE when the op has a factory (OP-032), in its constructor or its validation; a staked
+  // factory, or the sender it deploys, may CREATE and CREATE2 (EREP-060, EREP-061).
+  const stakedFactory = context.factory !== undefined && context.staked.factory
+  const mayCreate = (creator: Hex, opcode: "CREATE" | "CREATE2") =>
+    (stakedFactory && (entity === "factory" || creator === context.sender)) ||
+    (opcode === "CREATE" && context.factory !== undefined && creator === context.sender)
   let deploymentLeft = entity === "factory"
   const accesses = new Map<string, Access>()
   const touch = (contract: Hex, slot: Hex, write: boolean) => {
@@ -118,14 +120,16 @@ const phaseViolations = (
 
   function checkFrame(frame: Frame) {
     const creator = phase.frames.find((candidate) => candidate.index === frame.parent)?.context ?? frame.from
+    // A creation the sender's code makes is the account's, whichever phase runs it.
+    const by: Entity = creator === context.sender ? "account" : entity
     if (frame.type === "CREATE2") {
       // OP-031: the factory's one CREATE2 deploys the sender.
       if (deploymentLeft && frame.to === context.sender) deploymentLeft = false
-      else if (!mayCreate(creator)) report("OP-031", { opcode: "CREATE2", address: frame.to })
+      else if (!mayCreate(creator, "CREATE2")) report("OP-031", { opcode: "CREATE2", address: frame.to }, by)
       return
     }
     if (frame.type === "CREATE") {
-      if (!mayCreate(creator)) report("OP-011", { opcode: "CREATE", address: frame.to })
+      if (!mayCreate(creator, "CREATE")) report("OP-011", { opcode: "CREATE", address: frame.to }, by)
       return
     }
     if (!calls.has(frame.type)) return
@@ -133,10 +137,11 @@ const phaseViolations = (
     if (target === context.entryPoint) {
       const selector = frame.input.slice(0, 10)
       const argument = frame.input.length === 74 ? `0x${frame.input.slice(34)}` : undefined
-      // OP-052 (depositTo from the sender or factory), OP-053 (the sender's plain transfer), OP-055.
-      const allowed = (selector === depositTo && argument === context.sender &&
-        (frame.from === context.sender || frame.from === context.factory)) ||
-        (frame.from === context.sender && (selector === "0x" || selector === incrementNonce))
+      // OP-052 (depositTo(sender)), OP-053 (a plain transfer), OP-055 (incrementNonce), in the account's or factory's
+      // phase: bundler-spec-tests accepts them from a contract the sender calls too.
+      const senderSide = entity === "account" || entity === "factory"
+      const allowed = senderSide &&
+        ((selector === depositTo && argument === context.sender) || selector === "0x" || selector === incrementNonce)
       if (!allowed) report("OP-054", { opcode: frame.type, address: target })
     } else if (BigInt(target) <= precompileRange) {
       if (!context.precompiles.has(BigInt(target))) report("OP-062", { address: target })
@@ -180,9 +185,12 @@ const phaseViolations = (
       if (!staked) report("STO-031", detail)
       return
     }
-    // STO-021/022: the sender's associated storage, once it exists or with a staked factory.
+    // STO-021/022: the sender's associated storage, once it exists or with a staked factory; a staked entity may
+    // read it anyway (STO-033).
     if (isAssociated(bases, slot, context.sender)) {
-      if (!context.senderExists && !context.staked.factory) report("STO-022", detail)
+      if (!context.senderExists && !context.staked.factory && !(staked && entity !== "account" && !write)) {
+        report("STO-022", detail)
+      }
       return
     }
     if (own !== undefined && isAssociated(bases, slot, own)) {

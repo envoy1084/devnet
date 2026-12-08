@@ -10,9 +10,10 @@ import { add, empty, nextBundle, remove, replacedBy, type State } from "devnet/e
 import * as Effect from "effect/Effect"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
-import { createClient, custom, type Hex, numberToHex, pad, toHex } from "viem"
+import { type Hex, pad, toHex } from "viem"
 import type { UserOperation } from "viem/account-abstraction"
 
+import { fakeChain } from "./fakeChain.ts"
 import { admit, countersAt, emptyModel, include, type Model, setSeen, status } from "./model.ts"
 
 const entryPoint = entryPoints["0.7"]
@@ -63,21 +64,6 @@ const operationOf = (command: AddCommand): UserOperation<"0.7"> => ({
   })
 })
 
-// The chain the hooks read: a clock the test moves, and paymasters with deposits that cover anything.
-const chainAt = (now: Ref.Ref<bigint>) =>
-  createClient({
-    transport: custom({
-      request: async ({ method }) => {
-        if (method === "eth_getBlockByNumber") {
-          const time = Effect.runSync(Ref.get(now))
-          return { number: "0x1", timestamp: numberToHex(time), baseFeePerGas: "0x1", gasLimit: "0x1c9c380" }
-        }
-        if (method === "eth_call") return pad(toHex(BigInt(10) ** BigInt(30)))
-        throw new Error(`unexpected ${method}`)
-      }
-    })
-  })
-
 const projection = (state: State) =>
   state.entries
     .map((entry) => `${addresses.indexOf(entry.op.sender)}:${entry.op.nonce}:${entry.op.maxFeePerGas}`)
@@ -97,7 +83,7 @@ describe("mempool and reputation properties", () => {
         const now = yield* Ref.make(start)
         const state = yield* Ref.make<State>(empty("manual"))
         const hooks = yield* makeCompliance({
-          client: chainAt(now),
+          client: fakeChain(now),
           state,
           compliance: {} as never,
           limits: defaultLimits,
@@ -105,7 +91,8 @@ describe("mempool and reputation properties", () => {
           entryPointOf: () => Effect.succeed(entryPoint)
         })
         let model = emptyModel(start)
-        const snapshots: Array<{ readonly state: State; readonly model: Model }> = []
+        // A revert rewinds the chain's clock too, as a devnet revert does.
+        const snapshots: Array<{ readonly state: State; readonly model: Model; readonly time: bigint }> = []
 
         for (const command of commands) {
           switch (command._tag) {
@@ -140,7 +127,7 @@ describe("mempool and reputation properties", () => {
                 }, { maxPerSender: command.stakedSender ? Number.POSITIVE_INFINITY : 4, bumpPercent: 10 })
                 if (!(added instanceof BundlerRpcError)) {
                   yield* Ref.set(state, added)
-                  yield* hooks.seen(entryPoint, op, replaced)
+                  yield* hooks.seen(entryPoint, op, admitted.success, replaced)
                   accepted = true
                 }
               }
@@ -170,10 +157,7 @@ describe("mempool and reputation properties", () => {
                   current,
                   kept.map((entry) => [entry.hash, { _tag: "submitted", transactionHash: "0x" }] as const)
                 ))
-              yield* hooks.included(
-                entryPoint,
-                kept.map((entry) => entry.op)
-              )
+              yield* hooks.included(entryPoint, kept)
               const expected = include(model, bundleSize)
               assert.strictEqual(kept.length, expected.included)
               model = expected.model
@@ -201,12 +185,13 @@ describe("mempool and reputation properties", () => {
               break
             }
             case "snapshot":
-              snapshots.push({ state: yield* Ref.get(state), model })
+              snapshots.push({ state: yield* Ref.get(state), model, time: yield* Ref.get(now) })
               break
             case "revert": {
               const snapshot = snapshots.pop()
               if (snapshot === undefined) break
               yield* Ref.set(state, snapshot.state)
+              yield* Ref.set(now, snapshot.time)
               model = snapshot.model
               // A revert restores the exact state.
               assert.strictEqual(yield* Ref.get(state), snapshot.state)

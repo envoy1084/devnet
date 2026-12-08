@@ -22,6 +22,7 @@ import {
   internal,
   invalidParams
 } from "./errors.ts"
+import { minimumPreVerificationGas } from "./estimation.ts"
 import { attempt, request } from "./node.ts"
 import { decodeFailedOp, simulateValidation, type StateOverride, type ValidationResult } from "./simulation.ts"
 
@@ -54,9 +55,9 @@ export const delegationOverride = (op: Operation): StateOverride | undefined =>
     : { [op.sender]: { code: concat(["0xef0100", op.authorization.address]) } }
 
 /**
- * The delegation override of a 7702 op whose authorization the chain will accept: signed by the sender, for this chain
- * (or any), at the sender's next nonce. A bad authorization gives no override, so simulation shows what the
- * EntryPoint does with an undelegated sender.
+ * The delegation override of a 7702 op whose authorization the chain will accept. One not signed by the sender, or for
+ * another chain, is refused (`-32602`); one at a nonce other than the sender's next gives no override, so simulation
+ * shows what the EntryPoint does with an undelegated sender.
  *
  * @internal
  */
@@ -67,11 +68,14 @@ export const checkedDelegation = Effect.fnUntraced(function*(client: Client, op:
     try: () => recoverAuthorizationAddress({ authorization } as never),
     catch: () => invalidParams("eip7702Auth has no valid signature")
   }).pipe(Effect.orElseSucceed(() => undefined))
+  if (signer === undefined || getAddress(signer) !== getAddress(op.sender)) {
+    return yield* invalidParams(`eip7702Auth is not signed by the sender ${op.sender}`)
+  }
+  if (authorization.chainId !== 0 && authorization.chainId !== chainId) {
+    return yield* invalidParams(`eip7702Auth chainId ${authorization.chainId} is not this chain's (${chainId})`)
+  }
   const nonce = BigInt(yield* request<Hex>(client, "eth_getTransactionCount", [op.sender, "pending"]))
-  const valid = signer !== undefined && getAddress(signer) === getAddress(op.sender) &&
-    (authorization.chainId === 0 || authorization.chainId === chainId) &&
-    BigInt(authorization.nonce) === nonce
-  return valid ? delegationOverride(op) : undefined
+  return BigInt(authorization.nonce) === nonce ? delegationOverride(op) : undefined
 })
 
 /**
@@ -135,6 +139,15 @@ export const validate = (
               if (found.violations.length > 0) {
                 const [first] = found.violations
                 return Effect.fail(new RpcError({ code: first!.code, message: first!.message }))
+              }
+              // LIM-070: the op pays for its calldata and its share of the bundle's overhead.
+              const least = minimumPreVerificationGas(op, entryPoint, options.compliance)
+              if (op.preVerificationGas < least) {
+                return Effect.fail(
+                  invalidParams(
+                    `preVerificationGas ${op.preVerificationGas} is below ${least}, what its calldata costs (LIM-070)`
+                  )
+                )
               }
               checked = found
               return Effect.succeed(found.result)

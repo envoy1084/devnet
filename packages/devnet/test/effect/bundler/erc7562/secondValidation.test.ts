@@ -96,7 +96,7 @@ describe("ERC-7562 second validation", () => {
             assert.deepInclude(before, { opsSeen: 1 })
             assert.deepStrictEqual(bundles, [])
             assert.deepInclude(yield* reputationOf(bundler, probes.paymasters.unstaked), { opsSeen: 0, status: "ok" })
-            assert.deepInclude(yield* reputationOf(bundler, op.sender), { opsSeen: 1, status: "ok" })
+            assert.isUndefined(yield* reputationOf(bundler, op.sender))
           })
         ))
 

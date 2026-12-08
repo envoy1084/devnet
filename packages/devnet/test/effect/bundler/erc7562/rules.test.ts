@@ -97,12 +97,12 @@ describe("ERC-7562 rules", () => {
 
             assert.strictEqual(banned?.code, -32502)
             assert.strictEqual(banned?.reason, "paymaster uses banned opcode: TIMESTAMP (OP-011)")
-            assert.strictEqual(unstaked?.code, -32505)
+            assert.strictEqual(unstaked?.code, -32502)
             assert.match(
               unstaked?.reason ?? "",
               /^factory must be staked: write of slot 0x0 in 0x[0-9a-f]{40} \(STO-031\)$/
             )
-            assert.strictEqual(write?.code, -32505)
+            assert.strictEqual(write?.code, -32502)
             assert.match(
               write?.reason ?? "",
               /^account must be staked: read of slot 0x[0-9a-f]+ in 0x[0-9a-f]{40} \(STO-033\)$/

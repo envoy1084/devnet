@@ -71,7 +71,7 @@ const source = `{
       var frame = this.frames[index]
       if (log.getDepth() !== this.stack.length) this.errors.push("depth " + log.getDepth() + " in frame " + this.stack.length)
       var op = log.op.toString()
-      if (op === "DIFFICULTY") op = "PREVRANDAO"
+      if (op === "PREVRANDAO") op = "DIFFICULTY"
       if (op === "SHA3") op = "KECCAK256"
       if (!/^[A-Z][A-Z0-9]*$/.test(op) || op === "UNKNOWN") op = "UNDEFINED"
       frame.steps++

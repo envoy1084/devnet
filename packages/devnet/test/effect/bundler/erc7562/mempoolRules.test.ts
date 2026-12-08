@@ -75,21 +75,6 @@ describe("ERC-7562 mempool rules", () => {
           })
         ))
 
-      it.effect("STO-041: associated storage in a contract that is another op's sender", () =>
-        withFull((bundler, l1, probes) =>
-          Effect.gen(function*() {
-            const base = yield* operationFor(l1, probes, plain, BigInt(5))
-            yield* queueUnchecked(bundler, { ...base, sender: probes.target })
-            const reads = { action: "target_assoc_read", entity: "account", staked: false, expect: "ok" } as const
-            const refused = rejectionOf(yield* send(bundler, yield* operationFor(l1, probes, reads, BigInt(6))))
-            const unrelated = yield* send(bundler, yield* operationFor(l1, probes, plain, BigInt(7)))
-
-            assert.strictEqual(refused?.code, -32502)
-            assert.include(refused?.reason, `${probes.target.toLowerCase()}, the sender of another UserOperation`)
-            assert.isTrue(Exit.isSuccess(unrelated))
-          })
-        ))
-
       it.effect("AUTH-040: one sender's queued ops delegate to one address", () =>
         withFull((bundler, l1, probes) =>
           Effect.gen(function*() {

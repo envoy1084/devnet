@@ -81,7 +81,7 @@ export const countedOpcodes: ReadonlyArray<string> = [
   "COINBASE",
   "TIMESTAMP",
   "NUMBER",
-  "PREVRANDAO",
+  "DIFFICULTY",
   "GASLIMIT",
   "BASEFEE",
   "BLOBHASH",

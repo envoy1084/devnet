@@ -163,17 +163,12 @@ export const make = Effect.fnUntraced(function*(config: Config) {
         entries.map((entry) => [entry.hash, { _tag: "submitted", transactionHash: sent.hash }] as const)
       ))
     // Inclusion counts only for ops full validation counted as seen.
-    if (sent.success) {
-      yield* compliance.included(
-        entryPoint,
-        entries.filter((entry) => entry.admitted !== undefined).map((entry) => entry.op)
-      )
-    }
+    if (sent.success) yield* compliance.included(entryPoint, entries.filter((entry) => entry.admitted !== undefined))
     return sent.hash
   })
 
   // Builds and sends the bundles of one EntryPoint until nothing is eligible.
-  const flushEntryPoint = (entryPoint: EntryPoint) =>
+  const flushEntryPoint = (entryPoint: EntryPoint, once = false) =>
     poolOf(entryPoint).withExecutor(Effect.fnUntraced(function*(executor) {
       const hashes: Array<Hash> = []
       for (;;) {
@@ -209,16 +204,19 @@ export const make = Effect.fnUntraced(function*(config: Config) {
         }
         if (candidates.length > 0) {
           hashes.push(yield* submit(entryPoint, executor, candidates))
+          if (once) return hashes
         }
       }
     }))
 
-  const flush = pause.withPermits(1)(
-    Effect.map(
-      Effect.forEach(config.entryPoints, flushEntryPoint),
-      (perEntryPoint) => perEntryPoint.flat()
+  const flushWith = (once: boolean) =>
+    pause.withPermits(1)(
+      Effect.map(
+        Effect.forEach(config.entryPoints, (entryPoint) => flushEntryPoint(entryPoint, once)),
+        (perEntryPoint) => perEntryPoint.flat()
+      )
     )
-  )
+  const flush = flushWith(false)
 
   // `auto`: each arrival wakes one drain; drains run one at a time, so the later one bundles what is left.
   const drain = drainLock.withPermits(1)(flush).pipe(
@@ -240,7 +238,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
           const admitted = checked === undefined
             ? undefined
             : yield* compliance.admit(entryPoint, op, checked, undefined)
-          if (admitted !== undefined) yield* compliance.seen(entryPoint, op, undefined)
+          if (admitted !== undefined) yield* compliance.seen(entryPoint, op, admitted, undefined)
           return yield* submit(entryPoint, executor, [{ op, hash, admitted, aggregation }])
         }))
       )
@@ -297,7 +295,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     })
     if (added instanceof RpcError) return yield* added
     yield* Ref.set(state, added)
-    if (admitted !== undefined) yield* compliance.seen(entryPoint, op, replaced)
+    if (admitted !== undefined) yield* compliance.seen(entryPoint, op, admitted, replaced)
     if (added.bundling === "auto") yield* FiberSet.run(fibers, drain)
     return hash
   })
@@ -390,6 +388,11 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     return hash
   })
 
+  const userOpHash = (value: unknown) =>
+    typeof value === "string" && /^0x[0-9a-fA-F]{64}$/.test(value)
+      ? Effect.succeed(value as Hex)
+      : Effect.fail(invalidParams("Missing/invalid userOpHash"))
+
   const handlers: Record<string, (params: ReadonlyArray<unknown>) => Effect.Effect<unknown, BundlerRpcError>> = {
     eth_chainId: () => Effect.succeed(toHex(config.chainId)),
     eth_supportedEntryPoints: () => Effect.succeed(config.entryPoints.map((entryPoint) => entryPoint.address)),
@@ -418,8 +421,10 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     eth_sendUserOperation: (params) => sendUserOperation(params, false),
     pimlico_sendUserOperationNow: (params) =>
       Effect.flatMap(sendUserOperation(params, true), (hash) => receipt(client, config.entryPoints, hash)),
-    eth_getUserOperationReceipt: (params) => receipt(client, config.entryPoints, params[0] as Hex),
+    eth_getUserOperationReceipt: (params) =>
+      Effect.flatMap(userOpHash(params[0]), (hash) => receipt(client, config.entryPoints, hash)),
     eth_getUserOperationByHash: Effect.fnUntraced(function*(params: ReadonlyArray<unknown>) {
+      yield* userOpHash(params[0])
       const queued = (yield* Ref.get(state)).entries.find((entry) => entry.hash === params[0])
       return yield* byHash(client, config.entryPoints, params[0] as Hex, queued)
     }),
@@ -429,7 +434,9 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     debug_bundler_clearState: () => Effect.as(clearState, "ok"),
     debug_bundler_clearMempool: () => Effect.as(clear, "ok"),
     debug_bundler_dumpMempool: (params) => dumpMempool(params[0] as Address | undefined),
-    debug_bundler_sendBundleNow: () => Effect.map(flush, (hashes) => hashes.at(-1) ?? null),
+    // One bundle per EntryPoint: its transaction, or "ok" when nothing was eligible (bundler-spec-tests expects a
+    // result).
+    debug_bundler_sendBundleNow: () => Effect.map(flushWith(true), (hashes) => hashes.at(-1) ?? "ok"),
     debug_bundler_setBundlingMode: (params) =>
       params[0] === "auto" || params[0] === "manual" || params[0] === "immediate"
         ? Effect.as(setBundling(params[0]), "ok")

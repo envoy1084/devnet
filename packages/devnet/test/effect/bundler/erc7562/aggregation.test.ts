@@ -153,7 +153,7 @@ describe("signature aggregation", () => {
             assert.deepStrictEqual(report.violations, [])
             assert.deepInclude(report.entities[1], { role: "aggregator", staked: true })
             assert.isTrue(Exit.isSuccess(admitted))
-            assert.strictEqual(refused?.code, -32505)
+            assert.strictEqual(refused?.code, -32502)
             assert.include(refused?.reason, "(EREP-040)")
             assert.lengthOf(yield* bundler.flush, 1)
           })))

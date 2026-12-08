@@ -70,6 +70,11 @@ const change = (model: Model, addresses: ReadonlyArray<number>, f: (counter: Cou
 const entities = (op: Pick<ModelOp, "sender" | "paymaster">) =>
   op.paymaster === undefined ? [op.sender] : [op.sender, op.paymaster]
 
+// Reputation counts the paymaster, and the sender only when staked.
+const counted = (
+  op: Pick<ModelOp, "sender" | "paymaster" | "stakedSender">
+) => [...(op.stakedSender ? [op.sender] : []), ...(op.paymaster === undefined ? [] : [op.paymaster])]
+
 /** Admits `op`, or says why not. */
 export const admit = (
   model: Model,
@@ -105,14 +110,17 @@ export const admit = (
     return refuse
   }
 
-  const kept = entities(op)
-  const dropped = replaced === undefined ? [] : entities(replaced).filter((address) => !kept.includes(address))
+  // A replacement counts only the entities it brings, and takes one back from those it drops.
+  const before = replaced === undefined ? [] : counted(replaced)
+  const after = counted(op)
+  const added = after.filter((address) => !before.includes(address))
+  const dropped = before.filter((address) => !after.includes(address))
   let next: Model = {
     ...model,
     ops: [...others, { ...op, arrival: model.arrivals }],
     arrivals: model.arrivals + 1
   }
-  next = change(next, kept, (counter) => ({ ...counter, seen: counter.seen + 1 }))
+  next = change(next, added, (counter) => ({ ...counter, seen: counter.seen + 1 }))
   next = change(next, dropped, (counter) => ({ ...counter, seen: counter.seen - 1 }))
   return { model: next, accepted: true }
 }
@@ -147,7 +155,7 @@ export const include = (model: Model, size: number): { readonly model: Model; re
   }
   let next: Model = { ...model, ops: model.ops.filter((op) => !kept.includes(op) && !banned.includes(op)) }
   for (const op of kept) {
-    next = change(next, entities(op), (counter) => ({ ...counter, included: counter.included + 1 }))
+    next = change(next, counted(op), (counter) => ({ ...counter, included: counter.included + 1 }))
   }
   return { model: next, included: kept.length }
 }

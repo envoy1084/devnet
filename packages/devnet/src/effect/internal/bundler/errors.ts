@@ -5,6 +5,7 @@
  * @since 0.0.1
  */
 import * as Data from "effect/Data"
+import { decodeErrorResult, type Hex, parseAbi } from "viem"
 
 import * as DevnetError from "../../DevnetError.ts"
 
@@ -59,12 +60,26 @@ export const codeOf = (reason: string): number => {
  *
  * @internal
  */
-export const failedOp = (reason: string, inner?: string | undefined): BundlerRpcError =>
-  new BundlerRpcError({
+export const failedOp = (reason: string, inner?: string | undefined): BundlerRpcError => {
+  const revert = revertReasonOf(inner)
+  return new BundlerRpcError({
     code: codeOf(reason),
-    message: reason,
+    message: revert === undefined ? reason : `${reason}: ${revert}`,
     ...(inner === undefined ? {} : { data: inner })
   })
+}
+
+// The `Error(string)` inside a FailedOpWithRevert, if that is what the entity reverted with.
+const revertReasonOf = (inner: string | undefined): string | undefined => {
+  if (inner === undefined || !inner.startsWith("0x08c379a0")) return undefined
+  try {
+    return String(decodeErrorResult({ abi: errorAbi, data: inner as Hex }).args?.[0])
+  } catch {
+    return undefined
+  }
+}
+
+const errorAbi = parseAbi(["error Error(string)"])
 
 /** @internal */
 export const invalidParams = (message: string): BundlerRpcError =>

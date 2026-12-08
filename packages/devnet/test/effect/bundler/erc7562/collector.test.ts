@@ -55,6 +55,8 @@ const bothTraces = Effect.fnUntraced(function*(
 })
 
 const unstaked = cases.filter((scenario) => !scenario.staked)
+// Opcode 0x44 keeps the name anvil gives it.
+const opcodeOf = (action: string) => (action === "PREVRANDAO" ? "DIFFICULTY" : action)
 const banned = (scenario: Case) => scenario.expect === "OP-011" && scenario.action !== "CREATE"
 
 describe("ERC-7562 collector", () => {
@@ -84,7 +86,7 @@ describe("ERC-7562 collector", () => {
               }
               if (banned(scenario)) {
                 const counts = trace.phases.map((phase) =>
-                  phase.frames.reduce((sum, frame) => sum + (frame.opcodes[scenario.action] ?? 0), 0)
+                  phase.frames.reduce((sum, frame) => sum + (frame.opcodes[opcodeOf(scenario.action)] ?? 0), 0)
                 )
                 assert.deepStrictEqual(
                   counts.map((count) => count > 0),

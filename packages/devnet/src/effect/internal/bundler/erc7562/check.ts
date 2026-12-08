@@ -38,6 +38,9 @@ export interface Compliance {
   readonly precompiles: ReadonlySet<bigint>
   /** The node's URL, for the struct logger's own client. */
   readonly url: string | undefined
+  /** Whether the chain charges EIP-7623's calldata floor, and the bundle size pre-verification gas assumes (LIM-070). */
+  readonly calldataFloor: boolean
+  readonly expectedBundleSize: number
 }
 
 /**

@@ -35,17 +35,25 @@ export interface ComplianceHooks {
     checked: Checked,
     replaced: Entry | undefined
   ) => Effect.Effect<Admitted, BundlerRpcError>
-  /** Counts an admitted op as seen; a replacement that dropped an entity takes one back (GREP-050). */
+  /**
+   * Counts an admitted op as seen (its factory and paymaster, and its sender when staked); a replacement counts only
+   * the entities it brings and takes one back from those it drops (GREP-050).
+   */
   readonly seen: (
     entryPoint: EntryPoint,
     op: Operation,
+    admitted: Admitted,
     replaced: Entry | undefined
   ) => Effect.Effect<void, BundlerRpcError>
   /** Counts ops a successful bundle included. */
-  readonly included: (entryPoint: EntryPoint, ops: ReadonlyArray<Operation>) => Effect.Effect<void, BundlerRpcError>
+  readonly included: (
+    entryPoint: EntryPoint,
+    entries: ReadonlyArray<Pick<Entry, "op" | "admitted">>
+  ) => Effect.Effect<void, BundlerRpcError>
   /**
-   * Drops ops of entities banned since admission (GREP-010) and throttled entities' ops past their live blocks, and
-   * keeps at most `throttledEntityBundleCount` ops per throttled entity.
+   * Drops ops of entities banned since admission (GREP-010) and throttled entities' ops past their live blocks, keeps
+   * at most `throttledEntityBundleCount` ops per throttled entity, and keeps an op that uses associated storage in
+   * another bundled op's sender for a later bundle (STO-041).
    */
   readonly throttle: (
     entryPoint: EntryPoint,
@@ -90,6 +98,12 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
   const settings = yield* Ref.make(input.compliance)
   const chainTime = Effect.map(pendingBlock(client), (block) => block.timestamp)
 
+  // The entities reputation counts for an op: its factory and paymaster, and its sender only when staked.
+  const counted = (op: Operation, admitted: Admitted | undefined) =>
+    entitiesOf(op)
+      .filter((entity) => entity.role !== "account" || admitted?.staked.account === true)
+      .map((entity) => entity.address)
+
   const depositOf = (entryPoint: EntryPoint, address: Hex) =>
     Effect.map(
       request<Hex>(client, "eth_call", [
@@ -133,15 +147,21 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
     return admitted
   })
 
-  const seen = Effect.fnUntraced(function*(entryPoint: EntryPoint, op: Operation, replaced: Entry | undefined) {
+  const seen = Effect.fnUntraced(function*(
+    entryPoint: EntryPoint,
+    op: Operation,
+    admitted: Admitted,
+    replaced: Entry | undefined
+  ) {
     if (!input.tracking) return
     const now = yield* chainTime
-    const kept = new Set(entitiesOf(op).map((entity) => entity.address))
-    const dropped = replaced === undefined
-      ? []
-      : entitiesOf(replaced.op).map((entity) => entity.address).filter((address) => !kept.has(address))
+    // A replacement counts only the entities it brings, and takes back those it drops (GREP-050).
+    const before = new Set(replaced === undefined ? [] : counted(replaced.op, replaced.admitted))
+    const after = new Set(counted(op, admitted))
+    const added = [...after].filter((address) => !before.has(address))
+    const dropped = [...before].filter((address) => !after.has(address))
     yield* Ref.update(state, (current) => {
-      const counted = update(current.reputation, entryPoint.address, [...kept], now, (counters) => ({
+      const counted = update(current.reputation, entryPoint.address, added, now, (counters) => ({
         ...counters,
         opsSeen: counters.opsSeen + 1
       }))
@@ -155,14 +175,17 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
     })
   })
 
-  const included = Effect.fnUntraced(function*(entryPoint: EntryPoint, ops: ReadonlyArray<Operation>) {
-    if (!input.tracking || ops.length === 0) return
+  const included = Effect.fnUntraced(function*(
+    entryPoint: EntryPoint,
+    entries: ReadonlyArray<Pick<Entry, "op" | "admitted">>
+  ) {
+    if (!input.tracking || entries.length === 0) return
     const now = yield* chainTime
     yield* Ref.update(state, (current) => ({
       ...current,
-      reputation: ops.reduce(
-        (reputation, op) =>
-          update(reputation, entryPoint.address, entitiesOf(op).map((entity) => entity.address), now, (counters) => ({
+      reputation: entries.reduce(
+        (reputation, entry) =>
+          update(reputation, entryPoint.address, counted(entry.op, entry.admitted), now, (counters) => ({
             ...counters,
             opsIncluded: counters.opsIncluded + 1
           })),
@@ -191,6 +214,13 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
         banned.push(entry)
         continue
       }
+      // STO-041: an op that uses associated storage in another bundled op's sender (or whose sender another bundled
+      // op's storage use reaches) waits for a later bundle.
+      const sender = entry.op.sender.toLowerCase() as Hex
+      const touches = (other: Entry) =>
+        (entry.admitted?.associated ?? []).includes(other.op.sender.toLowerCase() as Hex) ||
+        (other.admitted?.associated ?? []).includes(sender)
+      if (kept.some((other) => other.op.sender.toLowerCase() !== sender && touches(other))) continue
       const limited = entitiesOf(entry.op).map((entity) => entity.address).filter(throttled)
       if (limited.length === 0) {
         kept.push(entry)
@@ -237,10 +267,10 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
         (failure.kind === "rule" && (staked[failure.blamed] || failure.blamed === "paymaster")))
     yield* Ref.update(state, (current) => {
       let reputation = current.reputation
-      if (
-        failure.kind !== "crash" && paymaster !== undefined &&
-        (failure.blamed === "account" || failure.blamed === "factory")
-      ) {
+      // EREP-015, and EREP-030: a staked account answers for its paymaster's failure.
+      const accountable = failure.blamed === "account" || failure.blamed === "factory" ||
+        (failure.blamed === "paymaster" && staked.account)
+      if (failure.kind !== "crash" && paymaster !== undefined && accountable) {
         reputation = update(reputation, entryPoint.address, [paymaster], now, (counters) => ({
           ...counters,
           opsSeen: counters.opsSeen - 1
@@ -295,7 +325,8 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
         address: entry.address,
         opsSeen: toHex(entry.opsSeen),
         opsIncluded: toHex(entry.opsIncluded),
-        status: entry.status
+        // As eth-infinitism's bundler answers: 0 ok, 1 throttled, 2 banned.
+        status: toHex(["ok", "throttled", "banned"].indexOf(entry.status))
       }))
     }),
     debug_bundler_setReputation: Effect.fnUntraced(function*(params: ReadonlyArray<unknown>) {
@@ -342,13 +373,14 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
       const current = yield* Ref.get(settings)
       const unstakeDelaySec = BigInt(info.unstakeDelaySec)
       return {
-        stakeInfo: { addr: address, stake: toHex(info.stake), unstakeDelaySec: toHex(unstakeDelaySec) },
+        stakeInfo: { addr: address, stake: info.stake.toString(), unstakeDelaySec: unstakeDelaySec.toString() },
         isStaked: info.stake >= current.minStake && unstakeDelaySec >= current.minUnstakeDelay
       }
     }),
     debug_bundler_setConfiguration: Effect.fnUntraced(function*(params: ReadonlyArray<unknown>) {
       const changes = (params[0] ?? {}) as Readonly<Record<string, unknown>>
-      const unknown = Object.keys(changes).filter((key) => key !== "minStake" && key !== "minUnstakeDelay")
+      const known = ["minStake", "minUnstakeDelay", "expectedBundleSize"]
+      const unknown = Object.keys(changes).filter((key) => !known.includes(key))
       if (unknown.length > 0) return yield* invalidParams(`unsupported configuration: ${unknown.join(", ")}`)
       const current = yield* Ref.get(settings)
       yield* Ref.set(settings, {
@@ -356,7 +388,10 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
         ...(changes["minStake"] === undefined ? {} : { minStake: yield* quantity(changes["minStake"], "minStake") }),
         ...(changes["minUnstakeDelay"] === undefined
           ? {}
-          : { minUnstakeDelay: yield* quantity(changes["minUnstakeDelay"], "minUnstakeDelay") })
+          : { minUnstakeDelay: yield* quantity(changes["minUnstakeDelay"], "minUnstakeDelay") }),
+        ...(changes["expectedBundleSize"] === undefined
+          ? {}
+          : { expectedBundleSize: Number(yield* quantity(changes["expectedBundleSize"], "expectedBundleSize")) })
       })
       return "ok"
     })

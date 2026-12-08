@@ -6,8 +6,10 @@
  */
 import * as Effect from "effect/Effect"
 import {
+  type AbiParameter,
   type Address,
   type Client,
+  encodeAbiParameters,
   encodeFunctionData,
   type Hex,
   hexToBigInt,
@@ -16,7 +18,7 @@ import {
   toBytes
 } from "viem"
 
-import { handleOps, type Operation } from "./codec.ts"
+import { handleOps, type Operation, structOf } from "./codec.ts"
 import type { EntryPoint } from "./entryPoints.ts"
 import { type BundlerRpcError, BundlerRpcError as RpcError, codes } from "./errors.ts"
 import { attempt, request } from "./node.ts"
@@ -97,6 +99,37 @@ export const calldataCost = (data: Hex) => {
     else nonZeros++
   }
   return { standard: BigInt(4 * zeros + 16 * nonZeros), tokens: BigInt(zeros + 4 * nonZeros) }
+}
+
+/**
+ * The least pre-verification gas an op must carry (LIM-070), as eth-infinitism's bundler computes it over the encoded
+ * op: 21,000 shared by the expected bundle size, 18,300 per op and 4 per word, plus its calldata, or EIP-7623's floor
+ * less the gas the op's validation and a tenth of its call pay for, whichever is more.
+ *
+ * @internal
+ */
+export const minimumPreVerificationGas = (
+  op: Operation,
+  entryPoint: EntryPoint,
+  options: { readonly calldataFloor: boolean; readonly expectedBundleSize: number }
+): bigint => {
+  const bundleCall = entryPoint.abi.find((item) => item.type === "function" && item.name === "handleOps") as {
+    readonly inputs: ReadonlyArray<{ readonly components: ReadonlyArray<AbiParameter> }>
+  }
+  const encoded = encodeAbiParameters(
+    [{ type: "tuple", components: bundleCall.inputs[0]!.components }],
+    [structOf(op, entryPoint.version)] as never
+  )
+  const cost = calldataCost(encoded)
+  const words = BigInt(Math.ceil((encoded.length - 2) / 64))
+  const base = BigInt(Math.ceil(21_000 / Math.max(1, options.expectedBundleSize))) + BigInt(18_300) +
+    BigInt(4) * words
+  if (!options.calldataFloor) return base + cost.standard
+  const limits = op as Operation & { readonly paymasterVerificationGasLimit?: bigint | undefined }
+  const execution = op.verificationGasLimit + (limits.paymasterVerificationGasLimit ?? BigInt(0)) +
+    op.callGasLimit / BigInt(10)
+  const floor = BigInt(10) * cost.tokens - execution
+  return base + (floor > cost.standard ? floor : cost.standard)
 }
 
 /**

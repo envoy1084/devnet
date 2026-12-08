@@ -286,6 +286,9 @@ export interface Service {
  */
 export class DevBundler extends Context.Service<DevBundler, Service>()("devnet/effect/DevBundler") {}
 
+// debug_bundler_dumpReputation's numeric statuses, as eth-infinitism's bundler answers.
+const statuses: ReadonlyArray<ReputationEntry["status"]> = ["ok", "throttled", "banned"]
+
 /**
  * Starts a dev bundler on a chain.
  *
@@ -379,10 +382,15 @@ export const make: (options: Options) => Effect.Effect<Service, DevnetError.Devn
                 readonly address: Address
                 readonly opsSeen: Hex
                 readonly opsIncluded: Hex
-                readonly status: ReputationEntry["status"]
+                readonly status: Hex
               }
             >)
-              .map((entry) => ({ ...entry, opsSeen: Number(entry.opsSeen), opsIncluded: Number(entry.opsIncluded) }))
+              .map((entry) => ({
+                address: entry.address,
+                opsSeen: Number(entry.opsSeen),
+                opsIncluded: Number(entry.opsIncluded),
+                status: statuses[Number(entry.status)]!
+              }))
         ),
       set: (entries, entryPoint) =>
         Effect.asVoid(request({ method: "debug_bundler_setReputation", params: [entries, entryPoint] })),
@@ -436,6 +444,31 @@ export const validate: {
   (bundler: Service, userOperation: UserOperation, options: { readonly entryPoint: Address }) =>
     bundler.validate(userOperation, options)
 )
+
+/**
+ * The settings eth-infinitism's bundler-spec-tests expect: full validation, bundles only on
+ * `debug_bundler_sendBundleNow`, and staking as the suite stakes (1 ether, an unstake delay of 2 seconds).
+ *
+ * **Example** (The dev bundler under the spec tests)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { DevBundler } from "devnet/effect"
+ *
+ * const program = Effect.gen(function*() {
+ *   const bundler = yield* DevBundler.make({ rpc: l1, ...DevBundler.specTestProfile })
+ * })
+ * ```
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
+ */
+export const specTestProfile: Pick<Options, "validation" | "bundling" | "compliance"> = {
+  validation: "full",
+  bundling: "manual",
+  compliance: { minStake: BigInt(10) ** BigInt(18), minUnstakeDelay: 2 }
+}
 
 /**
  * A layer of the dev bundler service.

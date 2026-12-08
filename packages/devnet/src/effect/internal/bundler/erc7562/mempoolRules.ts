@@ -1,7 +1,7 @@
 /**
  * ERC-7562's rules between operations, checked when full validation admits one: reputation (GREP-010/020,
- * UREP-020), entities that are another operation's sender (STO-040), associated storage in another operation's sender
- * (STO-041), one delegate per sender (AUTH-040), and the paymaster's deposit against everything it may pay (EREP-010).
+ * UREP-020), entities that are another operation's sender (STO-040), one delegate per sender (AUTH-040), and the
+ * paymaster's deposit against everything it may pay (EREP-010). STO-041 applies when a bundle is built.
  *
  * @since 0.0.1
  */
@@ -116,28 +116,6 @@ export const admissionError = (input: {
     )
   }
 
-  // STO-041: no op uses associated storage in a contract that is another op's sender.
-  const otherSenders = new Set(
-    entries.filter((entry) => entry.op.sender.toLowerCase() !== sender).map((entry) => entry.op.sender.toLowerCase())
-  )
-  const intoSender = admitted.associated.find((contract) => otherSenders.has(contract))
-  if (intoSender !== undefined) {
-    return reject(
-      codes.opcodeValidation,
-      `UserOperation uses associated storage in ${intoSender}, the sender of another UserOperation in the mempool (STO-041)`
-    )
-  }
-  if (
-    entries.some((entry) =>
-      entry.op.sender.toLowerCase() !== sender && (entry.admitted?.associated ?? []).includes(sender)
-    )
-  ) {
-    return reject(
-      codes.opcodeValidation,
-      `another UserOperation in the mempool uses associated storage in this UserOperation's sender ${sender} (STO-041)`
-    )
-  }
-
   // AUTH-040: one delegate per sender.
   const delegate = op.authorization?.address.toLowerCase()
   if (delegate !== undefined) {
@@ -164,7 +142,7 @@ export const admissionError = (input: {
     if (owed > input.deposit) {
       return reject(
         codes.paymasterDeposit,
-        `paymaster ${paymaster} deposit ${input.deposit} does not cover ${owed}, the most its user operations in the mempool may cost (EREP-010)`
+        `paymaster ${paymaster} deposit too low: ${input.deposit} does not cover ${owed}, the most its user operations in the mempool may cost (EREP-010)`
       )
     }
   }

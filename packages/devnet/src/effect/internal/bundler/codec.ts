@@ -101,6 +101,14 @@ export const decode = (
         return Effect.fail(invalidParams(`${field} is not a quantity`))
       }
     }
+    // The EntryPoint reads the 7702 marker as initCode's first 20 bytes, and viem packs an unpadded factory as it is:
+    // alone, "0x7702" reads right (calldata is zero-padded); followed by factoryData, it must be padded.
+    if (
+      typeof op.factory === "string" && /^0x7702$/i.test(op.factory) &&
+      typeof op.factoryData === "string" && op.factoryData !== "0x"
+    ) {
+      op.factory = "0x7702000000000000000000000000000000000000"
+    }
     const decoded = formatUserOperation(op as unknown as RpcUserOperation)
     // viem's formatter only converts quantities that are non-zero strings; make every one a bigint.
     for (const field of quantities) {

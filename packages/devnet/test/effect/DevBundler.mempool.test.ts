@@ -71,7 +71,7 @@ describe("DevBundler mempool", () => {
             assert.deepStrictEqual(queued.map((op) => op.sender), [a, b])
             assert.isNull(queuedReceipt)
             assert.isString(sent)
-            assert.isNull(empty)
+            assert.strictEqual(empty, "ok")
             assert.strictEqual(receipts[0]!.receipt.transactionHash, receipts[1]!.receipt.transactionHash)
           })))
 

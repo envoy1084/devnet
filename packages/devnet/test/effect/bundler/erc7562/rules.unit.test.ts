@@ -196,11 +196,11 @@ describe("ERC-7562 rules (pure)", () => {
     assert.deepStrictEqual(rules(phase("account", sender, [], { opcodes: { UNDEFINED: 1 } })), ["OP-013"])
   })
 
-  it("a rule staking would lift answers -32505; a write to a non-entity contract stays -32502", () => {
+  it("every rule answers -32502; the message says when staking would allow it", () => {
     const read = violation("STO-033", "paymaster", { access: "read", address: other, slot: "0x1" })
     const write = violation("STO-033", "paymaster", { access: "write", address: other, slot: "0x1" })
 
-    assert.strictEqual(read.code, -32505)
+    assert.strictEqual(read.code, -32502)
     assert.strictEqual(read.message, `paymaster must be staked: read of slot 0x1 in ${other} (STO-033)`)
     assert.strictEqual(write.code, -32502)
     assert.strictEqual(write.message, `paymaster has forbidden write of slot 0x1 in ${other} (STO-033)`)

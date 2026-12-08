@@ -79,6 +79,7 @@ export const engineConfig = Effect.fnUntraced(function*(
   const automine = yield* request<boolean>(client, "anvil_getAutomine")
   const interval = yield* request<number | null>(client, "anvil_getIntervalMining")
   const precompiles = options.compliance?.precompiles
+  const calldataFloor = !beforePrague.has(info.hardFork.toLowerCase().replace(/[^a-z]/g, ""))
   return {
     mines: automine || (interval !== null && interval > 0),
     client,
@@ -101,12 +102,14 @@ export const engineConfig = Effect.fnUntraced(function*(
       precompiles: precompiles === undefined || precompiles === "chain"
         ? yield* chainPrecompiles(client)
         : new Set(precompiles.map((address) => BigInt(address))),
-      url: "url" in options.rpc ? options.rpc.url : options.rpc.rpcUrl
+      url: "url" in options.rpc ? options.rpc.url : options.rpc.rpcUrl,
+      calldataFloor,
+      expectedBundleSize: 1
     },
     reputation: {
       tracking: options.compliance?.reputation ?? true,
       limits: { ...defaultLimits, ...options.compliance?.limits }
     },
-    calldataFloor: !beforePrague.has(info.hardFork.toLowerCase().replace(/[^a-z]/g, ""))
+    calldataFloor
   }
 })
