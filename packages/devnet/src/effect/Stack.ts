@@ -11,6 +11,7 @@
  */
 import * as Effect from "effect/Effect"
 import { dual } from "effect/Function"
+import * as Option from "effect/Option"
 import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
 import type * as Scope from "effect/Scope"
@@ -354,7 +355,19 @@ export const module = <S extends Any>(self: S) =>
     name: self.identifier,
     identifier: `stack/${self.identifier}`,
     start: Effect.fnUntraced(function*(context: Module.StartContext) {
-      const docker = yield* Docker.Docker
+      // Optional in the types, so a devnet with a stack needs no Docker service where it is only declared.
+      const found = yield* Effect.serviceOption(Docker.Docker)
+      if (Option.isNone(found)) {
+        return yield* new DevnetError.DevnetError({
+          module: "Stack",
+          method: "module",
+          reason: new DevnetError.Unsupported({
+            capability: `stack ${self.identifier}`,
+            engine: "a devnet without the Docker service; provide Docker.layer()"
+          })
+        })
+      }
+      const docker = found.value
       const chains: Record<string, { readonly rpcUrl: string; readonly chainId: number }> = {}
       for (const name of context.chains) {
         const chain = context.chain(name)

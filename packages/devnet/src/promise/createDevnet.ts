@@ -10,7 +10,7 @@ import * as Devnet from "../effect/Devnet.ts"
 import type * as Surface from "../effect/internal/surface.ts"
 import type { DevnetTypeError } from "../effect/internal/typeError.ts"
 import { open, type OpenOptions } from "./internal/open.ts"
-import { type NodePlatform, nodePlatform } from "./internal/platform.ts"
+import { dockerPlatform, needsDocker, type NodePlatform, nodePlatform } from "./internal/platform.ts"
 
 /**
  * The handle of a running devnet: its chains at the top level (`devnet.op`) and in `chains`, its accounts, logs,
@@ -76,5 +76,10 @@ export const createDevnet = <D extends Devnet.Devnet.Any>(
   devnet: D & NoRequirements<D>,
   options?: CreateDevnetOptions
 ): Promise<DevnetHandle<D>> =>
-  // `NoRequirements` checked that the platform covers what the layer needs.
-  open(devnet as D, Devnet.layer(devnet as D).pipe(Layer.provide(nodePlatform)) as never, "createDevnet", options)
+  // `NoRequirements` checked that the platform covers what the layer needs; Docker only when the devnet uses it.
+  open(
+    devnet as D,
+    Devnet.layer(devnet as D).pipe(Layer.provide(needsDocker(devnet) ? dockerPlatform : nodePlatform)) as never,
+    "createDevnet",
+    options
+  )
