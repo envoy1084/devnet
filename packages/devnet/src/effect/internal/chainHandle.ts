@@ -16,6 +16,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef"
 import type { Chain, Hex } from "viem"
 import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
 
+import { label as viemLabel } from "../../viem/actions/deploy.ts"
 import { simulateAt, type SimulateAtOptions } from "../../viem/actions/simulateAt.ts"
 import { localChain, mirrorChain } from "../../viem/chain.ts"
 import { createDevnetClient, type DevnetClient } from "../../viem/client.ts"
@@ -185,7 +186,9 @@ export const makeHandle = (side: ViemSide, members: {
     fund: (params: Parameters<typeof Verbs.fund>[1]) => Verbs.fund(client, params),
     setAllowance: (params: Parameters<typeof Verbs.setAllowance>[1]) => Verbs.setAllowance(client, params),
     send: (request: Parameters<typeof Verbs.send>[1]) => Verbs.send(client, request),
-    simulateAt: (options: SimulateAtOptions) => use(client, (scoped) => simulateAt(scoped, options), "simulateAt")
+    simulateAt: (options: SimulateAtOptions) => use(client, (scoped) => simulateAt(scoped, options), "simulateAt"),
+    deploy: (parameters: Parameters<typeof Verbs.deploy>[1]) => Verbs.deploy(client, parameters),
+    label: (parameters: Parameters<typeof viemLabel>[1]) => Effect.sync(() => viemLabel(client, parameters))
   })
 }
 

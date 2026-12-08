@@ -56,6 +56,8 @@ export const reservedModuleNames = [
   "impersonate",
   "dealErc20",
   "send",
+  "deploy",
+  "label",
   "snapshot",
   "revert",
   "clock",

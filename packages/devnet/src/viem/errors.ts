@@ -200,3 +200,28 @@ export class UnlinkedBytecodeError extends BaseError {
     this.ambiguous = ambiguous
   }
 }
+
+/**
+ * A deploy that could not happen as asked: the deterministic deployer is not on the chain, a CREATE2 deploy left no
+ * code at its address, or an artifact cannot be etched (immutables its constructor would set, no runtime code).
+ *
+ * @stability unstable
+ * @category errors
+ * @since 0.0.1
+ */
+export class DeployError extends BaseError {
+  override name = "DeployError"
+  readonly kind: "DeployerMissing" | "NoCode" | "Immutables" | "NoRuntimeCode"
+  readonly address: Address | undefined
+
+  constructor(parameters: {
+    readonly kind: "DeployerMissing" | "NoCode" | "Immutables" | "NoRuntimeCode"
+    readonly message: string
+    readonly address?: Address | undefined
+    readonly hint?: string | undefined
+  }) {
+    super(parameters.message, { metaMessages: parameters.hint === undefined ? undefined : [parameters.hint] })
+    this.kind = parameters.kind
+    this.address = parameters.address
+  }
+}

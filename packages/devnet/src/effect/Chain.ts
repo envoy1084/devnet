@@ -15,9 +15,10 @@ import * as Layer from "effect/Layer"
 import * as Predicate from "effect/Predicate"
 import type * as Scope from "effect/Scope"
 import type * as Stream from "effect/Stream"
-import type { Address, Chain as ViemChain, JsonRpcAccount } from "viem"
+import type { Abi, Address, Chain as ViemChain, Client as ViemClient, JsonRpcAccount } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
+import type { DeployArtifactParameters, DeployArtifactReturnType } from "../viem/actions/deploy.ts"
 import type { SendParameters, SendReturnType } from "../viem/actions/send.ts"
 import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simulateAt.ts"
 import type { DevnetClient } from "../viem/client.ts"
@@ -274,6 +275,17 @@ export interface Handle<out Name extends string = string, out Client = DevnetCli
   readonly simulateAt: <const calls extends ReadonlyArray<unknown>>(
     options: SimulateAtOptions<calls>
   ) => Effect.Effect<SimulateAtResult<calls>, DevnetError.DevnetError>
+  /**
+   * Deploys an artifact (linking `libraries`; through the deterministic deployer with `salt`) and registers its
+   * label; the result has a viem contract instance on this chain's client.
+   */
+  readonly deploy: <const abi extends Abi>(
+    parameters: DeployArtifactParameters<abi>
+  ) => Effect.Effect<DeployArtifactReturnType<abi, ViemClient>, DevnetError.DevnetError>
+  /** Names an address (with its ABI) for traces, logs and reverts. */
+  readonly label: (
+    parameters: { readonly address: Address; readonly label: string; readonly abi?: Abi | undefined }
+  ) => Effect.Effect<void>
   /** A snapshot of this chain only. */
   readonly snapshot: Effect.Effect<SnapshotValue, DevnetError.DevnetError>
   /** Reverts to a snapshot; the snapshot stays usable, the later ones are dropped. */

@@ -3,10 +3,15 @@
  */
 import * as Effect from "effect/Effect"
 import type * as Scope from "effect/Scope"
-import { type Address, type Client, erc20Abi, type JsonRpcAccount, numberToHex } from "viem"
+import { type Abi, type Address, type Client, erc20Abi, getContract, type JsonRpcAccount, numberToHex } from "viem"
 import { getBalance, readContract } from "viem/actions"
 
 import { setErc20Allowance } from "../../viem/actions/balances.ts"
+import {
+  deployArtifact,
+  type DeployArtifactParameters,
+  type DeployArtifactReturnType
+} from "../../viem/actions/deploy.ts"
 import { fundErc20 } from "../../viem/actions/fundErc20.ts"
 import { impersonate as viemImpersonate } from "../../viem/actions/impersonation.ts"
 import { send as viemSend, type SendParameters, type SendReturnType } from "../../viem/actions/send.ts"
@@ -141,3 +146,20 @@ export const impersonate = (
  */
 export const send = (client: Client, request: SendParameters): Effect.Effect<SendReturnType, DevnetError.DevnetError> =>
   use(client, (scoped) => viemSend(scoped, request), "send")
+
+/**
+ * Deploys an artifact and registers its label.
+ *
+ * @internal
+ */
+export const deploy = <const abi extends Abi>(
+  client: Client,
+  parameters: DeployArtifactParameters<abi>
+): Effect.Effect<DeployArtifactReturnType<abi, Client>, DevnetError.DevnetError> =>
+  use(client, (scoped) => deployArtifact(scoped as Client, parameters), "deploy").pipe(
+    // The instance reads and writes through the chain's own client, not the call's scoped one.
+    Effect.map((deployed) => ({
+      ...deployed,
+      contract: getContract({ address: deployed.address, abi: parameters.artifact.abi, client })
+    }))
+  )

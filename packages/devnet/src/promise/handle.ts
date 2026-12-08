@@ -142,6 +142,8 @@ const chainHandle = (
     setAllowance: (params, options) => run(state, method("setAllowance"), chain.setAllowance(params), options),
     send: (request, options) => run(state, method("send"), chain.send(request), options),
     simulateAt: (options, callOptions) => run(state, method("simulateAt"), chain.simulateAt(options), callOptions),
+    deploy: (parameters, options) => run(state, method("deploy"), chain.deploy(parameters), options),
+    label: (parameters, options) => run(state, method("label"), chain.label(parameters), options),
     snapshot: (options) => run(state, method("snapshot"), chain.snapshot, options),
     revert: (snapshot, options) => run(state, method("revert"), chain.revert(snapshot), options)
   }

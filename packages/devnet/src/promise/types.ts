@@ -4,13 +4,14 @@
  * @stability unstable
  * @since 0.0.1
  */
-import type { Address, Chain as ViemChain, JsonRpcAccount } from "viem"
+import type { Abi, Address, Chain as ViemChain, Client as ViemClient, JsonRpcAccount } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
 import type * as Chain from "../effect/Chain.ts"
 import type { FamilyName } from "../effect/internal/chainConfig.ts"
 import type { SnapshotValue } from "../effect/internal/snapshotStore.ts"
 import type * as Logs from "../effect/Logs.ts"
+import type { DeployArtifactParameters, DeployArtifactReturnType } from "../viem/actions/deploy.ts"
 import type { SendParameters, SendReturnType } from "../viem/actions/send.ts"
 import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simulateAt.ts"
 import type { DevnetClient } from "../viem/client.ts"
@@ -108,6 +109,16 @@ export interface ChainHandle<out Name extends string = string, out Client = Devn
     options: SimulateAtOptions<calls>,
     callOptions?: CallOptions
   ) => Promise<SimulateAtResult<calls>>
+  /** Deploys an artifact and registers its label. Counterpart: `Chain.Handle.deploy`. */
+  readonly deploy: <const abi extends Abi>(
+    parameters: DeployArtifactParameters<abi>,
+    options?: CallOptions
+  ) => Promise<DeployArtifactReturnType<abi, ViemClient>>
+  /** Names an address (with its ABI) for traces, logs and reverts. */
+  readonly label: (
+    parameters: { readonly address: Address; readonly label: string; readonly abi?: Abi | undefined },
+    options?: CallOptions
+  ) => Promise<void>
   /** A snapshot of this chain only. Counterpart: `Chain.Handle.snapshot`. */
   readonly snapshot: (options?: CallOptions) => Promise<SnapshotValue>
   /** Reverts this chain to a snapshot; the snapshot stays usable, later ones are dropped. */

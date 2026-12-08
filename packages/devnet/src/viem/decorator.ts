@@ -8,6 +8,7 @@ import type { Account, Chain, Client, Transport } from "viem"
 
 import { addBalance, dealErc20, setErc20Allowance } from "./actions/balances.ts"
 import { setChainId, setNextBlockParentBeaconBlockRoot, setNextBlockPrevRandao } from "./actions/blockEnv.ts"
+import { deployArtifact, deterministicDeploy, etchArtifact, label } from "./actions/deploy.ts"
 import { findErc20BalanceSlot } from "./actions/findErc20BalanceSlot.ts"
 import { fundErc20 } from "./actions/fundErc20.ts"
 import { impersonate, impersonateSignature, setAutoImpersonate } from "./actions/impersonation.ts"
@@ -62,7 +63,11 @@ const actions = {
   send,
   simulateAt,
   fundErc20,
-  findErc20BalanceSlot
+  findErc20BalanceSlot,
+  deployArtifact,
+  deterministicDeploy,
+  etchArtifact,
+  label
 }
 
 const tempoActions = {

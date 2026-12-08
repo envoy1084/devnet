@@ -121,6 +121,12 @@ export {
    * @category errors
    * @since 0.0.1
    */
+  DeployError,
+  /**
+   * @stability unstable
+   * @category errors
+   * @since 0.0.1
+   */
   DevnetActionError,
   /**
    * @stability unstable
@@ -147,6 +153,57 @@ export {
    */
   UnlinkedBytecodeError
 } from "./errors.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  deployArtifact,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type DeployArtifactParameters,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type DeployArtifactReturnType,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  deterministicDeploy,
+  /**
+   * @stability unstable
+   * @category constants
+   * @since 0.0.1
+   */
+  deterministicDeployer,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  etchArtifact,
+  /**
+   * @stability unstable
+   * @category actions
+   * @since 0.0.1
+   */
+  label,
+  /**
+   * @stability unstable
+   * @category utils
+   * @since 0.0.1
+   */
+  predictAddress
+} from "./actions/deploy.ts"
 
 export {
   /**
