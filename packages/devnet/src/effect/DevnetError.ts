@@ -807,6 +807,8 @@ export class UserOperationFailed extends Data.TaggedError("UserOperationFailed")
   readonly entryPoint?: string | undefined
   readonly code?: number | undefined
   readonly reason?: string | undefined
+  /** The revert data behind the reason, when the EntryPoint gave any. */
+  readonly data?: string | undefined
   readonly cause?: unknown
 }> {
   /**

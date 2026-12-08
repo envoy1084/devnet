@@ -57,6 +57,12 @@ export * as ContractRef from "./ContractRef.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as DevBundler from "./DevBundler.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Devnet from "./Devnet.ts"
 
 /**
