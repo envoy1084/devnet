@@ -33,7 +33,14 @@ import {
 } from "viem/op-stack"
 import { type TempoActions, tempoActions } from "viem/tempo"
 
-import { type DevnetActions, devnetActions, type TempoDevnetActions, tempoDevnetActions } from "./decorator.ts"
+import {
+  type DevnetActions,
+  devnetActions,
+  type OpDevnetActions,
+  opDevnetActions,
+  type TempoDevnetActions,
+  tempoDevnetActions
+} from "./decorator.ts"
 import type { DevnetRpcSchema } from "./schema.ts"
 import type { DevnetTransport, Family } from "./transport.ts"
 
@@ -69,7 +76,8 @@ export type ActionsFor<
   & PublicActions<DevnetTransport, chain, account>
   & WalletActions<chain, account>
   & DevnetActions
-  & (F extends "opStack" | "base" ? PublicActionsL2<chain, account> & WalletActionsL2<chain, account> : unknown)
+  & (F extends "opStack" | "base" ? PublicActionsL2<chain, account> & WalletActionsL2<chain, account> & OpDevnetActions
+    : unknown)
   & (L1 extends true ? PublicActionsL1<chain, account> & WalletActionsL1<chain, account> : unknown)
   & (F extends "tempo" ? TempoActions<chain, account> & TempoDevnetActions : unknown)
 
@@ -162,7 +170,9 @@ export function createDevnetClient<
     .extend(publicActions)
     .extend(walletActions)
     .extend(devnetActions())
-  if (isOpFamily(family)) client = client.extend(publicActionsL2()).extend(walletActionsL2())
+  if (isOpFamily(family)) {
+    client = client.extend(publicActionsL2()).extend(walletActionsL2()).extend(opDevnetActions())
+  }
   if (parameters.l1 === true) client = client.extend(publicActionsL1()).extend(walletActionsL1())
   if (family === "tempo") client = client.extend(tempoActions()).extend(tempoDevnetActions())
   // The one cast of the layer: the decorators chosen at run time match the type table, which a type test checks

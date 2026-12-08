@@ -15,6 +15,7 @@ import { impersonate, impersonateSignature, setAutoImpersonate } from "./actions
 import { getBlobByHash, getBlobsByTransactionHash, metadata, nodeInfo } from "./actions/introspection.ts"
 import { dumpState, reorg, rollback } from "./actions/lifecycle.ts"
 import { getIntervalMining, getMiningPaused, mineAt, mineDetailed, setMiningPaused } from "./actions/mining.ts"
+import { injectDeposit } from "./actions/opStack.ts"
 import { clearTxpool, dropAllTransactions, getTxpoolContentFrom, removePoolTransactions } from "./actions/pool.ts"
 import { send } from "./actions/send.ts"
 import { resend, sendRawTransactionConditional, sendTransactionSync } from "./actions/sends.ts"
@@ -174,5 +175,32 @@ export function tempoDevnetActions() {
     client: Client<transport, chain, account> & DevnetActions
   ): TempoDevnetActions & DevnetActions => ({
     devnet: { ...client.devnet, tempo: bind(client as Client, tempoActions) }
+  })
+}
+
+/**
+ * The OP Stack actions under `client.devnet` (OP Stack and Base chains).
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type OpDevnetActions = {
+  readonly devnet: { readonly injectDeposit: Bound<typeof injectDeposit> }
+}
+
+/**
+ * Returns the decorator that adds `client.devnet.injectDeposit` to a client of an OP Stack or Base node that already
+ * has `devnetActions()`.
+ *
+ * @stability unstable
+ * @category decorators
+ * @since 0.0.1
+ */
+export function opDevnetActions() {
+  return <transport extends Transport, chain extends Chain | undefined, account extends Account | undefined>(
+    client: Client<transport, chain, account> & DevnetActions
+  ): OpDevnetActions & DevnetActions => ({
+    devnet: { ...client.devnet, injectDeposit: (parameters) => injectDeposit(client as Client, parameters) }
   })
 }

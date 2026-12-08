@@ -88,6 +88,18 @@ export {
    * @category models
    * @since 0.0.1
    */
+  type OpDevnetActions,
+  /**
+   * @stability unstable
+   * @category decorators
+   * @since 0.0.1
+   */
+  opDevnetActions,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
   type TempoDevnetActions,
   /**
    * @stability unstable
@@ -885,3 +897,13 @@ export {
  * @since 0.0.1
  */
 export * as tempo from "./actions/tempo.ts"
+
+/**
+ * The OP Stack actions behind `client.devnet.injectDeposit`, standalone: `opStack.injectDeposit(client, …)`, and
+ * the deposit helpers the relayer uses.
+ *
+ * @stability unstable
+ * @category actions
+ * @since 0.0.1
+ */
+export * as opStack from "./actions/opStack.ts"

@@ -6,7 +6,7 @@ import {
   type SendReturnType
 } from "devnet/viem"
 import { describe, expect, it } from "tstyche"
-import type { Address, Block, Hex, JsonRpcAccount, PrivateKeyAccount } from "viem"
+import type { Address, Block, Hex, JsonRpcAccount, PrivateKeyAccount, TransactionReceipt } from "viem"
 import { foundry, optimism } from "viem/chains"
 import { tempoLocalnet } from "viem/tempo/chains"
 
@@ -55,6 +55,22 @@ describe("client.devnet", () => {
 
     expect(tempoClient.devnet.tempo.getLatest).type.toBeCallableWith()
     expect(ethereum.devnet).type.not.toHaveProperty("tempo")
+  })
+
+  it("has injectDeposit on OP Stack clients only", () => {
+    const ethereum = createDevnetClient({ chain: l1, transport })
+    const opClient = createDevnetClient({ chain: op, transport, family: "opStack" })
+
+    expect(opClient.devnet.injectDeposit({
+      sourceHash: "0x00",
+      from: holder,
+      to: null,
+      mint: BigInt(1),
+      value: BigInt(0),
+      gas: BigInt(21_000),
+      data: "0x"
+    })).type.toBe<Promise<TransactionReceipt>>()
+    expect(ethereum.devnet).type.not.toHaveProperty("injectDeposit")
   })
 
   it("types the raw namespaces of client.request", () => {
