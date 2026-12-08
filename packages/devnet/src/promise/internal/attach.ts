@@ -5,9 +5,31 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as Layer from "effect/Layer"
 
 import * as Devnet from "../../effect/Devnet.ts"
+import { AttachedIsolation } from "../../effect/internal/attachedIsolation.ts"
 import type { DevnetHandle } from "../../effect/internal/surface.ts"
 import { open, type OpenOptions } from "./open.ts"
 import { nodePlatform } from "./platform.ts"
+
+/**
+ * `attachDevnet` with the attached handle's isolation chosen: none (the default), or the owner's over a control
+ * channel, as test-runner workers attach to their slot.
+ *
+ * @internal
+ */
+export const attachWithIsolation = <D extends Devnet.Devnet.Any>(
+  devnet: D,
+  manifest: Devnet.Manifest,
+  options?: Omit<OpenOptions, "handleSignals"> & { readonly isolation?: AttachedIsolation | undefined }
+): Promise<DevnetHandle<D>> =>
+  open(
+    devnet,
+    Devnet.layerAttach(devnet, manifest).pipe(
+      Layer.provide(NodeServices.layer),
+      Layer.provide(Layer.succeed(AttachedIsolation, options?.isolation ?? { _tag: "None" }))
+    ) as never,
+    "attachDevnet",
+    { ...options, handleSignals: false }
+  )
 
 /**
  * Uses a devnet another process started (`devnet up`, a test runner's global setup), from its manifest: nothing
@@ -38,13 +60,7 @@ export const attachDevnet = <D extends Devnet.Devnet.Any>(
   devnet: D,
   manifest: Devnet.Manifest,
   options?: Omit<OpenOptions, "handleSignals">
-): Promise<DevnetHandle<D>> =>
-  open(
-    devnet,
-    Devnet.layerAttach(devnet, manifest).pipe(Layer.provide(NodeServices.layer)) as never,
-    "attachDevnet",
-    { ...options, handleSignals: false }
-  )
+): Promise<DevnetHandle<D>> => attachWithIsolation(devnet, manifest, options)
 
 /**
  * A private devnet for the same declaration as `manifest`, behind a Promise handle: new processes, new ports.

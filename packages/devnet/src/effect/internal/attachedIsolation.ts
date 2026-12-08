@@ -17,7 +17,8 @@ import type { SnapshotValue } from "./snapshotStore.ts"
  */
 export interface OwnerIsolation {
   readonly _tag: "Owner"
-  readonly snapshot: Effect.Effect<SnapshotValue, DevnetError.DevnetError>
+  /** Snapshots the devnet, or only `chain` when given. */
+  readonly snapshot: (chain: string | undefined) => Effect.Effect<SnapshotValue, DevnetError.DevnetError>
   readonly revert: (snapshot: SnapshotValue) => Effect.Effect<void, DevnetError.DevnetError>
   readonly reset: Effect.Effect<void, DevnetError.DevnetError>
 }

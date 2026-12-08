@@ -90,8 +90,8 @@ const unsupported = (capability: string, engine: string) =>
  *
  * **Details**
  *
- * On a slot, `Snapshot.take`, `revert` and `reset` are done by the main process, which owns the slot, so they cover
- * every participant there (bundler mempools, paymaster policies, modules).
+ * On a slot, `Snapshot.take`, `revert` and `reset` (and a chain handle's `snapshot` and `revert`) are done by the main
+ * process, which owns the slot, so they cover every participant there (bundler mempools, paymaster policies, modules).
  *
  * @stability unstable
  * @category layers

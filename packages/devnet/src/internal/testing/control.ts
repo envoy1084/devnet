@@ -20,7 +20,11 @@ import type { Slot } from "./slots.ts"
  * @internal
  */
 export interface ControlCalls {
-  readonly devnet_snapshot: { readonly params: { readonly slot: number }; readonly result: { readonly id: string } }
+  /** Snapshots the slot's devnet, or only `chain` when given. */
+  readonly devnet_snapshot: {
+    readonly params: { readonly slot: number; readonly chain?: string | undefined }
+    readonly result: { readonly id: string }
+  }
   readonly devnet_revert: {
     readonly params: { readonly slot: number; readonly id: string; readonly release?: boolean | undefined }
     readonly result: null
@@ -54,12 +58,18 @@ export const serveControl = (
     const slot = slotOf(Number(params.slot))
     if (slot === undefined) return Effect.fail(new Error(`no slot ${String(params.slot)}`))
     switch (method) {
-      case "devnet_snapshot":
-        return Effect.map(slot.handle.snapshot, (snapshot) => {
+      case "devnet_snapshot": {
+        const chain = params.chain === undefined ? undefined : String(params.chain)
+        const handles: Readonly<Record<string, { readonly snapshot: typeof slot.handle.snapshot }>> = slot.handle.chains
+        if (chain !== undefined && !Object.hasOwn(handles, chain)) {
+          return Effect.fail(new Error(`no chain ${chain} on slot ${slot.poolId}`))
+        }
+        return Effect.map(chain === undefined ? slot.handle.snapshot : handles[chain]!.snapshot, (snapshot) => {
           const id = `${slot.poolId}/${next++}`
           slot.snapshots.set(id, snapshot)
           return { id }
         })
+      }
       case "devnet_revert": {
         const id = String(params.id)
         const snapshot = slot.snapshots.get(id)

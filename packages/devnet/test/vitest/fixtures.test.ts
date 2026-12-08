@@ -21,6 +21,8 @@ describe("devnetTest fixtures", () => {
 
     assert.strictEqual(state("nests isolate and reset inside a slot")?.state, "pass")
     assert.deepInclude(byTest("nested"), { afterInner: "0", afterReset: "0" })
+    assert.strictEqual(state("snapshots and reverts one chain inside a slot")?.state, "pass")
+    assert.strictEqual(byTest("chain").reverted, "0")
     assert.strictEqual(byTest("none").kept, "7")
     assert.strictEqual(state("gets a devnet of its own")?.state, "pass")
     assert.notStrictEqual(byTest("private").rpcUrl, byTest("private").slotUrl)

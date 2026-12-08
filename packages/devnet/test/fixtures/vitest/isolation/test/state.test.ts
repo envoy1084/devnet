@@ -37,3 +37,10 @@ test("nests isolate and reset inside a slot", async ({ devnet, l1 }) => {
   await devnet.reset()
   write({ test: "nested", afterInner, afterReset: await l1.client.getBalance({ address: holder }) })
 })
+
+test("snapshots and reverts one chain inside a slot", async ({ l1 }) => {
+  const snapshot = await l1.snapshot()
+  await l1.setBalance({ address: holder, value: 6n })
+  await l1.revert(snapshot)
+  write({ test: "chain", reverted: await l1.client.getBalance({ address: holder }) })
+})

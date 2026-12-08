@@ -93,8 +93,9 @@ export const slotHandle = <H extends object>(handle: H, control: SlotControl): H
 }
 
 /**
- * The isolation of a devnet attached to a slot: every snapshot, revert and reset is done by the process that owns the
- * slot, through the control channel, so `Snapshot.take` and the handle's own isolation work in a worker.
+ * The isolation of a devnet attached to a slot: every snapshot, revert and reset (of the devnet or of one chain) is
+ * done by the process that owns the slot, through the control channel, so `Snapshot.take` and the handles' own
+ * isolation work in a worker.
  *
  * @internal
  */
@@ -123,10 +124,11 @@ export const slotIsolation = (control: SlotControl, devnet: string): OwnerIsolat
     })
   return {
     _tag: "Owner",
-    snapshot: Effect.map(
-      call("devnet_snapshot", { slot: control.slot }, "Snapshot"),
-      ({ id }) => snapshotValue(devnet, id)
-    ),
+    snapshot: (chain) =>
+      Effect.map(
+        call("devnet_snapshot", { slot: control.slot, ...(chain === undefined ? {} : { chain }) }, "Snapshot"),
+        ({ id }) => snapshotValue(devnet, id)
+      ),
     revert: (snapshot) =>
       Effect.asVoid(call("devnet_revert", { slot: control.slot, id: snapshot.id }, "Revert", snapshot.id)),
     reset: Effect.asVoid(call("devnet_baseline", { slot: control.slot }, "Reset"))

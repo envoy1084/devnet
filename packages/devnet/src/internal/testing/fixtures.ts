@@ -17,10 +17,10 @@ import * as DevnetError from "../../effect/DevnetError.ts"
 import type { SnapshotValue } from "../../effect/internal/snapshotStore.ts"
 import type { DevnetHandle } from "../../effect/internal/surface.ts"
 import { createDevnet } from "../../promise/createDevnet.ts"
-import { attachDevnet, isolatedDevnet } from "../../promise/internal/attach.ts"
+import { attachWithIsolation, isolatedDevnet } from "../../promise/internal/attach.ts"
 import { buildReport, type Cursor, cursorOf } from "./attachments.ts"
 import { decodeDescriptor, pickSlot } from "./descriptor.ts"
-import { slotHandle, snapshotSlot } from "./slotHandle.ts"
+import { slotIsolation, snapshotSlot } from "./slotHandle.ts"
 
 /**
  * The options of `devnetTest`.
@@ -101,7 +101,9 @@ const startWorker = async (config: Devnet.Devnet.Any, mode: "slot" | "file"): Pr
     }
   }
   const control = { ...descriptor.control, slot: slot.success.poolId }
-  const handle = slotHandle(await attachDevnet(config, slot.success.manifest), control)
+  const handle = await attachWithIsolation(config, slot.success.manifest, {
+    isolation: slotIsolation(control, config.identifier)
+  })
   return {
     handle: handle as never,
     session: descriptor.session,
