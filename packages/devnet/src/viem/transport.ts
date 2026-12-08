@@ -71,6 +71,11 @@ export interface TransportHandle {
   readonly feePayer: { current: LocalAccount | undefined }
   /** Stops the transport: every later request throws `ClientClosedError` without being sent. */
   readonly close: () => void
+  /**
+   * Checks run on every request before it is sent; one that throws refuses the request. Modules add them, such as
+   * the relayer's strict interop validation.
+   */
+  readonly guards: Array<(call: { readonly method: string; readonly params?: unknown }) => Promise<void>>
 }
 
 /**
@@ -126,12 +131,14 @@ export function makeTransportHandle(parameters: {
   let closed = false
   const pending = new Map<number, string>()
   let nextRequest = 0
+  const guards: TransportHandle["guards"] = []
 
   const request = (async (args, options) => {
     if (closed) throw new ClientClosedError({ chain: parameters.chain, method: args.method })
     if (parameters.engine !== undefined && /^(anvil|evm|hardhat|tevm)_/.test(args.method)) {
       throw new EngineUnsupportedError({ method: args.method, engine: parameters.engine })
     }
+    for (const guard of guards) await guard(args)
     const done = rpcLog.start(args.method, args.params)
     const key = nextRequest++
     pending.set(key, args.method)
@@ -167,7 +174,8 @@ export function makeTransportHandle(parameters: {
     feePayer: { current: undefined },
     close: () => {
       closed = true
-    }
+    },
+    guards
   }
 }
 

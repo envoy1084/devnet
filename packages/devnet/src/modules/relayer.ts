@@ -24,6 +24,7 @@ import type { DepositFields } from "../viem/actions/opStack.ts"
 import { superchain as topology, type SuperchainL2 } from "./internal/relayer/genesis.ts"
 import { attachRelayer, type ModuleOptions, startRelayer } from "./internal/relayer/module.ts"
 import { depositsRoute } from "./internal/relayer/op/deposits.ts"
+import { type InteropMessage, interopRoute, strictGuard } from "./internal/relayer/op/interop.ts"
 import { provenWithdrawalsRoute } from "./internal/relayer/op/proven.ts"
 import { type Withdrawal, withdrawalsRoute } from "./internal/relayer/op/withdrawals.ts"
 
@@ -284,6 +285,49 @@ export const opWithdrawals = <
     ? provenWithdrawalsRoute({ from: options.from, to: options.to, id })
     : withdrawalsRoute({ from: options.from, to: options.to, id })
 }
+
+type Pairs<C extends string> = { [From in C]: { [To in Exclude<C, From>]: `${From}->${To}` }[Exclude<C, From>] }[C]
+
+/**
+ * Relays Superchain interop messages between OP Stack L2s: one route per ordered pair of chains (`op->op2`,
+ * `op2->op`). Each `SentMessage` of the source's `L2ToL2CrossDomainMessenger` is relayed to its destination with
+ * `relayMessage` and the `CrossL2Inbox` checksum in the access list.
+ *
+ * **Details**
+ *
+ * The relayer validates every identifier it relays (the source chain is in the dependency set, the log exists with
+ * that timestamp and payload); anvil does not. With `validate: "strict"` it also checks the `relayMessage`
+ * transactions anyone sends to these chains, so a forged identifier fails with `InvalidMessage` instead of being
+ * accepted. A target reverting with `RequiredMessageNotSuccessful(hash)` parks the message until that one is relayed;
+ * a message someone relayed first counts as delivered. The message id is the messenger's message hash. The chains
+ * need the interop predeploys (`superchain()` has them active).
+ *
+ * @stability experimental
+ * @category routes
+ * @since 0.0.1
+ */
+export const superchainInterop = <const C extends string>(options: {
+  readonly chains: ReadonlyArray<C>
+  readonly validate?: "relayer" | "strict" | undefined
+}): ReadonlyArray<Route.Route<Pairs<C>, InteropMessage, C>> =>
+  options.chains.flatMap((from) =>
+    options.chains.filter((to) => to !== from).map((to) => {
+      const route = interopRoute({ from, to, id: `${from}->${to}` as Pairs<C>, dependencySet: options.chains })
+      if (options.validate !== "strict") return route
+      return Route.make({
+        ...route,
+        connect: (context) => {
+          const guard = strictGuard((chainId) => {
+            const name = options.chains.find((chain) => BigInt(context.chain(chain).chainId) === chainId)
+            return name === undefined ? undefined : context.chain(name).handle
+          })
+          const guards = context.destination.handle.transport.guards
+          guards.push(guard)
+          return () => void guards.splice(guards.indexOf(guard), 1)
+        }
+      })
+    })
+  )
 
 /**
  * An effect or a promise: what route functions may return.

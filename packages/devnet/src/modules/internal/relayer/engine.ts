@@ -109,6 +109,10 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
   if (input.setup) {
     for (const route of input.routes) if (route.setup !== undefined) yield* route.setup(context(route))
   }
+  for (const route of input.routes) {
+    const disconnect = route.connect?.(context(route))
+    if (disconnect !== undefined) yield* Effect.addFinalizer(() => Effect.sync(disconnect))
+  }
 
   // Cursors start at the sources' heads: what happened before the relayer started is not relayed.
   const cursors = new Map<string, bigint>()
@@ -226,6 +230,18 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
         { selector: revert.selector as Hex | undefined, data: revert.data as Hex | undefined },
         message.payload
       )
+    if (park !== undefined && "delivered" in park) {
+      const delivered: Relayer.Message = { ...message, status: "delivered", dependency: undefined }
+      yield* update(delivered)
+      const delivery: Relayer.Delivery = {
+        message: delivered,
+        destination: route.destination,
+        destinationTransactionHash: undefined,
+        receipt: undefined
+      }
+      yield* publish({ _tag: "MessageDelivered", delivery })
+      return delivery
+    }
     if (park !== undefined) {
       const parked: Relayer.Message = { ...message, status: "parked", dependency: park.park }
       yield* update(parked)

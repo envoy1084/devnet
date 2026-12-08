@@ -216,13 +216,19 @@ export interface Definition<Id extends string, Message, Chains extends string = 
     ) => Effect.Effect<Relayer.Proposal, DevnetError.DevnetError>)
     | undefined
   /**
-   * Turns a delivery's revert into "wait for this other message": the message is parked and delivered after the
-   * message it names.
+   * Runs when the relayer starts, in every process (an attached worker too), such as a check added to a chain's
+   * transport; the function it returns runs when the relayer stops.
+   */
+  readonly connect?: ((context: Context) => (() => void) | void) | undefined
+  /**
+   * Turns a delivery's revert into "wait for this other message" (the message is parked and delivered after the
+   * message it names) or "already delivered" (someone relayed it first).
    */
   readonly onRevert?:
-    | ((revert: { readonly selector: Hex | undefined; readonly data: Hex | undefined }, message: Message) =>
-      | { readonly park: Hex }
-      | undefined)
+    | ((
+      revert: { readonly selector: Hex | undefined; readonly data: Hex | undefined },
+      message: Message
+    ) => { readonly park: Hex } | { readonly delivered: true } | undefined)
     | undefined
 }
 

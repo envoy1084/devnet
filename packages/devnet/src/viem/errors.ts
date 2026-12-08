@@ -50,6 +50,37 @@ export class EngineUnsupportedError extends BaseError {
 }
 
 /**
+ * An interop message the relayer's strict validation refused before it was sent: its identifier names a chain outside
+ * the dependency set, or no log on the source chain matches it.
+ *
+ * @stability unstable
+ * @category errors
+ * @since 0.0.1
+ */
+export class InvalidInteropMessageError extends BaseError {
+  override name = "InvalidInteropMessageError"
+  readonly check:
+    | "unknown-source-chain"
+    | "not-in-dependency-set"
+    | "log-missing"
+    | "timestamp-mismatch"
+    | "payload-mismatch"
+  readonly messageHash: Hex
+
+  constructor(parameters: {
+    readonly check: InvalidInteropMessageError["check"]
+    readonly messageHash: Hex
+    readonly detail: string
+  }) {
+    super(`The interop message ${parameters.messageHash} is invalid (${parameters.check}).`, {
+      details: parameters.detail
+    })
+    this.check = parameters.check
+    this.messageHash = parameters.messageHash
+  }
+}
+
+/**
  * A devnet action that could not do what was asked: a transaction that was never mined, an impersonation that
  * failed, or invalid parameters.
  *

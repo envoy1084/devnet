@@ -115,6 +115,16 @@ export const toReason = (error: ViemError, method: string): DevnetError.Reason =
     })
   }
 
+  const interop = named(chain, ["InvalidInteropMessageError"])
+  if (interop !== undefined) {
+    return new DevnetError.InvalidMessage({
+      route: "interop",
+      messageId: String(interop["messageHash"]),
+      check: interop["check"] as DevnetError.InvalidMessage["check"],
+      detail: optionalString(interop["details"]) ?? error.shortMessage
+    })
+  }
+
   const engine = named(chain, ["EngineUnsupportedError"])
   if (engine !== undefined) {
     return new DevnetError.Unsupported({ capability: String(engine["method"]), engine: String(engine["engine"]) })
