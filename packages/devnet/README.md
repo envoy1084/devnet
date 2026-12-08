@@ -1099,6 +1099,10 @@ import config from "../devnet.config.ts"
 export default devnetGlobalSetup(config)
 ```
 
+Without options, skip the setup file: `globalSetup: "devnet/playwright/globalSetup"` starts the
+declaration exported by the module at `DEVNET_CONFIG` (the export named by `DEVNET_CONFIG_EXPORT`,
+`default` otherwise).
+
 ```ts
 // e2e/swap.spec.ts
 import { expect } from "@playwright/test"
