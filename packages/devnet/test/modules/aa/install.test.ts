@@ -1,0 +1,140 @@
+import { assert, describe, it, layer } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
+import * as Redacted from "effect/Redacted"
+import { parseEther } from "viem"
+import { entryPoint06Abi, entryPoint07Abi, entryPoint07Address } from "viem/account-abstraction"
+
+import * as Chain from "devnet/effect/Chain"
+import * as Devnet from "devnet/effect/Devnet"
+import * as Source from "devnet/effect/Source"
+import { aa, entryPointAddresses, senderCreatorAddresses } from "devnet/modules/aa"
+import { factoryStakerAbi, singletonPaymaster06Abi } from "devnet/modules/internal/aa/abis"
+import { paymasterSigner } from "devnet/modules/internal/aa/paymasterContracts"
+
+import { anvilServices } from "../../anvil.test-utils.ts"
+
+const everything = aa({
+  chains: ["l1"],
+  accounts: ["simple", "simple7702", "kernel@3.3", "safe@1.4.1", "safe7579"]
+})
+
+class Local extends Devnet.make("aa-install").add({ l1: Chain.ethereum() }).enable(everything) {}
+
+const versions = ["0.6", "0.7", "0.8", "0.9"] as const
+
+describe("aa install", () => {
+  layer(Layer.provideMerge(Devnet.layer(Local), anvilServices), { timeout: "60 seconds", excludeTestServices: true })(
+    (it) => {
+      it.effect("installs every selected contract and its constructor's children, with code", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(Local, "l1")
+          const codes = yield* l1.use((client) =>
+            Promise.all(
+              Object.entries(l1.aa.addresses).map(async ([id, address]) => [id, await client.getCode({ address })])
+            )
+          )
+
+          assert.isTrue(Object.values(l1.aa.installed).every((status) => status === "installed"))
+          assert.deepStrictEqual(codes.filter(([, code]) => code === undefined).map(([id]) => id), [])
+          for (const version of versions) {
+            assert.strictEqual(l1.aa.entryPoints[version].address, entryPointAddresses[version])
+            assert.strictEqual(l1.aa.addresses[`entrypoint@${version}/senderCreator`], senderCreatorAddresses[version])
+          }
+          assert.includeMembers(Object.keys(l1.aa.addresses), [
+            "kernel@0.3.3",
+            "safe-singleton@1.4.1",
+            "safe-4337-module@0.6",
+            "safe7579-launchpad",
+            "simple7702-account@0.9"
+          ])
+        }))
+
+      it.effect("approves and stakes Kernel's factory on its FactoryStaker", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(Local, "l1")
+          const staker = l1.aa.addresses["kernel-factory-staker"]!
+          const { approved, info } = yield* l1.use(async (client) => ({
+            approved: await client.readContract({
+              address: staker,
+              abi: factoryStakerAbi,
+              functionName: "approved",
+              args: [l1.aa.addresses["kernel-factory@0.3.3"]!]
+            }),
+            info: await client.readContract({
+              address: entryPoint07Address,
+              abi: entryPoint07Abi,
+              functionName: "getDepositInfo",
+              args: [staker]
+            })
+          }))
+
+          assert.isTrue(approved)
+          assert.isTrue(info.staked)
+          assert.strictEqual(info.stake, parseEther("0.1"))
+          assert.strictEqual(info.unstakeDelaySec, 86_400)
+        }))
+
+      it.effect("deploys a paymaster per version, signed for by devnet's key, with 1,000 ether deposited", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(Local, "l1")
+          const states = yield* l1.use((client) =>
+            Promise.all(versions.map(async (version) => {
+              const address = l1.aa.paymasters[version]!
+              return {
+                deposit: await client.readContract({
+                  address,
+                  abi: singletonPaymaster06Abi,
+                  functionName: "getDeposit"
+                }),
+                signer: await client.readContract({
+                  address,
+                  abi: singletonPaymaster06Abi,
+                  functionName: "signers",
+                  args: [paymasterSigner.address]
+                }),
+                balance: await client.readContract({
+                  address: entryPointAddresses[version],
+                  abi: entryPoint06Abi,
+                  functionName: "balanceOf",
+                  args: [address]
+                })
+              }
+            }))
+          )
+
+          for (const state of states) {
+            assert.strictEqual(state.deposit, parseEther("1000"))
+            assert.strictEqual(state.balance, parseEther("1000"))
+            assert.isTrue(state.signer)
+          }
+          assert.strictEqual(new Set(Object.values(l1.aa.paymasters)).size, 4)
+        }))
+
+      it.effect("installs nothing on a fork of a chain that has everything", () =>
+        Effect.scoped(Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(Local, "l1")
+          const head = yield* l1.use((client) => client.getBlockNumber())
+          class Forked extends Devnet.make("aa-install-fork").add({
+            l1: Chain.ethereum({ source: Source.fork({ url: Redacted.make(l1.rpcUrl), blockNumber: head }) })
+          }).enable(everything) {}
+          const context = yield* Layer.build(Devnet.layer(Forked))
+          const forked = yield* Effect.provideContext(Devnet.chain(Forked, "l1"), context)
+
+          assert.isTrue(Object.values(forked.aa.installed).every((status) => status === "existing"))
+          assert.strictEqual(yield* forked.use((client) => client.getBlockNumber()), head)
+        })))
+    }
+  )
+
+  it("rejects an account no selected EntryPoint serves", () => {
+    assert.throws(
+      () => aa({ chains: ["l1"], entryPoints: ["0.6"], accounts: ["kernel@3.3"] }),
+      "aa: \"kernel@3.3\" requires EntryPoint \"0.7\""
+    )
+    assert.throws(
+      () => aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple7702"] }),
+      "aa: \"simple7702\" requires EntryPoint \"0.8\" or \"0.9\""
+    )
+  })
+})
