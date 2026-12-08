@@ -28,6 +28,7 @@ import * as DevnetError from "./DevnetError.ts"
 import { makeEndpoints } from "./internal/docker/client.ts"
 import { lines } from "./internal/docker/demux.ts"
 import { makeEngine } from "./internal/docker/engine.ts"
+import * as Images from "./internal/docker/images.ts"
 import { labelsFor } from "./internal/docker/labels.ts"
 import { relay } from "./internal/docker/relay.ts"
 import { candidates, contextHost, runtimeOf } from "./internal/docker/socket.ts"
@@ -601,3 +602,21 @@ export const fromContainers = (url: string): Effect.Effect<string, DevnetError.D
     const reached = address === "host.docker.internal" ? port : yield* relay(address, port)
     return url.replace(original.host, `${address}:${reached}`)
   })
+
+/**
+ * Every image devnet runs (anvil's Foundry image, the Tempo node, Nitro, Rundler, Postgres, Otterscan), pinned by
+ * tag and digest: pull them ahead of a CI run so tests never wait on a registry.
+ *
+ * **Example** (Pre-pulling in CI)
+ *
+ * ```ts
+ * import { Docker } from "devnet/effect"
+ *
+ * for (const image of Docker.pinnedImages) console.log(image) // docker pull each line
+ * ```
+ *
+ * @stability experimental
+ * @category constants
+ * @since 0.0.1
+ */
+export const pinnedImages: ReadonlyArray<string> = Images.pinned

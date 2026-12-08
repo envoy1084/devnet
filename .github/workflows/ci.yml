@@ -160,6 +160,26 @@ jobs:
           key: bundler-spec-17bd608d-${{ runner.os }}-${{ runner.arch }}
       - run: node scripts/bin.ts bundler-spec run
 
+  docker:
+    name: Docker (Linux engine)
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
+      # Every image by digest, listed from the sources so the list cannot drift: no test waits on a registry.
+      - name: Pre-pull pinned images
+        run: node scripts/bin.ts docker-images | xargs -n 1 docker pull --quiet
+      - run: pnpm test:docker
+
   stress:
     name: Stress gate
     needs: static

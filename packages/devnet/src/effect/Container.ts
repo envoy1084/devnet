@@ -31,13 +31,7 @@ import { makeBackend, makeSidecar } from "./internal/docker/containerBackend.ts"
 import { engines, nitroArgs, tempoNodeArgs } from "./internal/docker/engines.ts"
 import * as Images from "./internal/docker/images.ts"
 import { runContainer } from "./internal/docker/run.ts"
-import {
-  isDatabaseName,
-  otterscanImage,
-  postgresDatabases,
-  postgresImage,
-  postgresParticipant
-} from "./internal/docker/services.ts"
+import { isDatabaseName, postgresDatabases, postgresParticipant } from "./internal/docker/services.ts"
 import type * as Isolation from "./Isolation.ts"
 import type * as Logs from "./Logs.ts"
 import type * as Ports from "./Ports.ts"
@@ -490,7 +484,7 @@ export const postgres = (options?: PostgresOptions): Container<"postgres"> & { r
   const container = Object.assign(
     make({
       name: options?.name ?? "postgres",
-      image: options?.image ?? postgresImage,
+      image: options?.image ?? Images.postgres,
       env: { POSTGRES_PASSWORD: password, POSTGRES_DB: database },
       ports: { postgres: 5432 },
       tmpfs: { "/var/lib/postgresql/data": "rw" },
@@ -552,7 +546,7 @@ export const otterscan = (options: {
 }): Container<"http"> =>
   make({
     name: options.name ?? "otterscan",
-    image: options.image ?? otterscanImage,
+    image: options.image ?? Images.otterscan,
     ports: { http: 80 },
     // The image writes `config.json` from this at start.
     env: { OTTERSCAN_CONFIG: JSON.stringify({ erigonURL: options.rpcUrl }) },

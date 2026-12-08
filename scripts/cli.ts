@@ -6,6 +6,7 @@ import { bytecode } from "./commands/bytecode.ts"
 import { circular } from "./commands/circular.ts"
 import { clean } from "./commands/clean.ts"
 import { distTypes } from "./commands/distTypes.ts"
+import { dockerImages } from "./commands/dockerImages.ts"
 import { lint } from "./commands/lint.ts"
 import { packCheck } from "./commands/packCheck.ts"
 import { release } from "./commands/release.ts"
@@ -21,6 +22,7 @@ export const cli = Command.make("scripts").pipe(
     bytecode,
     circular,
     clean,
+    dockerImages,
     lint,
     distTypes,
     packCheck,

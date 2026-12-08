@@ -11,22 +11,6 @@ import type * as Docker from "../../Docker.ts"
 import type * as Isolation from "../../Isolation.ts"
 
 /**
- * The pinned Postgres image.
- *
- * @internal
- */
-export const postgresImage =
-  "postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0"
-
-/**
- * The pinned Otterscan image; it serves on port 80 and takes its configuration from `OTTERSCAN_CONFIG`.
- *
- * @internal
- */
-export const otterscanImage =
-  "otterscan/otterscan:v2.11.0@sha256:7636f835fcdfc550c205a78876013d6e54c95846f3566e59cc71bc6136c80cc9"
-
-/**
  * What a Postgres declaration isolates, by container: kept beside the data so stacks can register its participant.
  *
  * @internal

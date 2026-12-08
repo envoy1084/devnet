@@ -35,3 +35,25 @@ export const nitroNode =
  */
 export const rundler =
   "alchemyplatform/rundler:v0.11.0@sha256:ffdc5fca2d5566152af6fe96f88c50a4cf22ce88852bb626c591d3e8ea426178"
+
+/**
+ * Postgres, for `Container.postgres`.
+ *
+ * @internal
+ */
+export const postgres = "postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0"
+
+/**
+ * Otterscan, for `Container.otterscan`; it serves on port 80 and takes its configuration from `OTTERSCAN_CONFIG`.
+ *
+ * @internal
+ */
+export const otterscan =
+  "otterscan/otterscan:v2.11.0@sha256:7636f835fcdfc550c205a78876013d6e54c95846f3566e59cc71bc6136c80cc9"
+
+/**
+ * Every image devnet runs, for pre-pulling.
+ *
+ * @internal
+ */
+export const pinned: ReadonlyArray<string> = [foundry, tempoNode, nitroNode, rundler, postgres, otterscan]
