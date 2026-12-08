@@ -1,33 +1,36 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-/// A minimal ERC-20 for devnet's tests: balances at slot 0, allowances at slot 1.
+/// A plain mintable ERC-20, for bridge round trips.
 contract Token {
     mapping(address => uint256) public balanceOf;
     mapping(address => mapping(address => uint256)) public allowance;
     uint256 public totalSupply;
 
-    error InsufficientBalance(address account, uint256 balance, uint256 needed);
+    event Transfer(address indexed from, address indexed to, uint256 value);
+    event Approval(address indexed owner, address indexed spender, uint256 value);
 
-    function transfer(address to, uint256 amount) external returns (bool) {
-        uint256 balance = balanceOf[msg.sender];
-        if (balance < amount) revert InsufficientBalance(msg.sender, balance, amount);
-        balanceOf[msg.sender] = balance - amount;
+    function mint(address to, uint256 amount) external {
         balanceOf[to] += amount;
-        return true;
+        totalSupply += amount;
+        emit Transfer(address(0), to, amount);
     }
 
     function approve(address spender, uint256 amount) external returns (bool) {
         allowance[msg.sender][spender] = amount;
+        emit Approval(msg.sender, spender, amount);
         return true;
     }
 
-    function transferFrom(address from, address to, uint256 amount) external returns (bool) {
-        allowance[from][msg.sender] -= amount;
-        uint256 balance = balanceOf[from];
-        if (balance < amount) revert InsufficientBalance(from, balance, amount);
-        balanceOf[from] = balance - amount;
+    function transfer(address to, uint256 amount) external returns (bool) {
+        return transferFrom(msg.sender, to, amount);
+    }
+
+    function transferFrom(address from, address to, uint256 amount) public returns (bool) {
+        if (from != msg.sender) allowance[from][msg.sender] -= amount;
+        balanceOf[from] -= amount;
         balanceOf[to] += amount;
+        emit Transfer(from, to, amount);
         return true;
     }
 }

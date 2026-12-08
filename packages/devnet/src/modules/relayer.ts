@@ -24,6 +24,7 @@ import type { DepositFields } from "../viem/actions/opStack.ts"
 import { superchain as topology, type SuperchainL2 } from "./internal/relayer/genesis.ts"
 import { attachRelayer, type ModuleOptions, startRelayer } from "./internal/relayer/module.ts"
 import { depositsRoute } from "./internal/relayer/op/deposits.ts"
+import { type Withdrawal, withdrawalsRoute } from "./internal/relayer/op/withdrawals.ts"
 
 /**
  * An OP Stack topology from the bundled genesis data.
@@ -231,6 +232,38 @@ export const opDeposits = <
   options: { readonly from: From; readonly to: To; readonly name?: Name }
 ): Route.Route<RouteId<From, To, Name>, DepositFields, From | To> =>
   depositsRoute({
+    from: options.from,
+    to: options.to,
+    id: (options.name ?? `${options.from}->${options.to}`) as RouteId<From, To, Name>
+  })
+
+/**
+ * Relays OP Stack withdrawals from an L2 to its L1: each `MessagePassed` log of the L2's message passer is finalized
+ * on the L1, so `L2StandardBridge` and `L2CrossDomainMessenger` withdrawals complete there.
+ *
+ * **Details**
+ *
+ * The `"replay"` tier (the default) finalizes without a proof: the relayer impersonates the portal, takes the ETH out
+ * of the lockbox, sets `l2Sender` for the call and resets it after, and marks the withdrawal finalized. The message id
+ * is the withdrawal hash. The L2 must declare `l1Contracts`.
+ *
+ * @stability experimental
+ * @category routes
+ * @since 0.0.1
+ */
+export const opWithdrawals = <
+  const From extends string,
+  const To extends string,
+  const Name extends string | undefined = undefined
+>(
+  options: {
+    readonly from: From
+    readonly to: To
+    readonly name?: Name
+    readonly tier?: "replay" | "proven" | undefined
+  }
+): Route.Route<RouteId<From, To, Name>, Withdrawal, From | To> =>
+  withdrawalsRoute({
     from: options.from,
     to: options.to,
     id: (options.name ?? `${options.from}->${options.to}`) as RouteId<From, To, Name>
