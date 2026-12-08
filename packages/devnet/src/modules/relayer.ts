@@ -11,9 +11,19 @@
  * @stability experimental
  * @since 0.0.1
  */
+import type * as Duration from "effect/Duration"
+import type * as Effect from "effect/Effect"
+import type { Hex } from "viem"
+
 import type { OpL1Contracts } from "../effect/internal/chainConfig.ts"
+import * as Module from "../effect/Module.ts"
+import type * as Relayer from "../effect/Relayer.ts"
+import * as Route from "../effect/Route.ts"
 import type * as Source from "../effect/Source.ts"
+import type { DepositFields } from "../viem/actions/opStack.ts"
 import { superchain as topology, type SuperchainL2 } from "./internal/relayer/genesis.ts"
+import { attachRelayer, type ModuleOptions, startRelayer } from "./internal/relayer/module.ts"
+import { depositsRoute } from "./internal/relayer/op/deposits.ts"
 
 /**
  * An OP Stack topology from the bundled genesis data.
@@ -63,3 +73,174 @@ export interface Superchain<L2 extends 901 | 902 | 903 | 904 | 905> {
 export const superchain = <const L2 extends SuperchainL2>(options: {
   readonly l2: ReadonlyArray<L2>
 }): Superchain<L2> => topology(options.l2)
+
+/**
+ * What `relayer` takes.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface RelayerOptions<Routes extends ReadonlyArray<unknown>> {
+  /** Routes, or arrays of routes (`superchainInterop` returns one per ordered pair of chains). */
+  readonly routes: Routes
+  /** `"manual"` by default: nothing moves until `flush`. */
+  readonly mode?: Relayer.Mode | undefined
+  /** How many scan-and-deliver rounds one `flush` may take before it fails with `RelayFailed` (`loop`); 16. */
+  readonly maxFlushRounds?: number | undefined
+  /** How long one delivery may take; 10 seconds. */
+  readonly deliveryTimeout?: Duration.Input | undefined
+}
+
+/**
+ * The relayer on a Promise devnet handle: `devnet.relayer`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface RelayerHandle<RouteId extends string = string> {
+  readonly routes: ReadonlyArray<RouteId>
+  readonly flush: (
+    options?: {
+      readonly route?: RouteId | ReadonlyArray<RouteId> | undefined
+      readonly signal?: AbortSignal | undefined
+    }
+  ) => Promise<ReadonlyArray<Relayer.Delivery<RouteId>>>
+  readonly scan: (
+    options?: { readonly route?: RouteId | ReadonlyArray<RouteId> | undefined }
+  ) => Promise<ReadonlyArray<Relayer.Message<RouteId>>>
+  readonly pending: (filter?: Relayer.MessageFilter<RouteId>) => Promise<ReadonlyArray<Relayer.Message<RouteId>>>
+  readonly messages: (filter?: Relayer.MessageFilter<RouteId>) => Promise<ReadonlyArray<Relayer.Message<RouteId>>>
+  readonly deliver: (message: Relayer.Message<RouteId> | Hex) => Promise<Relayer.Delivery<RouteId>>
+  readonly drop: (
+    message: Relayer.Message<RouteId> | Hex,
+    options?: { readonly reason?: string | undefined }
+  ) => Promise<void>
+  readonly waitFor: (
+    filter: Relayer.MessageFilter<RouteId>,
+    options: { readonly timeout: Duration.Input; readonly signal?: AbortSignal | undefined }
+  ) => Promise<Relayer.Message<RouteId>>
+  readonly mode: () => Promise<Relayer.Mode>
+  readonly setMode: (mode: Relayer.Mode) => Promise<void>
+  /** Every event from now on; `break` ends the subscription. */
+  readonly events: () => AsyncIterable<Relayer.Event<RouteId>>
+  readonly propose: (
+    options: { readonly route: RouteId; readonly l2BlockNumber?: bigint | undefined }
+  ) => Promise<Relayer.Proposal>
+}
+
+/**
+ * What the relayer module adds: `devnet.relayer` on the Effect and Promise handles, typed by its route ids.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface RelayerContribution<RouteId extends string = string> extends Module.Contribution {
+  readonly devnetEffect: { readonly relayer: Relayer.Service<RouteId> }
+  readonly devnetPromise: { readonly relayer: RelayerHandle<RouteId> }
+}
+
+/**
+ * The relayer module: it relays its routes' messages between the chains of the devnet, and adds `devnet.relayer`.
+ *
+ * **Details**
+ *
+ * In `manual` mode (the default) nothing is relayed until `devnet.relayer.flush()`. The relayer's key
+ * (`keccak256("devnet/relayer")`) is funded on every destination chain at start. The relayer is an isolation
+ * participant: a devnet snapshot covers its messages and cursors.
+ *
+ * **Example** (Deposits relayed on flush)
+ *
+ * ```ts
+ * import { defineDevnet, ethereum, opStack } from "devnet"
+ * import { opDeposits, relayer, superchain } from "devnet/modules/relayer"
+ *
+ * const op = superchain({ l2: [901] })
+ * const config = defineDevnet({
+ *   chains: { l1: ethereum(op.l1), op: opStack({ parent: "l1", ...op.l2[901] }) },
+ *   modules: [relayer({ routes: [opDeposits({ from: "l1", to: "op" })] })]
+ * })
+ * ```
+ *
+ * @stability experimental
+ * @category modules
+ * @since 0.0.1
+ */
+// `unknown` elements: a route constructor called inline must not take `Route.Any` as its contextual return type, which
+// would widen its id to `string`. `Route.IdsOf` keeps only routes, and `relayer` checks them when it is called.
+export const relayer = <const Routes extends ReadonlyArray<unknown>>(
+  options: RelayerOptions<Routes>
+) => {
+  const routes = options.routes.flat()
+  for (const entry of routes) {
+    if (!Route.isRoute(entry)) throw new Error("devnet: relayer routes must be routes (opDeposits(), route(), …)")
+  }
+  const chains = [
+    ...new Set((routes as ReadonlyArray<Route.Any>).flatMap((entry) => [entry.source, entry.destination]))
+  ] as Array<
+    Route.ChainsOf<Routes>
+  >
+  // Explicit type arguments: inference would take the start's `Scope` for a requirement of the devnet.
+  return Module.define<RelayerContribution<Route.IdsOf<Routes>>>()<"relayer", ModuleOptions, never, never>({
+    name: "relayer",
+    start: (context, moduleOptions: ModuleOptions) => startRelayer(context, moduleOptions),
+    attach: (context, moduleOptions: ModuleOptions) => attachRelayer(context, moduleOptions)
+  })({
+    routes: routes as ReadonlyArray<Route.Any>,
+    chains,
+    mode: options.mode,
+    maxFlushRounds: options.maxFlushRounds,
+    deliveryTimeout: options.deliveryTimeout
+  })
+}
+
+// The id of a route between two chains: its name, else `from->to`. A conditional, so a contextual return type
+// (`Route.Any` inside `relayer({ routes })`) cannot widen it.
+type RouteId<From extends string, To extends string, Name extends string | undefined> = Name extends string ? Name
+  : `${From}->${To}`
+
+/**
+ * A route of your own: the event to watch, how to decode it and how to deliver it (`Route.make` in
+ * `devnet/effect`).
+ *
+ * @stability experimental
+ * @category routes
+ * @since 0.0.1
+ */
+export const route: typeof Route.make = Route.make
+
+/**
+ * Relays OP Stack deposits from an L1 to an L2: each `TransactionDeposited` log of the L2's portal becomes the `0x7E`
+ * deposit op-node would derive, so viem's `depositTransaction` and `getL2TransactionHashes` work unchanged.
+ *
+ * **Details**
+ *
+ * The L2 must declare `l1Contracts` (`superchain()` gives them). The message id is the L2 transaction hash.
+ *
+ * @stability experimental
+ * @category routes
+ * @since 0.0.1
+ */
+export const opDeposits = <
+  const From extends string,
+  const To extends string,
+  const Name extends string | undefined = undefined
+>(
+  options: { readonly from: From; readonly to: To; readonly name?: Name }
+): Route.Route<RouteId<From, To, Name>, DepositFields, From | To> =>
+  depositsRoute({
+    from: options.from,
+    to: options.to,
+    id: (options.name ?? `${options.from}->${options.to}`) as RouteId<From, To, Name>
+  })
+
+/**
+ * An effect or a promise: what route functions may return.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export type RouteResult<A> = A | PromiseLike<A> | Effect.Effect<A, unknown>

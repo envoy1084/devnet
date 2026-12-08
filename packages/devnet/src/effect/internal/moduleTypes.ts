@@ -123,6 +123,10 @@ export interface Contribution {
   readonly promise: unknown
   readonly effect: unknown
   readonly services: unknown
+  /** Members it adds to the devnet's Effect handle itself, under a reserved name such as `relayer`. */
+  readonly devnetEffect: unknown
+  /** Members it adds to the devnet's Promise handle itself. */
+  readonly devnetPromise: unknown
 }
 
 /**
@@ -161,6 +165,10 @@ export interface ModuleInstance {
   readonly logs?: Stream.Stream<Logs.LogLine> | undefined
   /** What workers need to attach to it, per chain. */
   readonly manifest?: ((chain: string) => ManifestEntry) | undefined
+  /** Members it adds to the devnet's Effect handle itself, under a reserved name such as `relayer`. */
+  readonly devnet?: (() => Readonly<Record<string, unknown>>) | undefined
+  /** Members it adds to the devnet's Promise handle itself; `run` turns its effects into Promises. */
+  readonly promiseDevnet?: ((run: ModuleRunner) => Readonly<Record<string, unknown>>) | undefined
 }
 
 /**

@@ -5,6 +5,7 @@ import {
   type DevnetRpcSchema,
   type DevnetTransport,
   localChain,
+  opDevnetActions,
   tempoDevnetActions,
   type TransportHandle
 } from "devnet/viem"
@@ -35,7 +36,7 @@ const base = <const chain extends typeof op | typeof l1 | typeof tempo>(chain: c
     .extend(walletActions)
     .extend(devnetActions())
 const inferredEthereum = base(l1)
-const inferredOp = base(op).extend(publicActionsL2()).extend(walletActionsL2())
+const inferredOp = base(op).extend(publicActionsL2()).extend(walletActionsL2()).extend(opDevnetActions())
 const inferredL1 = base(l1).extend(publicActionsL1()).extend(walletActionsL1())
 const inferredTempo = base(tempo).extend(tempoActions()).extend(tempoDevnetActions())
 

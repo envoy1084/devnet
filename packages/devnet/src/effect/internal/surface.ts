@@ -124,6 +124,20 @@ type ProcessSurface<D, K extends string, M extends Mode> = Types.UnionToIntersec
     : never
 >
 
+/**
+ * What a devnet's process modules add to the devnet handle itself (`devnet.relayer`).
+ *
+ * @since 0.0.1
+ */
+export type DevnetSurface<D, M extends Mode = "promise"> = Types.UnionToIntersection<
+  Extract<ModulesOf<D>, { readonly _tag: "ProcessModule" }> extends infer P
+    ? P extends AnyProcessModule ? (ContributionOf<P> & { readonly DevnetId: IdOf<D>; readonly Options: OptionsOf<P> })[
+        M extends "promise" ? "devnetPromise" : "devnetEffect"
+      ]
+    : never
+    : never
+>
+
 /** @since 0.0.1 */
 export type ChainSurface<D, K extends string, M extends Mode = "promise"> =
   & SetupSurface<D, K, M>
@@ -245,6 +259,7 @@ export type DevnetHandle<D> =
   & { readonly [K in ChainNames<D>]: PromiseChain<D, K> }
   & { readonly chains: { readonly [K in ChainNames<D>]: PromiseChain<D, K> } }
   & DevnetMembers<D>
+  & DevnetSurface<D, "promise">
 
 /** @since 0.0.1 */
 export interface ChainServiceId<out Id extends string, out K extends string> {

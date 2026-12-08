@@ -198,6 +198,15 @@ export const makeDevnetHandle = <D extends Devnet.Devnet.Any>(
     clientDefaults,
     ...chains
   })
+  for (const [name, instance] of instances) {
+    const fields = instance.promiseDevnet?.(
+      <A, E>(effect: Parameters<typeof run<A, E>>[2], options?: CallOptions) => run(state, name, effect, options)
+    ) ?? {}
+    for (const [key, value] of Object.entries(fields)) {
+      if (key in facade) throw new Error(`devnet: a module adds "${key}" to the devnet, which already has it`)
+      facade[key] = value
+    }
+  }
   internals.set(facade, { state, handle: members })
   return facade
 }

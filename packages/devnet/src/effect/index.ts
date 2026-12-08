@@ -162,10 +162,22 @@ export * as Readiness from "./Readiness.ts"
 export * as Redaction from "./Redaction.ts"
 
 /**
+ * @stability experimental
+ * @since 0.0.1
+ */
+export * as Relayer from "./Relayer.ts"
+
+/**
  * @stability unstable
  * @since 0.0.1
  */
 export * as ResourceBudget from "./ResourceBudget.ts"
+
+/**
+ * @stability experimental
+ * @since 0.0.1
+ */
+export * as Route from "./Route.ts"
 
 /**
  * @stability unstable

@@ -547,6 +547,16 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
     })
   })
 
+  // Members modules add to the devnet handle itself (a reserved name, such as `relayer`).
+  for (const instance of instances.values()) {
+    for (const [key, value] of Object.entries(instance.devnet?.() ?? {})) {
+      if (key in handle) {
+        return yield* Effect.die(new Error(`devnet: a module adds "${key}" to the devnet, which already has it`))
+      }
+      handle[key] = value
+    }
+  }
+
   modulesByHandle.set(handle, {
     modules: allModules.filter((module) => modules.some((started) => started.name === module.name)),
     instances,

@@ -63,6 +63,7 @@ describe("DevnetError", () => {
       | "UserOperationReverted"
       | "BundlerFailed"
       | "RelayFailed"
+      | "InvalidMessage"
       | "ContainerFailed"
       | "DockerUnavailable"
       | "PackageMissing"

@@ -172,8 +172,17 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
     "alto: restart after revert failed: port in use"
   ],
   [
-    new DevnetError.RelayFailed({ route: "l1→op", direction: "L1ToL2", stage: "deliver", messageId: "0x7e" }),
-    "route l1→op: deposit 0x7e failed at deliver"
+    new DevnetError.RelayFailed({ route: "l1->op", phase: "deliver", messageId: "0x7e", detail: "reverted" }),
+    "route l1->op: message 0x7e failed at delivery: reverted"
+  ],
+  [
+    new DevnetError.InvalidMessage({
+      route: "op->op2",
+      messageId: "0x01",
+      check: "not-in-dependency-set",
+      detail: "chain 903 is not declared"
+    }),
+    "route op->op2: message 0x01 is invalid (not-in-dependency-set): chain 903 is not declared"
   ],
   [
     new DevnetError.ContainerFailed({
@@ -265,7 +274,7 @@ describe("DevnetError", () => {
       assert.strictEqual(reason.message, message, reason._tag)
     }
 
-    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 42)
+    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 43)
   })
 
   it.effect("catchReason narrows to the matching reason", () =>

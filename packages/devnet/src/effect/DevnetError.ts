@@ -37,7 +37,14 @@ const modulePhases = {
   Attach: "attach"
 } as const
 
-const relayKinds = { L1ToL2: "deposit", L2ToL1: "withdrawal", L2ToL2: "message", Custom: "message" } as const
+const relayPhases = {
+  decode: "decoding",
+  validate: "validation",
+  plan: "planning its delivery",
+  deliver: "delivery",
+  timeout: "waiting",
+  loop: "flushing"
+} as const
 
 const containerPhases = {
   pull: "while pulling",
@@ -885,7 +892,8 @@ export class BundlerFailed extends Data.TaggedError("BundlerFailed")<{
 }
 
 /**
- * A cross-chain message could not be relayed.
+ * A cross-chain message could not be relayed: its route could not decode, validate or plan it, its delivery failed
+ * or reverted (with the decoded revert), a wait timed out, or a flush did not settle.
  *
  * @see {@link DevnetError} for the wrapper that carries this reason
  *
@@ -895,19 +903,58 @@ export class BundlerFailed extends Data.TaggedError("BundlerFailed")<{
  */
 export class RelayFailed extends Data.TaggedError("RelayFailed")<{
   readonly route: string
-  readonly direction: "L1ToL2" | "L2ToL1" | "L2ToL2" | "Custom"
-  readonly stage: string
+  /** The message, when one is concerned. */
   readonly messageId?: string | undefined
+  readonly phase: keyof typeof relayPhases
+  readonly detail: string
+  /** The reverting frame of a delivery: its selector, and its error name and arguments when an ABI knows it. */
+  readonly revert?: {
+    readonly selector?: string | undefined
+    readonly name?: string | undefined
+    readonly args?: ReadonlyArray<unknown> | undefined
+    /** The revert data, selector included. */
+    readonly data?: string | undefined
+  } | undefined
   readonly cause?: unknown
 }> {
   /**
-   * Names the route, the message and the stage that failed.
+   * Names the route, the message, the phase and what went wrong.
    *
    * @since 0.0.1
    */
   override get message(): string {
-    const id = this.messageId === undefined ? "" : ` ${this.messageId}`
-    return `route ${this.route}: ${relayKinds[this.direction]}${id} failed at ${this.stage}`
+    const id = this.messageId === undefined ? "" : ` message ${this.messageId}`
+    return `route ${this.route}:${id} failed at ${relayPhases[this.phase]}: ${this.detail}`
+  }
+}
+
+/**
+ * A message failed the relayer's validation, such as an interop identifier naming a chain outside the dependency set.
+ *
+ * @see {@link DevnetError} for the wrapper that carries this reason
+ *
+ * @stability unstable
+ * @category reasons
+ * @since 0.0.1
+ */
+export class InvalidMessage extends Data.TaggedError("InvalidMessage")<{
+  readonly route: string
+  readonly messageId: string
+  readonly check:
+    | "unknown-source-chain"
+    | "not-in-dependency-set"
+    | "log-missing"
+    | "timestamp-mismatch"
+    | "payload-mismatch"
+  readonly detail: string
+}> {
+  /**
+   * Names the route, the message and the check it failed.
+   *
+   * @since 0.0.1
+   */
+  override get message(): string {
+    return `route ${this.route}: message ${this.messageId} is invalid (${this.check}): ${this.detail}`
   }
 }
 
@@ -1207,6 +1254,7 @@ export type Reason =
   | UserOperationReverted
   | BundlerFailed
   | RelayFailed
+  | InvalidMessage
   | ContainerFailed
   | DockerUnavailable
   | PackageMissing

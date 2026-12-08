@@ -39,6 +39,7 @@ import type {
   ChainNames,
   ChainServiceId,
   DevnetServiceId,
+  DevnetSurface,
   EffectChain,
   EffectModuleOutput,
   IdOf,
@@ -239,7 +240,10 @@ export interface HandleMembers<D> extends Inspectable.Inspectable {
  * @category models
  * @since 0.0.1
  */
-export type Handle<D> = HandleMembers<D> & { readonly [K in Devnet.ChainName<D>]: EffectChain<D, K> }
+export type Handle<D> =
+  & HandleMembers<D>
+  & { readonly [K in Devnet.ChainName<D>]: EffectChain<D, K> }
+  & DevnetSurface<D, "effect">
 
 /**
  * The services `layer(D)` provides: the devnet (`tag`), each chain (`chain`), the isolation registry and what process
