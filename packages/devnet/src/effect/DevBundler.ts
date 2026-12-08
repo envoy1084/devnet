@@ -138,6 +138,40 @@ export interface ValidationReport {
 }
 
 /**
+ * ERC-7562's reputation and mempool constants (`SAME_SENDER_MEMPOOL_COUNT` is `sameSenderMempoolCount`, and so on).
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface ReputationLimits {
+  readonly sameSenderMempoolCount: number
+  readonly sameUnstakedEntityMempoolCount: number
+  readonly throttledEntityMempoolCount: number
+  readonly throttledEntityLiveBlocks: number
+  readonly throttledEntityBundleCount: number
+  readonly minInclusionRateDenominator: number
+  readonly throttlingSlack: number
+  readonly banSlack: number
+  readonly banOpsSeenPenalty: number
+  readonly maxOpsAllowedUnstakedEntity: number
+}
+
+/**
+ * An entity's ERC-7562 reputation with one EntryPoint, decayed to the chain's current time.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface ReputationEntry {
+  readonly address: Address
+  readonly opsSeen: number
+  readonly opsIncluded: number
+  readonly status: "ok" | "throttled" | "banned"
+}
+
+/**
  * The options of a dev bundler.
  *
  * @stability unstable
@@ -164,6 +198,10 @@ export interface Options {
      * 0x01–0x11 and P256VERIFY (0x100).
      */
     readonly precompiles?: "chain" | ReadonlyArray<Address> | undefined
+    /** Whether `full` mode tracks ERC-7562 reputation (`true` by default); without it, every entity stays `ok`. */
+    readonly reputation?: boolean | undefined
+    /** ERC-7562's reputation and mempool constants, each defaulting to the ERC's value. */
+    readonly limits?: Partial<ReputationLimits> | undefined
   } | undefined
   /** Executors per EntryPoint version (1 by default): bundles of one version are sent by one executor at a time. */
   readonly executors?: number | undefined
@@ -222,7 +260,17 @@ export interface Service {
     userOperation: UserOperation,
     options: { readonly entryPoint: Address }
   ) => Effect.Effect<ValidationReport, DevnetError.DevnetError>
-  /** Empties the mempool and forgets every op's status. */
+  /** ERC-7562 reputation, per EntryPoint: tracked in `full` mode, restored with the chains on a revert. */
+  readonly reputation: {
+    readonly dump: (entryPoint: Address) => Effect.Effect<ReadonlyArray<ReputationEntry>, DevnetError.DevnetError>
+    /** Replaces the counters of the entities listed; their status follows from them. */
+    readonly set: (
+      entries: ReadonlyArray<Pick<ReputationEntry, "address" | "opsSeen" | "opsIncluded">>,
+      entryPoint: Address
+    ) => Effect.Effect<void, DevnetError.DevnetError>
+    readonly clear: Effect.Effect<void>
+  }
+  /** Empties the mempool and forgets every op's status; reputation stays. */
   readonly clear: Effect.Effect<void>
   /** Snapshots and restores the mempool with the chains; register it with the devnet's isolation registry. */
   readonly participant: Isolation.Participant
@@ -320,6 +368,25 @@ export const make: (options: Options) => Effect.Effect<Service, DevnetError.Devn
       engine.validate(formatUserOperationRequest(userOperation), validateOptions.entryPoint).pipe(
         Effect.mapError((error) => toDevnetError(error, "validate"))
       ),
+    reputation: {
+      dump: (entryPoint) =>
+        Effect.map(
+          request({ method: "debug_bundler_dumpReputation", params: [entryPoint] }),
+          (entries) =>
+            (entries as ReadonlyArray<
+              {
+                readonly address: Address
+                readonly opsSeen: Hex
+                readonly opsIncluded: Hex
+                readonly status: ReputationEntry["status"]
+              }
+            >)
+              .map((entry) => ({ ...entry, opsSeen: Number(entry.opsSeen), opsIncluded: Number(entry.opsIncluded) }))
+        ),
+      set: (entries, entryPoint) =>
+        Effect.asVoid(request({ method: "debug_bundler_setReputation", params: [entries, entryPoint] })),
+      clear: Effect.ignore(request({ method: "debug_bundler_clearReputation" }))
+    },
     clear: engine.clear,
     participant: engine.participant
   } satisfies Service

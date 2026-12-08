@@ -205,3 +205,27 @@ export const evaluate = (trace: ValidationTrace, context: RuleContext): Readonly
     return true
   })
 }
+
+/**
+ * The contracts (not the sender, not the EntryPoint) whose storage associated with the sender or a staked entity the
+ * validation used: another op's sender among them breaks STO-041.
+ *
+ * @internal
+ */
+export const associatedContracts = (trace: ValidationTrace, context: RuleContext): ReadonlyArray<Hex> => {
+  const bases = associatedBases(trace.keccak)
+  const owners = [
+    context.sender,
+    ...(["factory", "paymaster"] as const)
+      .filter((entity) => context.staked[entity])
+      .map((entity) => addressOf(entity, context))
+      .filter((address): address is Hex => address !== undefined)
+  ]
+  const contracts = new Set<Hex>()
+  for (const frame of trace.phases.flatMap((phase) => phase.frames)) {
+    if (frame.context === context.sender || frame.context === context.entryPoint) continue
+    const slots = [...frame.reads, ...frame.writes, ...frame.transientReads, ...frame.transientWrites]
+    if (slots.some((slot) => owners.some((owner) => isAssociated(bases, slot, owner)))) contracts.add(frame.context)
+  }
+  return [...contracts]
+}

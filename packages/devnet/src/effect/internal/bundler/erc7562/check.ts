@@ -22,7 +22,7 @@ import {
   type ValidationResult
 } from "../simulation.ts"
 import { collect, type Collector, structClient } from "./collector.ts"
-import { evaluate } from "./rules.ts"
+import { associatedContracts, evaluate } from "./rules.ts"
 import { validationTrace } from "./trace.ts"
 
 /**
@@ -49,6 +49,9 @@ export interface Checked {
   readonly result: ValidationResult
   readonly violations: ReadonlyArray<Violation>
   readonly report: ValidationReport
+  readonly staked: { readonly account: boolean; readonly factory: boolean; readonly paymaster: boolean }
+  /** Contracts whose storage associated with the sender or a staked entity the validation used (STO-041). */
+  readonly associated: ReadonlyArray<Hex>
 }
 
 // The ERC-7562 precompiles: 0x01–0x11 and P256VERIFY (0x100), where the chain has them.
@@ -114,7 +117,7 @@ export const checkValidation = (
       paymaster: paymaster !== undefined && isStaked(result.paymasterInfo, compliance)
     }
     const trace = validationTrace(raw, entryPoint.address)
-    const violations = evaluate(trace, {
+    const context = {
       entryPoint: entryPoint.address.toLowerCase() as Hex,
       sender: op.sender.toLowerCase() as Hex,
       factory,
@@ -123,7 +126,8 @@ export const checkValidation = (
       senderExists: factory === undefined,
       precompiles: compliance.precompiles,
       paymasterContext: result.paymasterContext
-    })
+    }
+    const violations = evaluate(trace, context)
     const entity = (role: "account" | "factory" | "paymaster", address: Hex, info: StakeInfo) => ({
       role,
       address: getAddress(address),
@@ -134,6 +138,8 @@ export const checkValidation = (
     return {
       result,
       violations,
+      staked,
+      associated: associatedContracts(trace, context),
       report: {
         ok: violations.length === 0,
         violations,

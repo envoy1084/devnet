@@ -10,6 +10,7 @@ import type * as Chain from "../../Chain.ts"
 import type { Config } from "./engine.ts"
 import { entryPoints, type Version, versions } from "./entryPoints.ts"
 import { chainPrecompiles } from "./erc7562/check.ts"
+import { defaultLimits, type Limits } from "./erc7562/reputation.ts"
 import { type BundlerRpcError, invalidParams } from "./errors.ts"
 import { request } from "./node.ts"
 
@@ -56,6 +57,8 @@ export const engineConfig = Effect.fnUntraced(function*(
       readonly minStake?: bigint | undefined
       readonly minUnstakeDelay?: number | undefined
       readonly precompiles?: "chain" | ReadonlyArray<Address> | undefined
+      readonly reputation?: boolean | undefined
+      readonly limits?: Partial<Limits> | undefined
     } | undefined
   }
 ): Effect.fn.Return<Config & { readonly mines: boolean }, BundlerRpcError> {
@@ -99,6 +102,10 @@ export const engineConfig = Effect.fnUntraced(function*(
         ? yield* chainPrecompiles(client)
         : new Set(precompiles.map((address) => BigInt(address))),
       url: "url" in options.rpc ? options.rpc.url : options.rpc.rpcUrl
+    },
+    reputation: {
+      tracking: options.compliance?.reputation ?? true,
+      limits: { ...defaultLimits, ...options.compliance?.limits }
     },
     calldataFloor: !beforePrague.has(info.hardFork.toLowerCase().replace(/[^a-z]/g, ""))
   }

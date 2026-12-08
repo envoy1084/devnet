@@ -21,9 +21,11 @@ export const codes = {
   rejectedByPaymaster: -32501,
   opcodeValidation: -32502,
   outOfTimeRange: -32503,
+  reputation: -32504,
   insufficientStake: -32505,
   unsupportedAggregator: -32506,
   signatureFailed: -32507,
+  paymasterDeposit: -32508,
   executionReverted: -32521
 } as const
 

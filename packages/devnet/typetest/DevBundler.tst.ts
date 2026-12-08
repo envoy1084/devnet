@@ -57,4 +57,16 @@ describe("DevBundler", () => {
     })
     expect(DevBundler.make).type.not.toBeCallableWith({ rpc: l1, compliance: { collector: "callTracer" } })
   })
+
+  it("reputation entries carry numbers and a status", () => {
+    expect(bundler.reputation.dump(entryPoint)).type.toBe<
+      Effect.Effect<ReadonlyArray<DevBundler.ReputationEntry>, DevnetError.DevnetError>
+    >()
+    expect<DevBundler.ReputationEntry["status"]>().type.toBe<"ok" | "throttled" | "banned">()
+    expect(bundler.reputation.set).type.not.toBeCallableWith([{ address: entryPoint, opsSeen: BigInt(1) }], entryPoint)
+    expect(DevBundler.make).type.toBeCallableWith({
+      rpc: l1,
+      compliance: { reputation: false, limits: { banSlack: 5 } }
+    })
+  })
 })

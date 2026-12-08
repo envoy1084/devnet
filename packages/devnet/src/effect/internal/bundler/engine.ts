@@ -25,13 +25,16 @@ import * as DevnetError from "../../DevnetError.ts"
 import type * as Isolation from "../../Isolation.ts"
 import { decode, encode, handleOps, hashOf, nonceOf, type Operation } from "./codec.ts"
 import { byAddress, type EntryPoint } from "./entryPoints.ts"
+import { makeCompliance } from "./erc7562/admission.ts"
 import { type Checked, checkValidation, type Compliance } from "./erc7562/check.ts"
+import type { Limits } from "./erc7562/reputation.ts"
 import { type BundlerRpcError, BundlerRpcError as RpcError, codes, internal, invalidParams } from "./errors.ts"
 import { estimate } from "./estimation.ts"
 import { executorKeys, makePool, type Pool, sendBundle } from "./executors.ts"
 import { byHash, receipt } from "./lookup.ts"
 import {
   add,
+  type Admitted,
   type Bundling,
   empty,
   type Entry,
@@ -67,6 +70,8 @@ export interface Config {
   readonly priorityFee: bigint
   readonly calldataFloor: boolean
   readonly compliance: Compliance
+  /** ERC-7562 reputation in `full` mode: whether it is tracked, and the ERC's limits. */
+  readonly reputation: { readonly tracking: boolean; readonly limits: Limits }
 }
 
 /**
@@ -133,11 +138,21 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     return Effect.succeed(entryPoint)
   }
 
+  const full = config.validation === "full"
+  const compliance = yield* makeCompliance({
+    client,
+    state,
+    compliance: config.compliance,
+    limits: config.reputation.limits,
+    tracking: full && config.reputation.tracking,
+    entryPointOf
+  })
+
   // Sends one bundle and records it; a reverted bundle (it should not, after the eth_call) fails its ops.
   const submit = Effect.fnUntraced(function*(
     entryPoint: EntryPoint,
     executor: PrivateKeyAccount,
-    entries: ReadonlyArray<Entry | { readonly op: Operation; readonly hash: Hex }>
+    entries: ReadonlyArray<Pick<Entry, "op" | "hash" | "admitted">>
   ) {
     const sent = yield* sendBundle(client, entryPoint, executor, entries.map((entry) => entry.op))
     yield* Ref.update(state, (current) =>
@@ -145,6 +160,13 @@ export const make = Effect.fnUntraced(function*(config: Config) {
         current,
         entries.map((entry) => [entry.hash, { _tag: "submitted", transactionHash: sent.hash }] as const)
       ))
+    // Inclusion counts only for ops full validation counted as seen.
+    if (sent.success) {
+      yield* compliance.included(
+        entryPoint,
+        entries.filter((entry) => entry.admitted !== undefined).map((entry) => entry.op)
+      )
+    }
     return sent.hash
   })
 
@@ -154,7 +176,9 @@ export const make = Effect.fnUntraced(function*(config: Config) {
       const hashes: Array<Hash> = []
       for (;;) {
         const now = (yield* pendingBlock(client)).timestamp
-        const { bundle, expired } = nextBundle(yield* Ref.get(state), entryPoint, now, config.maxBundleSize)
+        const next = nextBundle(yield* Ref.get(state), entryPoint, now, config.maxBundleSize)
+        const { expired } = next
+        const bundle = full ? yield* compliance.throttle(entryPoint, next.bundle) : next.bundle
         if (expired.length > 0) {
           yield* Ref.update(state, (current) =>
             remove(
@@ -220,14 +244,18 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     senderLock(entryPoint, op.sender).withPermits(1)(
       pause.withPermits(1)(
         poolOf(entryPoint).withExecutor(Effect.fnUntraced(function*(executor) {
-          yield* validate(client, entryPoint, op, {
+          const { checked } = yield* validate(client, entryPoint, op, {
             mode: config.validation,
-            compliance: config.compliance,
+            compliance: yield* compliance.settings,
             immediate: true,
             executor: executor.address,
             chainId: config.chainId
           })
-          return yield* submit(entryPoint, executor, [{ op, hash }])
+          const admitted = checked === undefined
+            ? undefined
+            : yield* compliance.admit(entryPoint, op, checked, undefined)
+          if (admitted !== undefined) yield* compliance.seen(entryPoint, op, undefined)
+          return yield* submit(entryPoint, executor, [{ op, hash, admitted }])
         }))
       )
     )
@@ -265,20 +293,25 @@ export const make = Effect.fnUntraced(function*(config: Config) {
       )
     }
     const executor = poolOf(entryPoint).accounts[0]!.address
-    const validity = yield* validate(client, entryPoint, op, {
+    const { checked, ...validity } = yield* validate(client, entryPoint, op, {
       mode: config.validation,
-      compliance: config.compliance,
+      compliance: yield* compliance.settings,
       immediate: false,
       executor,
       chainId: config.chainId,
       queued: before.map((entry) => entry.op)
     })
-    const added = add(yield* Ref.get(state), { op, entryPoint, hash, ...validity }, {
-      maxPerSender: config.maxPerSender,
+    const admitted: Admitted | undefined = checked === undefined
+      ? undefined
+      : yield* compliance.admit(entryPoint, op, checked, replaced)
+    const added = add(yield* Ref.get(state), { op, entryPoint, hash, ...validity, admitted }, {
+      // SREP-040: a staked sender is not limited (UREP-010 limits unstaked ones).
+      maxPerSender: admitted?.staked.account === true ? Number.POSITIVE_INFINITY : config.maxPerSender,
       bumpPercent: config.replacementBumpPercent
     })
     if (added instanceof RpcError) return yield* added
     yield* Ref.set(state, added)
+    if (admitted !== undefined) yield* compliance.seen(entryPoint, op, replaced)
     if (added.bundling === "auto") yield* FiberSet.run(fibers, drain)
     return hash
   })
@@ -338,14 +371,19 @@ export const make = Effect.fnUntraced(function*(config: Config) {
       .map((entry) => encode(entry.op))
   })
 
-  const clear = Ref.update(state, (current) => ({ ...empty(current.bundling), arrivals: current.arrivals }))
+  // The mempool and its statuses; reputation stays (`debug_bundler_clearState` clears it too).
+  const clear = Ref.update(
+    state,
+    (current) => ({ ...empty(current.bundling), arrivals: current.arrivals, reputation: current.reputation })
+  )
+  const clearState = Ref.update(state, (current) => ({ ...empty(current.bundling), arrivals: current.arrivals }))
 
   // Full validation without admission, whatever the mode: the report of `DevBundler.validate`.
   const validateOnly = Effect.fnUntraced(function*(raw: unknown, address: unknown) {
     const entryPoint = yield* entryPointOf(address)
     const op = yield* decode(raw, entryPoint)
     const stateOverride = yield* checkedDelegation(client, op, config.chainId)
-    return (yield* checkValidation(client, entryPoint, op, config.compliance, { stateOverride })).report
+    return (yield* checkValidation(client, entryPoint, op, yield* compliance.settings, { stateOverride })).report
   })
 
   const setBundling = (mode: Bundling) => Ref.update(state, (current) => ({ ...current, bundling: mode }))
@@ -386,7 +424,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     pimlico_getUserOperationGasPrice: () => gasPrice,
     devnet_validateUserOperation: (params) => validateOnly(params[0], params[1]),
     pimlico_getUserOperationStatus: (params) => status(params[0] as Hex),
-    debug_bundler_clearState: () => Effect.as(clear, "ok"),
+    debug_bundler_clearState: () => Effect.as(clearState, "ok"),
     debug_bundler_clearMempool: () => Effect.as(clear, "ok"),
     debug_bundler_dumpMempool: (params) => dumpMempool(params[0] as Address | undefined),
     debug_bundler_sendBundleNow: () => Effect.map(flush, (hashes) => hashes.at(-1) ?? null),
@@ -394,6 +432,22 @@ export const make = Effect.fnUntraced(function*(config: Config) {
       params[0] === "auto" || params[0] === "manual" || params[0] === "immediate"
         ? Effect.as(setBundling(params[0]), "ok")
         : Effect.fail(invalidParams(`unknown bundling mode ${String(params[0])}`)),
+    ...compliance.handlers,
+    debug_bundler_sendUserOperationSkipValidation: Effect.fnUntraced(function*(params: ReadonlyArray<unknown>) {
+      const entryPoint = yield* entryPointOf(params[1])
+      const op = yield* decode(params[0], entryPoint)
+      const hash = hashOf(op, entryPoint, config.chainId)
+      const added = add(yield* Ref.get(state), {
+        op,
+        entryPoint,
+        hash,
+        validAfter: BigInt(0),
+        validUntil: BigInt(0)
+      }, { maxPerSender: Number.POSITIVE_INFINITY, bumpPercent: config.replacementBumpPercent })
+      if (added instanceof RpcError) return yield* added
+      yield* Ref.set(state, added)
+      return hash
+    }),
     debug_bundler_addUserOps: Effect.fnUntraced(function*(params: ReadonlyArray<unknown>) {
       const entryPoint = yield* entryPointOf(params[1])
       for (const raw of (params[0] as ReadonlyArray<unknown>) ?? []) {

@@ -12,7 +12,7 @@ import { recoverAuthorizationAddress } from "viem/utils"
 
 import { handleOps, type Operation } from "./codec.ts"
 import type { EntryPoint } from "./entryPoints.ts"
-import { checkValidation, type Compliance } from "./erc7562/check.ts"
+import { type Checked, checkValidation, type Compliance } from "./erc7562/check.ts"
 import {
   type BundlerRpcError,
   BundlerRpcError as RpcError,
@@ -80,12 +80,13 @@ export const checkedDelegation = Effect.fnUntraced(function*(client: Client, op:
  */
 export const pendingBlock = (client: Client) =>
   Effect.map(
-    request<{ readonly timestamp: Hex; readonly baseFeePerGas?: Hex; readonly gasLimit: Hex }>(
+    request<{ readonly number: Hex; readonly timestamp: Hex; readonly baseFeePerGas?: Hex; readonly gasLimit: Hex }>(
       client,
       "eth_getBlockByNumber",
       ["pending", false]
     ),
     (block) => ({
+      number: BigInt(block.number),
       timestamp: BigInt(block.timestamp),
       baseFeePerGas: BigInt(block.baseFeePerGas ?? "0x0"),
       gasLimit: BigInt(block.gasLimit)
@@ -110,10 +111,11 @@ export const validate = (
     readonly chainId: number
     readonly queued?: ReadonlyArray<Operation> | undefined
   }
-): Effect.Effect<Validity, BundlerRpcError> =>
+): Effect.Effect<Validity & { readonly checked?: Checked | undefined }, BundlerRpcError> =>
   Effect.gen(function*() {
     const stateOverride = yield* checkedDelegation(client, op, options.chainId)
     let validity: Validity = { validAfter: BigInt(0), validUntil: BigInt(0) }
+    let checked: Checked | undefined
     if (options.mode !== "off") {
       // `full` traces the same simulation; the first broken rule is the answer.
       const simulate = (time?: bigint): Effect.Effect<ValidationResult, BundlerRpcError> =>
@@ -124,10 +126,14 @@ export const validate = (
               stateOverride,
               time
             }),
-            ({ result, violations }) =>
-              violations.length === 0
-                ? Effect.succeed(result)
-                : Effect.fail(new RpcError({ code: violations[0]!.code, message: violations[0]!.message }))
+            (found) => {
+              if (found.violations.length > 0) {
+                const [first] = found.violations
+                return Effect.fail(new RpcError({ code: first!.code, message: first!.message }))
+              }
+              checked = found
+              return Effect.succeed(found.result)
+            }
           )
           : simulateValidation(client, entryPoint, op, { queued: options.queued, stateOverride, time })
       // Some EntryPoint simulations refuse an op outside its window (AA22/AA32): a queued op may wait for it, so
@@ -160,7 +166,7 @@ export const validate = (
       if (!due) {
         if (options.immediate || expired) return yield* failedOp("AA22 expired or not due")
         // A queued op waits for its window; its execution is checked when a bundle is built.
-        return validity
+        return { ...validity, checked }
       }
     }
     // Queued predecessors are not on chain yet: only the first op of a sequence can be checked by execution.
@@ -180,5 +186,5 @@ export const validate = (
           internal(`handleOps reverted: ${outcome.message}`, outcome.data))
       }
     }
-    return validity
+    return { ...validity, checked }
   })

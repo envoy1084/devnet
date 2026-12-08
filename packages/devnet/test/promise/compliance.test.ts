@@ -45,6 +45,8 @@ describe("ERC-7562 validation (Promise)", () => {
     assert.instanceOf(failure, DevnetAssertionError)
     assert.include((failure as Error).message, "factory uses banned opcode: NUMBER (OP-011)")
     assert.isTrue(passed.ok)
+    // Validation alone admits nothing, so nothing is seen.
+    assert.deepStrictEqual(await bundler.reputation.dump(entryPoint07Address), [])
     assert.strictEqual(passed.trace.collector, "js")
     assert.isAbove(passed.trace.steps, 0)
   })

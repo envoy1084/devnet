@@ -1,6 +1,6 @@
 /**
- * The dev bundler's own state: queued operations, the outcome of each operation it saw, and the bundling mode. It is
- * one immutable value, so the isolation participant snapshots it by reference.
+ * The dev bundler's own state: queued operations, the outcome of each operation it saw, the bundling mode and ERC-7562
+ * reputation. It is one immutable value, so the isolation participant snapshots it by reference.
  *
  * @since 0.0.1
  */
@@ -8,6 +8,7 @@ import type { Hex } from "viem"
 
 import { nonceOf, type Operation } from "./codec.ts"
 import type { EntryPoint } from "./entryPoints.ts"
+import type { Reputation } from "./erc7562/reputation.ts"
 import { type BundlerRpcError, invalidParams } from "./errors.ts"
 
 /**
@@ -16,6 +17,18 @@ import { type BundlerRpcError, invalidParams } from "./errors.ts"
  * @internal
  */
 export type Bundling = "immediate" | "auto" | "manual"
+
+/**
+ * What full validation recorded about a queued op: its entities' stakes, the contracts whose storage associated with
+ * its sender or a staked entity it used (STO-041), and the block it arrived in (throttled entities' residency).
+ *
+ * @internal
+ */
+export interface Admitted {
+  readonly staked: { readonly account: boolean; readonly factory: boolean; readonly paymaster: boolean }
+  readonly associated: ReadonlyArray<Hex>
+  readonly block: bigint
+}
 
 /**
  * A queued operation.
@@ -29,6 +42,8 @@ export interface Entry {
   readonly validAfter: bigint
   readonly validUntil: bigint
   readonly arrival: number
+  /** Set when the op passed full validation. */
+  readonly admitted?: Admitted | undefined
 }
 
 /**
@@ -47,10 +62,17 @@ export interface State {
   readonly status: ReadonlyMap<Hex, Status>
   readonly bundling: Bundling
   readonly arrivals: number
+  readonly reputation: Reputation
 }
 
 /** @internal */
-export const empty = (bundling: Bundling): State => ({ entries: [], status: new Map(), bundling, arrivals: 0 })
+export const empty = (bundling: Bundling): State => ({
+  entries: [],
+  status: new Map(),
+  bundling,
+  arrivals: 0,
+  reputation: new Map()
+})
 
 /** @internal */
 export const withStatus = (state: State, updates: ReadonlyArray<readonly [Hex, Status]>): State => {

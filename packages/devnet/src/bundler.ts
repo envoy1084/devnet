@@ -74,7 +74,17 @@ export interface DevBundlerHandle extends AsyncDisposable {
     userOperation: UserOperation,
     options: { readonly entryPoint: Address } & CallOptions
   ) => Promise<DevBundler.ValidationReport>
-  /** Empties the mempool and forgets every op's status. */
+  /** ERC-7562 reputation, per EntryPoint (tracked in `full` mode). */
+  readonly reputation: {
+    readonly dump: (entryPoint: Address, options?: CallOptions) => Promise<ReadonlyArray<DevBundler.ReputationEntry>>
+    readonly set: (
+      entries: ReadonlyArray<Pick<DevBundler.ReputationEntry, "address" | "opsSeen" | "opsIncluded">>,
+      entryPoint: Address,
+      options?: CallOptions
+    ) => Promise<void>
+    readonly clear: (options?: CallOptions) => Promise<void>
+  }
+  /** Empties the mempool and forgets every op's status; reputation stays. */
   readonly clear: (options?: CallOptions) => Promise<void>
   readonly stop: () => Promise<void>
 }
@@ -135,6 +145,12 @@ export const createDevBundler = async (options: CreateDevBundlerOptions): Promis
     setBundling: (mode, call) => run(state, "setBundling", bundler.setBundling(mode), call),
     dumpMempool: (entryPoint, call) => run(state, "dumpMempool", bundler.dumpMempool(entryPoint), call),
     validate: (userOperation, call) => run(state, "validate", bundler.validate(userOperation, call), call),
+    reputation: {
+      dump: (entryPoint, call) => run(state, "reputation.dump", bundler.reputation.dump(entryPoint), call),
+      set: (entries, entryPoint, call) =>
+        run(state, "reputation.set", bundler.reputation.set(entries, entryPoint), call),
+      clear: (call) => run(state, "reputation.clear", bundler.reputation.clear, call)
+    },
     clear: (call) => run(state, "clear", bundler.clear, call),
     stop: () => stop(state),
     [Symbol.asyncDispose]: () => stop(state)

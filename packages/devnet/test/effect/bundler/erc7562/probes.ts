@@ -1,4 +1,5 @@
 import type * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 import { type Address, type Client, encodeFunctionData, type Hex, parseEther, toHex } from "viem"
 import { entryPoint07Address, type UserOperation } from "viem/account-abstraction"
 import { deployContract, readContract, waitForTransactionReceipt, writeContract } from "viem/actions"
@@ -90,7 +91,8 @@ export const operationWith = async (
   client: Client,
   probes: Probes,
   scenario: Case,
-  salt: bigint
+  salt: bigint,
+  overrides: Partial<UserOperation<"0.7">> = {}
 ): Promise<UserOperation<"0.7">> => {
   const factory = scenario.entity === "factory" && scenario.staked
     ? probes.factories.staked
@@ -127,7 +129,8 @@ export const operationWith = async (
     callData: encodeFunctionData({ abi: probeAccountAbi, functionName: "execute" }),
     ...gas,
     ...paymaster,
-    signature: scenario.entity === "account" ? action : "0x"
+    signature: scenario.entity === "account" ? action : "0x",
+    ...overrides
   } as UserOperation<"0.7">
 }
 
@@ -136,11 +139,21 @@ export const operationFor = (
   chain: Chain.Handle<string, any>,
   probes: Probes,
   scenario: Case,
-  salt: bigint
-): Effect.Effect<UserOperation<"0.7">, unknown> => chain.use((client) => operationWith(client, probes, scenario, salt))
+  salt: bigint,
+  overrides?: Partial<UserOperation<"0.7">>
+): Effect.Effect<UserOperation<"0.7">, unknown> =>
+  chain.use((client) => operationWith(client, probes, scenario, salt, overrides))
 
 /** A short readable name of a case. */
 export const caseName = (scenario: Case) =>
   `${scenario.entity}${scenario.staked ? " (staked)" : ""}: ${
     scenario.action === "" ? "(nothing)" : scenario.action
   } → ${scenario.expect}`
+
+/** What a bundler error says: its ERC-7769 code and message (`undefined` for a success). */
+export const rejectionOf = (
+  exit: Exit.Exit<unknown, { readonly reason: unknown }>
+): { readonly code?: number; readonly reason?: string } | undefined =>
+  Exit.isFailure(exit) && exit.cause.reasons[0]?._tag === "Fail"
+    ? exit.cause.reasons[0].error.reason as { readonly code?: number; readonly reason?: string }
+    : undefined
