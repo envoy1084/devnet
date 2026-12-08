@@ -48,4 +48,11 @@ corresponding source is the repository at the commit listed (GPL-3.0 §6(d)).
 | `singleton-paymaster@0.7` | `aa` | MIT | Copyright (c) Pimlico (singleton-paymaster); creation code from @pimlico/mock-paymaster | https://github.com/pimlicolabs/permissionless.js (npm-0.0.8, `packages/mock-paymaster/constants.ts`) |
 | `singleton-paymaster@0.8` | `aa` | MIT | Copyright (c) Pimlico (singleton-paymaster); creation code from @pimlico/mock-paymaster | https://github.com/pimlicolabs/permissionless.js (npm-0.0.8, `packages/mock-paymaster/constants.ts`) |
 
+## Patches
+
+`src/internal/alto/patches.ts` holds the changes devnet applies in memory to the user's own installation of
+`@pimlico/alto` 0.0.21 when it starts it (Alto is never shipped). The hunks are derived from Alto's published
+files and from fixes the Namera and bluechip projects published for them, and are licensed GPL-3.0-or-later,
+Copyright (c) Pimlico (https://github.com/pimlicolabs/alto).
+
 License texts: [GPL-3.0](LICENSES/GPL-3.0.txt), [LGPL-3.0](LICENSES/LGPL-3.0.txt), [MIT](LICENSES/MIT.txt), [Unlicense](LICENSES/Unlicense.txt).

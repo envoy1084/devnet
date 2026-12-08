@@ -70,6 +70,8 @@ describe("DevnetError", () => {
       | "Aborted"
       | "ExtensionFailed"
       | "CaptureMismatch"
+      | "PatchFailed"
+      | "BundlerResyncFailed"
       | "Unsupported"
       | "Disposed"
     >()

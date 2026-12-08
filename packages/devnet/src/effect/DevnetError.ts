@@ -1084,6 +1084,62 @@ export class CaptureMismatch extends Data.TaggedError("CaptureMismatch")<{
 }
 
 /**
+ * An installed package does not match the files devnet patches: another version, or a modified file, so a patch
+ * would not apply as pinned.
+ *
+ * @see {@link DevnetError} for the wrapper that carries this reason
+ *
+ * @stability unstable
+ * @category reasons
+ * @since 0.0.1
+ */
+export class PatchFailed extends Data.TaggedError("PatchFailed")<{
+  readonly target: string
+  readonly version: string
+  readonly file: string
+  readonly expected: string
+  readonly actual: string
+  readonly hint?: string | undefined
+}> {
+  /**
+   * Names the package, the file and both hashes.
+   *
+   * @since 0.0.1
+   */
+  override get message(): string {
+    return withHint(
+      `${this.target}@${this.version}: ${this.file} has sha256 ${this.actual}, expected ${this.expected}`,
+      this.hint
+    )
+  }
+}
+
+/**
+ * A bundler could not catch up with a chain that reverted: its reset or its restart failed.
+ *
+ * @see {@link DevnetError} for the wrapper that carries this reason
+ *
+ * @stability unstable
+ * @category reasons
+ * @since 0.0.1
+ */
+export class BundlerResyncFailed extends Data.TaggedError("BundlerResyncFailed")<{
+  readonly kind: "alto" | "rundler"
+  readonly mode: "reset" | "restart"
+  readonly detail: string
+  readonly cause?: unknown
+}> {
+  /**
+   * Names the bundler, the mode and what failed.
+   *
+   * @since 0.0.1
+   */
+  override get message(): string {
+    return `${this.kind}: ${this.mode} after a revert failed: ${this.detail}`
+  }
+}
+
+/**
  * Every reason a `DevnetError` can carry.
  *
  * **Details**
@@ -1133,6 +1189,8 @@ export type Reason =
   | Aborted
   | ExtensionFailed
   | CaptureMismatch
+  | PatchFailed
+  | BundlerResyncFailed
   | Unsupported
   | Disposed
 

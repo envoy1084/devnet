@@ -223,6 +223,21 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
       actual: { status: "reverted", data: "0x" }
     }),
     "sample \"balanceOf\" gives reverted 0x on the capture, success 0x01 on its source"
+  ],
+  [
+    new DevnetError.PatchFailed({
+      target: "@pimlico/alto",
+      version: "0.0.21",
+      file: "esm/rpc/server.js",
+      expected: "aa",
+      actual: "bb",
+      hint: "reinstall it"
+    }),
+    "@pimlico/alto@0.0.21: esm/rpc/server.js has sha256 bb, expected aa; reinstall it"
+  ],
+  [
+    new DevnetError.BundlerResyncFailed({ kind: "rundler", mode: "restart", detail: "not healthy" }),
+    "rundler: restart after a revert failed: not healthy"
   ]
 ]
 
@@ -232,7 +247,7 @@ describe("DevnetError", () => {
       assert.strictEqual(reason.message, message, reason._tag)
     }
 
-    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 40)
+    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 42)
   })
 
   it.effect("catchReason narrows to the matching reason", () =>
