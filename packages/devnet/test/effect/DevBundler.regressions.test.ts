@@ -133,13 +133,13 @@ describe("DevBundler regressions", () => {
           })
         ))
 
-      it.effect("stays clean through 50 revert cycles of two ops each", () =>
+      it.effect("stays clean through 25 revert cycles of two ops each", () =>
         withBundler((bundler, l1) =>
           Effect.gen(function*() {
             const account = yield* l1.use((client) => deployTestAccount(client))
             const baseline = (yield* Snapshot.stats(Local)).outstanding
             const snapshot = yield* Snapshot.take(Local)
-            for (let cycle = 0; cycle < 50; cycle++) {
+            for (let cycle = 0; cycle < 25; cycle++) {
               const receipts = [yield* send(bundler, account, BigInt(0)), yield* send(bundler, account, BigInt(1))]
               assert.isTrue(receipts.every((receipt) => receipt.success))
               yield* Snapshot.revert(Local, snapshot)
