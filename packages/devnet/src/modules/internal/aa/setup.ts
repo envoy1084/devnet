@@ -18,9 +18,9 @@ import {
   type EntryPointVersion,
   entryPointVersions
 } from "./catalogue.ts"
-import { deployAll, type InstallStatus, stakeKernelFactory } from "./install.ts"
+import { deployAll, type InstallStatus, stakeKernelFactory, stakePaymaster } from "./install.ts"
 import { defaultDeposit, type Options, paymasterOptions } from "./options.ts"
-import { contractVersionOf, paymasterDeployment } from "./paymasterContracts.ts"
+import { contractVersionOf, paymasterDeployment, paymasterOwner } from "./paymasterContracts.ts"
 
 type Context = SetupContext<unknown>
 
@@ -129,6 +129,11 @@ export const setup = Effect.fnUntraced(function*(ctx: Context, options: Options)
       paymasters[deployment.version] = deployment.address
       addresses[deployment.id] = deployment.address
       yield* deposit(ctx, deployment.address, paymaster.deposit?.initial ?? defaultDeposit)
+      yield* stakePaymaster(ctx, {
+        paymaster: deployment.address,
+        entryPoint: entryPointAddresses[deployment.version]!,
+        owner: paymasterOwner.address
+      })
     }
   }
 

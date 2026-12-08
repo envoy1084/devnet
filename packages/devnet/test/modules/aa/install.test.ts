@@ -72,8 +72,29 @@ describe("aa install", () => {
 
           assert.isTrue(approved)
           assert.isTrue(info.staked)
-          assert.strictEqual(info.stake, parseEther("0.1"))
+          assert.strictEqual(info.stake, parseEther("1"))
           assert.strictEqual(info.unstakeDelaySec, 86_400)
+        }))
+
+      it.effect("stakes every paymaster on its EntryPoint, as ERC-7562 bundlers in safe mode require", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(Local, "l1")
+          const infos = yield* l1.use((client) =>
+            Promise.all(versions.map((version) =>
+              client.readContract({
+                address: l1.aa.entryPoints[version].address,
+                abi: entryPoint07Abi,
+                functionName: "getDepositInfo",
+                args: [l1.aa.paymasters[version]!]
+              })
+            ))
+          )
+
+          for (const info of infos) {
+            assert.isTrue(info.staked)
+            assert.strictEqual(info.stake, parseEther("1"))
+            assert.strictEqual(info.unstakeDelaySec, 86_400)
+          }
         }))
 
       it.effect("deploys a paymaster per version, signed for by devnet's key, with 1,000 ether deposited", () =>

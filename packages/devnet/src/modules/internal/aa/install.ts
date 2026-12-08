@@ -24,6 +24,16 @@ type Context = SetupContext<unknown>
 /** @internal */
 export type InstallStatus = "installed" | "existing"
 
+/**
+ * What ERC-7562 bundlers ask of a staked entity, and what `aa` stakes: Rundler refuses less than 1 ether, and both
+ * Alto and Rundler a delay under one day.
+ *
+ * @internal
+ */
+export const entityStake = parseEther("1")
+
+const unstakeDelay = 86_400
+
 const failure = (method: string, reason: DevnetError.DevnetError["reason"]) =>
   new DevnetError.DevnetError({ module: "aa", method, reason })
 
@@ -78,7 +88,7 @@ export const deployAll = Effect.fnUntraced(function*(ctx: Context, deployments: 
 })
 
 /**
- * Approves the Kernel 3.3 factory on the FactoryStaker and stakes the staker on EntryPoint v0.7 (0.1 ether, one day),
+ * Approves the Kernel 3.3 factory on the FactoryStaker and stakes the staker on EntryPoint v0.7 (1 ether, one day),
  * as its owner, whose key nobody here holds: the owner is impersonated. Steps already done (a fork) are skipped.
  *
  * @internal
@@ -103,10 +113,10 @@ export const stakeKernelFactory = Effect.fnUntraced(function*(
     })
   }))
   if (approved && info.staked) return
-  const stake = parseEther("0.1")
+  const stake = entityStake
   const balance = BigInt(yield* rpc<Hex>(ctx, "eth_getBalance", [owner, "latest"]))
   yield* rpc(ctx, "anvil_impersonateAccount", [owner])
-  yield* rpc(ctx, "anvil_setBalance", [owner, numberToHex(balance + parseEther("1"))])
+  yield* rpc(ctx, "anvil_setBalance", [owner, numberToHex(balance + stake + parseEther("1"))])
   const asOwner = (data: Hex, value?: bigint) =>
     Effect.flatMap(
       ctx.send({ account: owner, to: params.staker, data, value }),
@@ -127,7 +137,7 @@ export const stakeKernelFactory = Effect.fnUntraced(function*(
   }
   if (!info.staked) {
     yield* asOwner(
-      encodeFunctionData({ abi: factoryStakerAbi, functionName: "stake", args: [entryPoint07Address, 86_400] }),
+      encodeFunctionData({ abi: factoryStakerAbi, functionName: "stake", args: [entryPoint07Address, unstakeDelay] }),
       stake
     )
   }
@@ -135,4 +145,53 @@ export const stakeKernelFactory = Effect.fnUntraced(function*(
   yield* rpc(ctx, "anvil_stopImpersonatingAccount", [owner])
   // The owner keeps the balance it had; what it staked now belongs to the EntryPoint.
   yield* rpc(ctx, "anvil_setBalance", [owner, numberToHex(balance)])
+})
+
+const addStakeAbi = [{
+  type: "function",
+  name: "addStake",
+  stateMutability: "payable",
+  inputs: [{ name: "unstakeDelaySec", type: "uint32" }],
+  outputs: []
+}] as const
+
+/**
+ * Stakes a singleton paymaster on its EntryPoint (1 ether, one day), as its owner (impersonated), so ERC-7562
+ * bundlers in safe mode let it read its own storage. A paymaster already staked (a fork) is left alone.
+ *
+ * @internal
+ */
+export const stakePaymaster = Effect.fnUntraced(function*(
+  ctx: Context,
+  params: { readonly paymaster: Address; readonly entryPoint: Address; readonly owner: Address }
+) {
+  const info = yield* use(ctx.client, (client) =>
+    client.readContract({
+      address: params.entryPoint,
+      abi: entryPoint07Abi,
+      functionName: "getDepositInfo",
+      args: [params.paymaster]
+    }))
+  if (info.staked) return
+  const balance = BigInt(yield* rpc<Hex>(ctx, "eth_getBalance", [params.owner, "latest"]))
+  yield* rpc(ctx, "anvil_impersonateAccount", [params.owner])
+  yield* rpc(ctx, "anvil_setBalance", [params.owner, numberToHex(balance + entityStake + parseEther("1"))])
+  const sent = yield* ctx.send({
+    account: params.owner,
+    to: params.paymaster,
+    data: encodeFunctionData({ abi: addStakeAbi, functionName: "addStake", args: [unstakeDelay] }),
+    value: entityStake
+  })
+  if (sent.receipt.status !== "success") {
+    return yield* failure(
+      "setup",
+      new DevnetError.DeployFailed({
+        label: "paymaster stake",
+        module: "aa",
+        cause: new Error(`${sent.hash} reverted`)
+      })
+    )
+  }
+  yield* rpc(ctx, "anvil_stopImpersonatingAccount", [params.owner])
+  yield* rpc(ctx, "anvil_setBalance", [params.owner, numberToHex(balance)])
 })
