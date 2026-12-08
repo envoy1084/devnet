@@ -164,6 +164,10 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
     "user operation 0x5c rejected (-32500): AA21 didn't pay prefund"
   ],
   [
+    new DevnetError.UserOperationReverted({ userOpHash: "0x5d", decoded: "Refused(7)" }),
+    "user operation 0x5d reverted: Refused(7)"
+  ],
+  [
     new DevnetError.BundlerFailed({ bundler: "alto", operation: "restart after revert", description: "port in use" }),
     "alto: restart after revert failed: port in use"
   ],
@@ -228,7 +232,7 @@ describe("DevnetError", () => {
       assert.strictEqual(reason.message, message, reason._tag)
     }
 
-    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 39)
+    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 40)
   })
 
   it.effect("catchReason narrows to the matching reason", () =>

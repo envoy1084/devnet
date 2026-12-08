@@ -3,7 +3,8 @@ import type { Address } from "viem"
 
 import { defineDevnet, ethereum } from "devnet"
 import type { DevnetHandle } from "devnet/effect/internal/surface"
-import { aa } from "devnet/modules/aa"
+import { aa, type SentUserOperation } from "devnet/modules/aa"
+import type { SmartAccount } from "viem/account-abstraction"
 
 const Local = defineDevnet({
   chains: { l1: ethereum(), app: ethereum() },
@@ -25,6 +26,14 @@ describe("aa", () => {
     expect(devnet.app.aa.bundler!.flush()).type.toBe<Promise<void>>()
     expect(devnet.app.aa.paymaster!.setPolicy({ id: "free", sponsor: "always" })).type.toBe<Promise<void>>()
     expect(devnet.app.aa.paymaster!.addresses["0.7"]).type.toBe<Address | undefined>()
+  })
+
+  it("gives a constructor for each selected account only", () => {
+    expect<keyof Handle["app"]["aa"]["accounts"]>().type.toBe<"simple" | "kernel">()
+    expect(devnet.app.aa.accounts.kernel({ owner: null as never })).type.toBe<Promise<SmartAccount>>()
+    expect(devnet.app.aa.sendUserOperation({ account: null as never, calls: [] })).type.toBe<
+      Promise<SentUserOperation>
+    >()
   })
 
   it("rejects an account no selected EntryPoint serves", () => {

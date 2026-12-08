@@ -12,7 +12,17 @@
  * @since 0.0.1
  */
 import type * as Effect from "effect/Effect"
-import type { Address, Chain, Transport } from "viem"
+import type {
+  Address,
+  Chain,
+  Hash,
+  Hex,
+  LocalAccount,
+  PrivateKeyAccount,
+  SignedAuthorization,
+  TransactionReceipt,
+  Transport
+} from "viem"
 import type {
   BundlerClient,
   entryPoint06Abi,
@@ -20,7 +30,8 @@ import type {
   entryPoint08Abi,
   entryPoint09Abi,
   PaymasterClient,
-  SmartAccount
+  SmartAccount,
+  UserOperationReceipt
 } from "viem/account-abstraction"
 
 import type * as Bundler from "../effect/Bundler.ts"
@@ -132,14 +143,132 @@ export interface AaBundler {
   /**
    * A viem bundler client on the chain's client and `transport`, polling every 50 ms. With `sponsor`, the mock
    * paymaster pays: `true` under the first policy, `{ policy }` under a named one, `{ token }` in an ERC-20 token.
+   * With `bundleOnReceipt`, the first receipt request for an operation flushes the bundler first, so `manual` and
+   * `auto` bundling land as `immediate` does for code that sends and then waits.
    */
   readonly client: <account extends SmartAccount | undefined = undefined>(
     options?: {
       readonly account?: account | undefined
-      readonly sponsor?: boolean | { readonly policy?: string | undefined } | { readonly token: Address } | undefined
+      readonly sponsor?: Sponsor | undefined
+      readonly bundleOnReceipt?: boolean | undefined
     }
   ) => BundlerClient<Transport, Chain | undefined, account>
 }
+
+/**
+ * Who pays for a user operation: the account itself (`false`, the default), the mock paymaster (`true`, or under a
+ * named policy), or the account in an ERC-20 token through the paymaster.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Sponsor = boolean | { readonly policy?: string | undefined } | { readonly token: Address }
+
+/**
+ * The options of each account constructor.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface AccountOptions {
+  /** A SimpleAccount; on the newest selected EntryPoint by default. */
+  readonly simple: {
+    readonly owner: LocalAccount
+    readonly entryPoint?: EntryPointVersion | undefined
+    readonly index?: bigint | undefined
+  }
+  /** An EOA delegated to Simple7702Account; on the newest of v0.8 and v0.9 selected by default. */
+  readonly simple7702: { readonly owner: PrivateKeyAccount; readonly entryPoint?: "0.8" | "0.9" | undefined }
+  /** Kernel 3.3 with an ECDSA owner, or (with `eip7702`) the owner's EOA delegated to Kernel. */
+  readonly "kernel@3.3": {
+    readonly owner: LocalAccount
+    readonly eip7702?: boolean | undefined
+    readonly index?: bigint | undefined
+  }
+  /** Safe 1.4.1 with its 4337 module. */
+  readonly "safe@1.4.1": {
+    readonly owners: ReadonlyArray<LocalAccount>
+    readonly threshold?: bigint | undefined
+    readonly entryPoint?: "0.6" | "0.7" | undefined
+    readonly saltNonce?: bigint | undefined
+  }
+  /** Safe 1.4.1 with the Safe7579 adapter, set up through its launchpad. */
+  readonly safe7579: {
+    readonly owners: ReadonlyArray<LocalAccount>
+    readonly threshold?: bigint | undefined
+    readonly saltNonce?: bigint | undefined
+  }
+}
+
+interface HelperName {
+  readonly simple: "simple"
+  readonly simple7702: "simple7702"
+  readonly "kernel@3.3": "kernel"
+  readonly "safe@1.4.1": "safe"
+  readonly safe7579: "safe7579"
+}
+
+/**
+ * A constructor for each selected account: `simple`, `simple7702`, `kernel`, `safe`, `safe7579`. Kernel and Safe use
+ * `permissionless`, which must be installed (`PackageMissing` otherwise).
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type AccountHelpers<A extends AccountId, M extends "effect" | "promise"> = {
+  readonly [K in A as HelperName[K]]: M extends "effect"
+    ? (options: AccountOptions[K]) => Effect.Effect<SmartAccount, DevnetError.DevnetError>
+    : (options: AccountOptions[K], callOptions?: CallOptions) => Promise<SmartAccount>
+}
+
+/**
+ * The options of `sendUserOperation`.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface SendUserOperationOptions {
+  readonly account: SmartAccount
+  readonly calls: ReadonlyArray<
+    { readonly to: Address; readonly value?: bigint | undefined; readonly data?: Hex | undefined }
+  >
+  readonly sponsor?: Sponsor | undefined
+  /** `"auto"` (the default) signs one when a 7702 account's owner is not delegated to its implementation yet. */
+  readonly authorization?: "auto" | SignedAuthorization | undefined
+  /** Resolve with a reverted operation's receipt instead of failing with `UserOperationReverted`. */
+  readonly allowFailure?: boolean | undefined
+  /**
+   * Fixed gas limits. With `callGasLimit`, `verificationGasLimit` and `preVerificationGas` nothing is estimated, so an
+   * operation whose call reverts is still sent (estimation refuses it).
+   */
+  readonly gas?:
+    | {
+      readonly callGasLimit?: bigint | undefined
+      readonly verificationGasLimit?: bigint | undefined
+      readonly preVerificationGas?: bigint | undefined
+      readonly paymasterVerificationGasLimit?: bigint | undefined
+      readonly paymasterPostOpGasLimit?: bigint | undefined
+    }
+    | undefined
+}
+
+/**
+ * A sent user operation: its hash and its receipt.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface SentUserOperation {
+  readonly hash: Hash
+  readonly receipt: UserOperationReceipt
+}
+
+type CallOptions = { readonly signal?: AbortSignal | undefined }
 
 /**
  * The bundler `aa` started on a chain (Promise form).
@@ -189,16 +318,38 @@ export interface AaPaymasterPromise extends Omit<AaPaymaster, "setPolicy"> {
  * @category models
  * @since 0.0.1
  */
-export interface AaContribution extends Module.Contribution {
+export interface AaContribution<A extends AccountId = AccountId> extends Module.Contribution {
   readonly effect: {
     /** `undefined` with `bundler: "none"`. */
     readonly bundler: AaBundler | undefined
     /** `undefined` with `paymaster: false`. */
     readonly paymaster: AaPaymaster | undefined
+    readonly accounts: AccountHelpers<A, "effect">
+    /**
+     * Sends a user operation and waits for its receipt: signs the EIP-7702 authorization a 7702 account still needs,
+     * flushes the bundler, and fails with `UserOperationReverted` when the call reverted (unless `allowFailure`).
+     */
+    readonly sendUserOperation: (
+      options: SendUserOperationOptions
+    ) => Effect.Effect<SentUserOperation, DevnetError.DevnetError>
+    /**
+     * Deploys an account with a plain transaction: a factory account by its factory call, as the EntryPoint's
+     * SenderCreator makes it; a 7702 account by a delegation from devnet's relayer. `undefined` when it already is.
+     */
+    readonly deploy: (account: SmartAccount) => Effect.Effect<TransactionReceipt | undefined, DevnetError.DevnetError>
+    /** Tops every paymaster's deposit up to its initial amount when below its threshold, in storage. */
+    readonly upkeep: Effect.Effect<void, DevnetError.DevnetError>
   }
   readonly promise: {
     readonly bundler: AaBundlerPromise | undefined
     readonly paymaster: AaPaymasterPromise | undefined
+    readonly accounts: AccountHelpers<A, "promise">
+    readonly sendUserOperation: (
+      options: SendUserOperationOptions,
+      callOptions?: CallOptions
+    ) => Promise<SentUserOperation>
+    readonly deploy: (account: SmartAccount, callOptions?: CallOptions) => Promise<TransactionReceipt | undefined>
+    readonly upkeep: (callOptions?: CallOptions) => Promise<void>
   }
   readonly services: never
 }
@@ -346,7 +497,7 @@ export const aa: {
     const A extends AccountId = "simple" | "simple7702"
   >(
     options: AaOptions<Chains, V, A> & Compatible<NoInfer<V>, NoInfer<A>>
-  ): SetupModule.SetupModule<"aa", Data<V>, {}, never, Chains, never, never, AaContribution>
+  ): SetupModule.SetupModule<"aa", Data<V>, {}, never, Chains, never, never, AaContribution<A>>
   readonly ref: SetupModule.Ref<"aa", Data, {}>
 } = Object.assign(
   (options: AaOptions<string, EntryPointVersion, AccountId>) => {

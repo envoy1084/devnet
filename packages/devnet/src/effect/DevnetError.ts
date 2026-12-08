@@ -825,6 +825,33 @@ export class UserOperationFailed extends Data.TaggedError("UserOperationFailed")
 }
 
 /**
+ * A user operation was included, but its call reverted: the EntryPoint emitted `UserOperationEvent` with
+ * `success: false`. `reason` is the revert data, `decoded` its error by name when an ABI devnet knows declares it.
+ *
+ * @see {@link DevnetError} for the wrapper that carries this reason
+ *
+ * @stability unstable
+ * @category reasons
+ * @since 0.0.1
+ */
+export class UserOperationReverted extends Data.TaggedError("UserOperationReverted")<{
+  readonly userOpHash: string
+  readonly transactionHash?: string | undefined
+  readonly reason?: string | undefined
+  readonly decoded?: string | undefined
+}> {
+  /**
+   * Names the user operation and its decoded error, or its revert data.
+   *
+   * @since 0.0.1
+   */
+  override get message(): string {
+    const why = this.decoded ?? this.reason
+    return `user operation ${this.userOpHash} reverted${why === undefined || why === "0x" ? "" : `: ${why}`}`
+  }
+}
+
+/**
  * A bundler failed an operation devnet asked of it, such as restarting after a revert.
  *
  * @see {@link DevnetError} for the wrapper that carries this reason
@@ -1096,6 +1123,7 @@ export type Reason =
   | ClockBackwards
   | FundingFailed
   | UserOperationFailed
+  | UserOperationReverted
   | BundlerFailed
   | RelayFailed
   | ContainerFailed

@@ -77,7 +77,13 @@
   "peerDependencies": {
     "@effect/platform-node": "^4.2.0",
     "effect": "^4.2.0",
-    "viem": ">=2.58.4 <3.0.0"
+    "viem": ">=2.58.4 <3.0.0",
+    "permissionless": "^0.5.2"
+  },
+  "peerDependenciesMeta": {
+    "permissionless": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",
