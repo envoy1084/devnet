@@ -36,13 +36,14 @@ describe("devnetTest fixtures", () => {
 })
 
 describe("DevnetTest with the plugin", () => {
-  it("attaches to the slot, isolates through the control channel and annotates failing effects", async () => {
+  it("attaches to the slot, isolates and snapshots through the control channel and annotates failing effects", async () => {
     const { records, tests } = await runFixture("effect")
     const record = (name: string) => records.find((entry) => entry.test === name)!
     const failed = tests.find((test) => test.name === "fails")!
 
     assert.strictEqual(record("effect-writes").rpcUrl, record("effect-writes").slotUrl)
     assert.strictEqual(record("effect-reads").holder, "0")
+    assert.deepInclude(record("effect-snapshots"), { reverted: "0", dropped: "SnapshotNotFound", reset: "0" })
     assert.strictEqual(failed.state, "fail")
     assert.include(failed.annotations.find((annotation) => annotation.type === "devnet")?.message, "eth_blockNumber")
   })

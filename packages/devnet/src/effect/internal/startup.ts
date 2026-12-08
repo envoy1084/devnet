@@ -16,6 +16,7 @@ import * as DevnetError from "../DevnetError.ts"
 import * as Isolation from "../Isolation.ts"
 import * as Source from "../Source.ts"
 import * as Tempo from "../Tempo.ts"
+import { AttachedIsolation } from "./attachedIsolation.ts"
 import { attachChain } from "./chainAttach.ts"
 import { makeClock } from "./chainClock.ts"
 import { type RunningChain, startChain } from "./chainHandle.ts"
@@ -452,6 +453,7 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
   const store = mode._tag === "attach" || engineChain !== undefined
     ? undefined
     : yield* makeStore({ devnet: identifier, registry, chains: storeChains })
+  const attached = mode._tag === "attach" ? yield* AttachedIsolation : undefined
   const isolationOf = (method: string) =>
     store === undefined
       ? Effect.fail(unsupportedIsolation(identifier, method, mode._tag === "attach" ? undefined : engineChain))
@@ -520,9 +522,13 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
         { discard: true }
       ),
     isolation: registry,
-    snapshot: isolationOf("snapshot") ?? store!.take(),
-    revert: (snapshot: SnapshotValue) => isolationOf("revert") ?? store!.revert(snapshot),
-    reset: isolationOf("reset") ?? store!.reset,
+    ...(attached?._tag === "Owner"
+      ? { snapshot: attached.snapshot, revert: attached.revert, reset: attached.reset }
+      : {
+        snapshot: isolationOf("snapshot") ?? store!.take(),
+        revert: (snapshot: SnapshotValue) => isolationOf("revert") ?? store!.revert(snapshot),
+        reset: isolationOf("reset") ?? store!.reset
+      }),
     clock: makeClock(
       names.map((name) => ({
         name,

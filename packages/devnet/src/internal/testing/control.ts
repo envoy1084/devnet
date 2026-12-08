@@ -100,7 +100,8 @@ export const serveControl = (
 }
 
 /**
- * Calls the control channel from a worker; rejects with the server's message when the call fails.
+ * Calls the control channel from a worker; rejects with the server's message when the call fails, and the reason tag
+ * of a `DevnetError` (`{ tag }`) as the rejection's `cause`.
  *
  * @internal
  */
@@ -119,8 +120,10 @@ export const callControl = async <M extends keyof ControlCalls>(
   if (!response.ok) throw new Error(`devnet: the control channel refused ${method} (HTTP ${response.status})`)
   const reply = await response.json() as {
     readonly result?: ControlCalls[M]["result"]
-    readonly error?: { readonly message: string }
+    readonly error?: { readonly message: string; readonly data?: unknown }
   }
-  if (reply.error !== undefined) throw new Error(`devnet: ${method} failed: ${reply.error.message}`)
+  if (reply.error !== undefined) {
+    throw new Error(`devnet: ${method} failed: ${reply.error.message}`, { cause: reply.error.data })
+  }
   return reply.result as ControlCalls[M]["result"]
 }

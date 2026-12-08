@@ -3,8 +3,12 @@
  *
  * @since 0.0.1
  */
+import * as Effect from "effect/Effect"
+
+import * as DevnetError from "../../effect/DevnetError.ts"
+import type { OwnerIsolation } from "../../effect/internal/attachedIsolation.ts"
 import type { SnapshotValue } from "../../effect/internal/snapshotStore.ts"
-import { callControl } from "./control.ts"
+import { callControl, type ControlCalls } from "./control.ts"
 
 /**
  * A slot's control channel and number.
@@ -18,6 +22,12 @@ export interface SlotControl {
 }
 
 const missing = (error: unknown) => error instanceof Error && error.message.includes("no snapshot")
+
+// The reason tag the slot owner failed with, when it was a `DevnetError`.
+const reasonTag = (error: unknown) =>
+  error instanceof Error && typeof error.cause === "object" && error.cause !== null && "tag" in error.cause
+    ? error.cause.tag
+    : undefined
 
 /**
  * Snapshots the slot and returns what reverts to the snapshot and releases it. When the test reset the slot to its
@@ -80,4 +90,45 @@ export const slotHandle = <H extends object>(handle: H, control: SlotControl): H
       return typeof value === "function" ? value.bind(target) : value
     }
   })
+}
+
+/**
+ * The isolation of a devnet attached to a slot: every snapshot, revert and reset is done by the process that owns the
+ * slot, through the control channel, so `Snapshot.take` and the handle's own isolation work in a worker.
+ *
+ * @internal
+ */
+export const slotIsolation = (control: SlotControl, devnet: string): OwnerIsolation => {
+  const call = <M extends keyof ControlCalls>(
+    method: M,
+    params: ControlCalls[M]["params"],
+    operation: "Snapshot" | "Revert" | "Reset",
+    id?: string
+  ) =>
+    Effect.tryPromise({
+      try: (signal) => callControl(control, method, params, signal),
+      catch: (error) =>
+        new DevnetError.DevnetError({
+          module: "Snapshot",
+          method: operation.toLowerCase(),
+          reason: id !== undefined && (missing(error) || reasonTag(error) === "SnapshotNotFound")
+            ? new DevnetError.SnapshotNotFound({ chain: devnet, id })
+            : new DevnetError.IsolationFailed({
+              participant: `slot ${control.slot}`,
+              operation,
+              detail: error instanceof Error ? error.message : String(error),
+              cause: error
+            })
+        })
+    })
+  return {
+    _tag: "Owner",
+    snapshot: Effect.map(
+      call("devnet_snapshot", { slot: control.slot }, "Snapshot"),
+      ({ id }) => snapshotValue(devnet, id)
+    ),
+    revert: (snapshot) =>
+      Effect.asVoid(call("devnet_revert", { slot: control.slot, id: snapshot.id }, "Revert", snapshot.id)),
+    reset: Effect.asVoid(call("devnet_baseline", { slot: control.slot }, "Reset"))
+  }
 }

@@ -39,9 +39,10 @@ import { inject } from "vitest"
 import * as Accounts from "../effect/Accounts.ts"
 import * as Devnet from "../effect/Devnet.ts"
 import * as DevnetError from "../effect/DevnetError.ts"
+import { AttachedIsolation } from "../effect/internal/attachedIsolation.ts"
 import { buildReport, cursorOf } from "../internal/testing/attachments.ts"
-import { callControl } from "../internal/testing/control.ts"
 import { decodeDescriptor, pickSlot } from "../internal/testing/descriptor.ts"
+import { slotIsolation, snapshotSlot } from "../internal/testing/slotHandle.ts"
 import { effectBody, wrapTest } from "../internal/testing/wrapTest.ts"
 import { nodePlatform } from "../promise/internal/platform.ts"
 
@@ -87,6 +88,11 @@ const unsupported = (capability: string, engine: string) =>
  * The worker's devnet: its slot's devnet when devnet's global setup runs (attached, nothing starts), otherwise a
  * devnet started in the worker.
  *
+ * **Details**
+ *
+ * On a slot, `Snapshot.take`, `revert` and `reset` are done by the main process, which owns the slot, so they cover
+ * every participant there (bundler mempools, paymaster policies, modules).
+ *
  * @stability unstable
  * @category layers
  * @since 0.0.1
@@ -105,13 +111,11 @@ export const attach = <const D extends Devnet.Devnet.Any>(
     const descriptor = decodeDescriptor(provided)
     const slot = pickSlot(descriptor, process.env.VITEST_POOL_ID)
     if (Result.isFailure(slot)) return Layer.effectContext(Effect.fail(slot.failure))
+    const control = { ...descriptor.control, slot: slot.success.poolId }
     return Devnet.layerAttach(config, slot.success.manifest).pipe(
       Layer.provide(NodeServices.layer),
-      register(config, {
-        session: descriptor.session,
-        control: { ...descriptor.control, slot: slot.success.poolId },
-        logFile: slot.success.logFile
-      })
+      Layer.provide(Layer.succeed(AttachedIsolation, slotIsolation(control, config.identifier))),
+      register(config, { session: descriptor.session, control, logFile: slot.success.logFile })
     )
   })) as never
 
@@ -176,10 +180,9 @@ export const isolated = <const D extends Devnet.Devnet.Any>(
           Effect.orDie(handle.revert(snapshot))
         )
       } else {
-        const { id } = yield* Effect.promise(() => callControl(control, "devnet_snapshot", { slot: control.slot }))
-        yield* Effect.addFinalizer(() =>
-          Effect.promise(() => callControl(control, "devnet_revert", { slot: control.slot, id, release: true }))
-        )
+        // A test that resets the slot drops this snapshot too: reverting then resets again, to the baseline.
+        const revert = yield* Effect.promise(() => snapshotSlot(control))
+        yield* Effect.addFinalizer(() => Effect.promise(revert))
       }
       const fund = options?.fund
       return yield* Accounts.derive(config, `${info.session} > ${process.env.VITEST_POOL_ID ?? "0"} > ${accounts++}`, {
