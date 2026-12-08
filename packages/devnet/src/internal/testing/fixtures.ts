@@ -6,6 +6,9 @@
  */
 import * as Result from "effect/Result"
 import * as Crypto from "node:crypto"
+import * as Fs from "node:fs"
+import * as Os from "node:os"
+import * as Path from "node:path"
 import type { PrivateKeyAccount } from "viem/accounts"
 import { inject, test as base } from "vitest"
 
@@ -16,6 +19,7 @@ import type { DevnetHandle } from "../../effect/internal/surface.ts"
 import { createDevnet } from "../../promise/createDevnet.ts"
 import { attachDevnet, isolatedDevnet } from "../../promise/internal/attach.ts"
 import { decodeDescriptor, pickSlot } from "../../vitest/descriptor.ts"
+import { buildReport, type Cursor, cursorOf } from "./attachments.ts"
 import { callControl } from "./control.ts"
 
 /**
@@ -25,6 +29,7 @@ import { callControl } from "./control.ts"
  */
 export interface FixtureOptions {
   readonly isolation?: "snapshot" | "none" | undefined
+  readonly attachments?: "on-failure" | "always" | "never" | undefined
   readonly fund?: { readonly native?: bigint | undefined; readonly feeToken?: bigint | undefined } | undefined
 }
 
@@ -51,6 +56,10 @@ interface Worker {
   readonly session: string
   /** The slot's control channel; `undefined` for a devnet the worker started itself. */
   readonly control: { readonly url: string; readonly token: string; readonly slot: number } | undefined
+  /** The slot's log file; a devnet of the worker's own has none (its logs stay in the worker). */
+  readonly logFile: string | undefined
+  /** Where reports of failures outside a test's body are written. */
+  readonly reportsDir: string
   leased: boolean
 }
 
@@ -68,22 +77,88 @@ const startWorker = async (config: Devnet.Devnet.Any, mode: "slot" | "file"): Pr
   if (provided === undefined) {
     // No devnet plugin: the worker starts a devnet of its own.
     const handle = await createDevnet(config as never, { handleSignals: false })
-    return { handle: handle as never, session: Crypto.randomUUID(), control: undefined, leased: false }
+    return {
+      handle: handle as never,
+      session: Crypto.randomUUID(),
+      control: undefined,
+      logFile: undefined,
+      reportsDir: Path.join(Os.tmpdir(), "devnet-vitest-reports"),
+      leased: false
+    }
   }
   const descriptor = decodeDescriptor(provided)
   const slot = pickSlot(descriptor, process.env.VITEST_POOL_ID)
   if (Result.isFailure(slot)) throw slot.failure
   if (mode === "file") {
     const handle = await isolatedDevnet(config, slot.success.manifest, { handleSignals: false })
-    return { handle: handle as never, session: descriptor.session, control: undefined, leased: false }
+    return {
+      handle: handle as never,
+      session: descriptor.session,
+      control: undefined,
+      logFile: undefined,
+      reportsDir: descriptor.reportsDir,
+      leased: false
+    }
   }
   const handle = await attachDevnet(config, slot.success.manifest)
   return {
     handle: handle as never,
     session: descriptor.session,
     control: { ...descriptor.control, slot: slot.success.poolId },
+    logFile: slot.success.logFile,
+    reportsDir: descriptor.reportsDir,
     leased: false
   }
+}
+
+interface ActiveTest {
+  readonly worker: Worker
+  readonly cursor: Cursor
+  reported: boolean
+}
+
+// The tests running in this worker, by task id: where each began, for its report.
+const active = new Map<string, ActiveTest>()
+
+const chainsOf = (worker: Worker) =>
+  Object.values((worker.handle as unknown as { readonly chains: Record<string, unknown> }).chains) as Parameters<
+    typeof cursorOf
+  >[0]
+
+const reportOf = (test: ActiveTest, error: unknown) =>
+  buildReport({ error, chains: chainsOf(test.worker), cursor: test.cursor, logFile: test.worker.logFile })
+
+/**
+ * Attaches the devnet report to a test from inside its body; once per test.
+ *
+ * @internal
+ */
+export const annotateReport = async (
+  context: {
+    readonly task: { readonly id: string }
+    readonly annotate: (message: string, type?: string) => Promise<unknown>
+  },
+  error: unknown
+): Promise<void> => {
+  const test = active.get(context.task.id)
+  if (test === undefined || test.reported) return
+  test.reported = true
+  await context.annotate(await reportOf(test, error), "devnet")
+}
+
+// A failure outside the body (a hook, the revert) cannot be annotated: its report goes to a file.
+const writeReport = async (
+  test: ActiveTest,
+  task: TaskLike & { readonly result?: { readonly errors?: ReadonlyArray<unknown> } }
+) => {
+  const file = Path.join(
+    test.worker.reportsDir,
+    (task.file?.name ?? "unknown").replace(/[^\w.-]+/g, "_"),
+    `${(task.fullName ?? task.name).replace(/[^\w.-]+/g, "_")}.log`
+  )
+  Fs.mkdirSync(Path.dirname(file), { recursive: true })
+  Fs.writeFileSync(file, await reportOf(test, task.result?.errors?.[0]))
+  process.stderr.write(`devnet: the report of "${task.fullName ?? task.name}" is in ${file}\n`)
 }
 
 // Snapshots the worker's devnet and returns what reverts to it.
@@ -98,6 +173,7 @@ const snapshot = async (worker: Worker): Promise<() => Promise<void>> => {
 }
 
 interface TaskLike {
+  readonly id: string
   readonly name: string
   readonly fullName?: string
   readonly concurrent?: boolean | undefined
@@ -113,6 +189,7 @@ interface TaskLike {
  */
 export const makeTest = (config: Devnet.Devnet.Any, options: FixtureOptions, mode: "slot" | "file") => {
   const isolation = options.isolation ?? inject("devnet:options")?.isolation ?? "snapshot"
+  const attachments = options.attachments ?? inject("devnet:options")?.attachments ?? "on-failure"
   const chainFixtures = Object.fromEntries(
     Object.keys(config.chains)
       .filter((name) => !contextKeys.has(name))
@@ -139,10 +216,23 @@ export const makeTest = (config: Devnet.Devnet.Any, options: FixtureOptions, mod
     ],
     devnetIsolation: [
       async (
-        { devnet, task }: { readonly devnet: object; readonly task: TaskLike },
+        { devnet, onTestFailed, onTestFinished, task }: {
+          readonly devnet: object
+          readonly onTestFailed: (handler: (context: { readonly task: TaskLike }) => Promise<void>) => void
+          readonly onTestFinished: (handler: () => void) => void
+          readonly task: TaskLike
+        },
         use: (value: undefined) => Promise<void>
       ) => {
         const worker = workers.get(devnet)!
+        if (attachments !== "never") {
+          const test: ActiveTest = { worker, cursor: cursorOf(chainsOf(worker), worker.logFile), reported: false }
+          active.set(task.id, test)
+          onTestFailed(async ({ task: failed }) => {
+            if (!test.reported) await writeReport(test, failed)
+          })
+          onTestFinished(() => void active.delete(task.id))
+        }
         if (task.concurrent === true || worker.leased) {
           throw unsupported(
             "concurrent tests on one devnet",

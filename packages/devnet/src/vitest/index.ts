@@ -5,14 +5,15 @@
  * @since 0.0.1
  */
 import type { PrivateKeyAccount } from "viem/accounts"
-import type { TestAPI, TestContext } from "vitest"
+import { inject, type TestAPI, type TestContext } from "vitest"
 import type { TestProject } from "vitest/node"
 
 import type * as Devnet from "../effect/Devnet.ts"
 import type { DevnetHandle } from "../effect/internal/surface.ts"
 import type { DevnetTypeError } from "../effect/internal/typeError.ts"
-import { makeTest } from "../internal/testing/fixtures.ts"
+import { annotateReport, makeTest } from "../internal/testing/fixtures.ts"
 import { runSession } from "../internal/testing/project.ts"
+import { wrapTest } from "../internal/testing/wrapTest.ts"
 import type { Descriptor } from "./descriptor.ts"
 import type { DevnetPluginOptions } from "./plugin.ts"
 
@@ -103,6 +104,8 @@ export type DevnetTestAPI<D> = TestAPI<DevnetFixtures<D>> & {
 export interface DevnetTestOptions {
   /** `"snapshot"` reverts every chain and participant after each test (the plugin's setting, else the default). */
   readonly isolation?: "snapshot" | "none" | undefined
+  /** When failing tests get the devnet report (the plugin's setting, else `"on-failure"`). */
+  readonly attachments?: "on-failure" | "always" | "never" | undefined
   /** How each test's account is funded: ether (100 by default) and, on Tempo chains, the fee token. */
   readonly fund?: { readonly native?: bigint | undefined; readonly feeToken?: bigint | undefined } | undefined
 }
@@ -144,4 +147,12 @@ export const devnetTest = <const D extends Devnet.Devnet.Any>(
       Devnet.Devnet.ChainName<D>,
       ContextKey
     >}" is also a key of Vitest's test context; rename the chain`
-  > => Object.assign(makeTest(config, options, "slot"), { isolated: () => makeTest(config, options, "file") }) as never
+  > =>
+  Object.assign(withReports(makeTest(config, options, "slot"), options), {
+    isolated: () => withReports(makeTest(config, options, "file"), options)
+  }) as never
+
+const withReports = <T extends object>(test: T, options: DevnetTestOptions): T => {
+  const attachments = options.attachments ?? inject("devnet:options")?.attachments ?? "on-failure"
+  return attachments === "never" ? test : wrapTest(test, annotateReport, attachments === "always")
+}

@@ -24,6 +24,8 @@ export const Descriptor = Schema.Struct({
   session: Schema.String,
   fingerprint: Schema.String,
   control: Schema.Struct({ url: Schema.String, token: Schema.String }),
+  /** Where workers write reports of failures outside a test's body. */
+  reportsDir: Schema.String,
   /** Slot `i` serves the worker whose `VITEST_POOL_ID` is `i + 1`. */
   slots: Schema.Array(Schema.Struct({
     poolId: Schema.Number,

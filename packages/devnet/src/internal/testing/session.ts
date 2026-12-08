@@ -75,6 +75,7 @@ export const startSession = <D extends Devnet.Devnet.Any>(
         session,
         fingerprint,
         control: { url, token },
+        reportsDir: `${options.logsDir}/reports`,
         slots: slots.map((slot) => ({ poolId: slot.poolId, manifest: slot.manifest, logFile: slot.logFile }))
       }),
       baseline: Effect.suspend(() =>
