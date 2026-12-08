@@ -148,3 +148,55 @@ export class FundingFailedError extends BaseError {
     this.tried = parameters.tried
   }
 }
+
+/**
+ * An artifact that cannot be used: a missing or malformed file, no creation bytecode, or an ABI that no longer matches
+ * the one pinned for it.
+ *
+ * @stability unstable
+ * @category errors
+ * @since 0.0.1
+ */
+export class ArtifactInvalidError extends BaseError {
+  override name = "ArtifactInvalidError"
+  readonly path: string | undefined
+  readonly issue: string
+
+  constructor(
+    parameters: { readonly path?: string | undefined; readonly issue: string; readonly cause?: Error | undefined }
+  ) {
+    super(`The artifact${parameters.path === undefined ? "" : ` ${parameters.path}`} ${parameters.issue}.`, {
+      cause: parameters.cause
+    })
+    this.path = parameters.path
+    this.issue = parameters.issue
+  }
+}
+
+/**
+ * Bytecode that still has library placeholders: the libraries it needs were not given, or a bare library name
+ * matched several.
+ *
+ * @stability unstable
+ * @category errors
+ * @since 0.0.1
+ */
+export class UnlinkedBytecodeError extends BaseError {
+  override name = "UnlinkedBytecodeError"
+  readonly missing: ReadonlyArray<string>
+  readonly ambiguous: ReadonlyArray<string>
+
+  constructor(
+    parameters: { readonly missing: ReadonlyArray<string>; readonly ambiguous?: ReadonlyArray<string> | undefined }
+  ) {
+    const ambiguous = parameters.ambiguous ?? []
+    super("The bytecode needs libraries linked.", {
+      metaMessages: [
+        ...(parameters.missing.length === 0 ? [] : [`Missing: ${parameters.missing.join(", ")}`]),
+        ...(ambiguous.length === 0 ? [] : [`Ambiguous (name them as "File.sol:Library"): ${ambiguous.join(", ")}`])
+      ]
+    })
+    this.missing = parameters.missing
+    this.ambiguous = ambiguous
+  }
+}

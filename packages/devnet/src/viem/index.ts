@@ -109,6 +109,12 @@ export {
    * @category errors
    * @since 0.0.1
    */
+  ArtifactInvalidError,
+  /**
+   * @stability unstable
+   * @category errors
+   * @since 0.0.1
+   */
   ClientClosedError,
   /**
    * @stability unstable
@@ -133,8 +139,59 @@ export {
    * @category errors
    * @since 0.0.1
    */
-  TransactionRevertedError
+  TransactionRevertedError,
+  /**
+   * @stability unstable
+   * @category errors
+   * @since 0.0.1
+   */
+  UnlinkedBytecodeError
 } from "./errors.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type Artifact,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type ImmutableReferences,
+  /**
+   * @stability unstable
+   * @category utils
+   * @since 0.0.1
+   */
+  isLinked,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type Libraries,
+  /**
+   * @stability unstable
+   * @category utils
+   * @since 0.0.1
+   */
+  linkBytecode,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type LinkReferences,
+  /**
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  parseArtifact
+} from "./artifact.ts"
 
 export {
   /**

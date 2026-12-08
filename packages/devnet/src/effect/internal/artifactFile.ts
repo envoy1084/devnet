@@ -6,8 +6,9 @@
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Path from "effect/Path"
-import type { Abi, Hex } from "viem"
 
+import { isLinked, parseArtifact } from "../../viem/artifact.ts"
+import type { ArtifactInvalidError } from "../../viem/errors.ts"
 import * as DevnetError from "../DevnetError.ts"
 import type { Artifact } from "./setupContextTypes.ts"
 
@@ -18,35 +19,26 @@ const invalid = (path: string, contract: string, description: string, cause?: un
     reason: new DevnetError.ArtifactInvalid({ path, contract, description, cause })
   })
 
-const isHex = (value: unknown): value is Hex => typeof value === "string" && /^0x[0-9a-fA-F]*$/.test(value)
-
-const hasLinks = (links: unknown) => typeof links === "object" && links !== null && Object.keys(links).length > 0
-
 /**
- * Reads an artifact's ABI and creation bytecode from its JSON: Foundry's `bytecode.object` or Hardhat's
- * `bytecode` string. Artifacts that need libraries linked are refused.
+ * Reads an artifact's ABI and creation bytecode from its JSON, Foundry's or Hardhat's. Artifacts that need libraries
+ * linked are refused: setup deploys have no libraries to link.
  *
  * @internal
  */
 export const parse = (path: string, contract: string, text: string): Effect.Effect<Artifact, DevnetError.DevnetError> =>
   Effect.gen(function*() {
     const json = yield* Effect.try({
-      try: () => JSON.parse(text) as Record<string, unknown>,
+      try: () => JSON.parse(text) as unknown,
       catch: (cause) => invalid(path, contract, "is not JSON", cause)
     })
-    if (!Array.isArray(json.abi)) return yield* invalid(path, contract, "has no abi")
-    const bytecode = json.bytecode as unknown
-    const object = typeof bytecode === "object" && bytecode !== null
-      ? (bytecode as { readonly object?: unknown }).object
-      : bytecode
-    const links = typeof bytecode === "object" && bytecode !== null
-      ? (bytecode as { readonly linkReferences?: unknown }).linkReferences
-      : json.linkReferences
-    if (hasLinks(links)) return yield* invalid(path, contract, "needs libraries linked, which devnet does not do yet")
-    if (!isHex(object) || object.length <= 2) {
-      return yield* invalid(path, contract, "has no creation bytecode (an interface or abstract contract?)")
+    const artifact = yield* Effect.try({
+      try: () => parseArtifact(json, { path }),
+      catch: (cause) => invalid(path, contract, (cause as ArtifactInvalidError).issue, cause)
+    })
+    if (!isLinked(artifact.bytecode)) {
+      return yield* invalid(path, contract, "needs libraries linked; deploy it with deployArtifact and libraries")
     }
-    return { abi: json.abi as Abi, bytecode: object }
+    return { abi: artifact.abi, bytecode: artifact.bytecode }
   })
 
 const splitContract = (contract: string) => {

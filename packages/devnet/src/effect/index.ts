@@ -27,6 +27,12 @@ export * as AnvilOptions from "./AnvilOptions.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as Artifact from "./Artifact.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Backend from "./Backend.ts"
 
 /**

@@ -15,35 +15,39 @@ const refuseEffect = `data:text/javascript,${
 import { registerHooks } from "node:module"
 registerHooks({
   resolve(specifier, context, next) {
-    if (/^(effect|@effect\\/)/.test(specifier)) throw new Error("devnet/viem loaded " + specifier)
+    if (/^(effect|@effect\\/)/.test(specifier)) throw new Error("loaded " + specifier)
     return next(specifier, context)
   }
 })
 `)
 }`
 
-// `DEVNET_TEST_DIST=1` checks the built entry point (after `pnpm build`) instead of the source.
-const entry = globalThis.process.env["DEVNET_TEST_DIST"] === "1"
-  ? path.join(packageRoot, "dist", "viem", "index.js")
-  : "devnet/viem"
+// `DEVNET_TEST_DIST=1` checks the built entry points (after `pnpm build`) instead of the sources.
+const entryOf = (name: string, built: string) =>
+  globalThis.process.env["DEVNET_TEST_DIST"] === "1" ? path.join(packageRoot, "dist", built) : `devnet/${name}`
 
-describe("devnet/viem", () => {
-  it.live("loads without Effect", () =>
-    Effect.gen(function*() {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-      const child = yield* spawner.spawn(
-        ChildProcess.make(
-          globalThis.process.execPath,
-          ["--import", refuseEffect, "--input-type=module", "-e", `await import(${JSON.stringify(entry)})`],
-          { cwd: packageRoot, forceKillAfter: "1 second" }
+const entries = [["viem", "viem/index.js"], ["artifacts", "artifacts.js"]] as const
+
+describe("Effect-free entry points", () => {
+  for (const [name, built] of entries) {
+    const entry = entryOf(name, built)
+    it.live(`devnet/${name} loads without Effect`, () =>
+      Effect.gen(function*() {
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+        const child = yield* spawner.spawn(
+          ChildProcess.make(
+            globalThis.process.execPath,
+            ["--import", refuseEffect, "--input-type=module", "-e", `await import(${JSON.stringify(entry)})`],
+            { cwd: packageRoot, forceKillAfter: "1 second" }
+          )
         )
-      )
-      const [stderr, exitCode] = yield* Effect.all(
-        [Stream.mkString(Stream.decodeText(child.stderr)), child.exitCode],
-        { concurrency: "unbounded" }
-      )
+        const [stderr, exitCode] = yield* Effect.all(
+          [Stream.mkString(Stream.decodeText(child.stderr)), child.exitCode],
+          { concurrency: "unbounded" }
+        )
 
-      assert.strictEqual(stderr, "")
-      assert.strictEqual(exitCode, 0)
-    }).pipe(Effect.scoped, provideNode))
+        assert.strictEqual(stderr, "")
+        assert.strictEqual(exitCode, 0)
+      }).pipe(Effect.scoped, provideNode))
+  }
 })
