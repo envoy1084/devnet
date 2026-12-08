@@ -5,6 +5,7 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
+import * as path from "node:path"
 
 interface Listed {
   readonly pid: number
@@ -12,7 +13,8 @@ interface Listed {
   readonly command: string
 }
 
-const fixtures = "packages/devnet/test/fixtures/"
+// This checkout's fixtures only: another checkout of the repository (a worktree) runs its own tests.
+const fixtures = `${path.resolve(import.meta.dirname, "..", "fixtures")}/`
 
 // Another project's anvil keeps its live parent; only an orphan (adopted by pid 1) or a fixture of ours is a stray. The
 // bundler tests' Alto and Rundler processes count too.
