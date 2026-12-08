@@ -567,6 +567,84 @@ default), so a half-started chain is never left running.
 
 Windows support is best effort: processes are stopped with `taskkill /T`, and `sweep` only reports.
 
+## Contracts and debugging
+
+### Artifacts and deploys
+
+```ts
+import { loadFoundryArtifact } from "devnet/artifacts"
+import { deployArtifact, deterministicDeploy, etchArtifact } from "devnet/viem"
+
+const vault = await loadFoundryArtifact({ out: "out", contract: "Vault.sol:Vault" }, { abi: vaultAbi })
+const { contract } = await deployArtifact(client, { artifact: vault, args: [usdc], libraries: { MathLib: lib } })
+await devnet.l1.deploy({ artifact: vault, args: [usdc], salt }) // CREATE2, same address everywhere
+```
+
+- `loadFoundryArtifact` / `loadHardhatArtifact` (`devnet/artifacts`, or `Artifact.loadFoundry` /
+  `loadHardhat` as effects) read Foundry and Hardhat 3 artifacts with their link and immutable
+  references. A pinned `abi` types the artifact and is checked against the file: a drift lists what
+  was added and removed. When forge wrote one file per compiler, pass `solc`.
+- `deployArtifact` links libraries (`"File.sol:Lib"`, or a bare name when unique), types constructor
+  arguments (required exactly when the constructor takes them) and returns a viem contract instance.
+  With `salt` it deploys through the deterministic deployer (`deterministicDeploy`, idempotent:
+  code already there is kept); `predictAddress` gives either address. `etchArtifact` writes runtime
+  code without a constructor and refuses immutables unless `immutables: "zero"`.
+- Chains have `deploy` and `label` (both APIs).
+
+### Labels and decoding
+
+Every deploy, module contract and `label(client, { address, label, abi })` lands in the chain's ABI
+registry, so reverts, logs and traces name contracts without passing ABIs around.
+`decodeRevert(error, { client })` walks an error's cause chain to its revert data and decodes it, in
+order: `Error(string)`, `Panic` (with what the code means), the reverting contract's ABI, every
+registered error, ABIs you pass, well-known OpenZeppelin v5 / Solady / EntryPoint errors, then, only
+when you pass `lookup: signatureLookup()`, Sourcify's signature database (cached in memory, or in
+a file with `fileSignatureCache()` from `devnet/artifacts`). `decodeLogs` labels and decodes logs.
+
+### Traces
+
+`traceTransaction` and `traceCall` return the call tree decoded: labels, functions with their
+arguments and results, reverts, events. `formatTrace` prints it like `cast run`:
+
+```
+[31245] Vault::deposit(100)
+├─ [2603] USDC::transferFrom(0xf39F…, 0x5FbD…, 100)
+│  └─ ← [Revert] ERC20InsufficientAllowance(0x5FbD…, 0, 100)
+└─ ← [Revert] ERC20InsufficientAllowance(0x5FbD…, 0, 100)
+```
+
+Devnet clients trace failing calls on their own (`traceOnFailure`): a reverting `eth_call` or
+estimate is traced on the same state, the trace is printed in the error's message and kept on it
+(`getTrace(error)`, `deepestRevert(trace)`), and the error is rethrown with its class unchanged.
+Effect: `Trace.transaction`, `Trace.call`, `Trace.decodeRevert`, `Trace.format`.
+
+### Assertions
+
+`devnet/assert` loads without Effect and works with any test runner; the client comes first:
+
+```ts
+import { anyValue, balancesHaveChanged, emitWithArgs, revertWithCustomErrorWithArgs } from "devnet/assert"
+
+await revertWithCustomErrorWithArgs(client, vault.write.withdraw([100n]), vault, "Insufficient", [0n, anyValue])
+await emitWithArgs(client, vault.write.deposit([100n]), vault, "Deposited", { amount: 100n })
+await balancesHaveChanged(client, hash, [{ address: alice, amount: -100n }])
+```
+
+| Hardhat (hardhat-viem-assertions) | devnet/assert                                                                                  |
+| --------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `revert`, `revertWith`            | `revert(client, call)`, `revertWith(client, call, reason)`                                     |
+| `revertWithCustomError[WithArgs]` | same names; a callee's error decodes too                                                       |
+| `emit`, `emitWithArgs`            | same names; arguments by name (any subset) or position, predicates allowed                     |
+| `balancesHaveChanged`             | same name; exact per transaction even in a shared block; fee added back unless `includeFee`    |
+| —                                 | `erc20BalancesHaveChanged` (the transaction alone in its block), `erc20AllowanceIs`            |
+| —                                 | `userOpSucceeded`, `userOpReverted[With\|WithCustomError]`, `userOpSponsored`, `userOpEmitted` |
+
+A call may be a promise or a function returning one; a transaction a hash, a receipt or a `send`
+result. A failure throws `DevnetAssertionError` with the deepest failing frame of the trace.
+User-operation assertions read the EntryPoint's events from the chain (v0.6–v0.9), and
+`userOpEmitted` only sees the operation's own events, not those of others in its bundle. Effect:
+`Assert.<same name>(chain, …)`, where a failed assertion is a defect and the call may be an effect.
+
 ## Errors
 
 Every devnet failure is a `DevnetError` with a tagged `reason`, such as `BinaryNotFound`,

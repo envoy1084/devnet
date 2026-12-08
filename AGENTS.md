@@ -278,6 +278,13 @@ Add a changeset for every change a consumer of a published package can observe.
   the paymaster (`paymaster/`) and one server per chain, and builds the outputs (`outputs.ts`) for
   both handles. Its tests use real accounts from the module itself, sponsored where they can, and
   isolate each test with `Snapshot.take` / `revert`.
+- Contract debugging lives in the Effect-free viem layer: artifacts (`src/viem/artifact.ts`, one parser for
+  Foundry and Hardhat; `src/artifacts.ts` reads files), deploys (`actions/deploy.ts`), decoding
+  (`decode.ts`, `signatures.ts`) and traces (`actions/tracing.ts`, `internal/traceOnFailure.ts`), all
+  naming contracts through the transport's ABI registry. `devnet/assert` (`src/assert.ts`,
+  `src/internal/assert/`) must load without Effect (`test/viem/effectFree.test.ts`); `Assert`, `Trace`
+  and `Artifact` in `devnet/effect` wrap them. Clients that run simulations meant to revert (the dev
+  bundler) use a transport without `traceOnFailure`.
 - The Promise API (`src/promise/`) is a facade over the Effect core; every Promise surface follows
   these rules:
   1. A member is a one-liner over `run(state, method, effect, options)` (`promise/internal/runtime.ts`),
