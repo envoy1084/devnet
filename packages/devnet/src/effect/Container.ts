@@ -11,30 +11,35 @@
  * @stability experimental
  * @since 0.0.1
  */
-import * as Deferred from "effect/Deferred"
-import * as Duration from "effect/Duration"
+import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import type * as FileSystem from "effect/FileSystem"
 import { dual } from "effect/Function"
-import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import type * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import type * as Path from "effect/Path"
 import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
 import type * as Redacted from "effect/Redacted"
-import * as Schedule from "effect/Schedule"
 import type * as Scope from "effect/Scope"
 import type * as Types from "effect/Types"
 
 import * as Backend from "./Backend.ts"
-import * as DevnetError from "./DevnetError.ts"
+import type * as DevnetError from "./DevnetError.ts"
 import * as Docker from "./Docker.ts"
 import { makeBackend, makeSidecar } from "./internal/docker/containerBackend.ts"
 import { engines, nitroArgs, tempoNodeArgs } from "./internal/docker/engines.ts"
 import * as Images from "./internal/docker/images.ts"
-import { lastOutput, launch } from "./internal/docker/launch.ts"
-import * as Logs from "./Logs.ts"
+import { runContainer } from "./internal/docker/run.ts"
+import {
+  isDatabaseName,
+  otterscanImage,
+  postgresDatabases,
+  postgresImage,
+  postgresParticipant
+} from "./internal/docker/services.ts"
+import type * as Isolation from "./Isolation.ts"
+import type * as Logs from "./Logs.ts"
 import type * as Ports from "./Ports.ts"
 import * as Checks from "./Readiness.ts"
 import * as Sidecar from "./Sidecar.ts"
@@ -265,154 +270,6 @@ export const log = (pattern: RegExp): Readiness => strategy("Check", Checks.logL
 export const all = <P extends string>(...strategies: ReadonlyArray<Readiness<P>>): Readiness<P> =>
   strategy("All", undefined, strategies)
 
-const nanos = (input: Duration.Input | undefined) =>
-  input === undefined ? undefined : Duration.toMillis(Duration.fromInputUnsafe(input)) * 1_000_000
-
-const containerFailure = (
-  self: Container,
-  fields: Omit<ConstructorParameters<typeof DevnetError.ContainerFailed>[0], "image">
-) =>
-  new DevnetError.DevnetError({
-    module: "Container",
-    method: "run",
-    reason: new DevnetError.ContainerFailed({ ...fields, image: self.image })
-  })
-
-const completes = (self: Readiness<string>): boolean =>
-  self._tag === "Completed" || (self._tag === "All" && self.strategies.some(completes))
-
-const compile = (
-  self: Readiness<string>,
-  context: {
-    readonly container: Container
-    readonly docker: Docker.Docker["Service"]
-    readonly id: string
-    readonly exit: Deferred.Deferred<number, DevnetError.DevnetError>
-  }
-): Checks.Readiness => {
-  switch (self._tag) {
-    case "Check":
-      return self.check!
-    case "All": {
-      const [first, ...rest] = self.strategies.map((inner) => compile(inner, context))
-      return first === undefined ? Checks.custom("started", () => Effect.void) : Checks.all(first, ...rest)
-    }
-    case "Completed":
-      return Checks.custom(
-        "completed",
-        () =>
-          Effect.flatMap(Deferred.await(context.exit), (exitCode) =>
-            exitCode === 0 ? Effect.void : Effect.flatMap(
-              lastOutput(context.docker, context.id),
-              (logs) =>
-                Effect.fail(
-                  containerFailure(context.container, { phase: "exited", container: context.id, exitCode, logs })
-                )
-            ))
-      )
-    case "Healthy":
-      return Checks.custom("healthy", () =>
-        context.docker.inspectContainer(context.id).pipe(
-          Effect.map((inspected) => inspected.State.Health?.Status ?? "none"),
-          Effect.repeat({ until: (status) => status !== "starting", schedule: Schedule.spaced("100 millis") }),
-          Effect.flatMap((status) =>
-            status === "healthy" ?
-              Effect.void :
-              Effect.flatMap(lastOutput(context.docker, context.id), (logs) =>
-                Effect.fail(containerFailure(context.container, {
-                  phase: "unhealthy",
-                  container: context.id,
-                  logs,
-                  detail: status === "none" ? "it has no health check" : "its health check failed"
-                })))
-          )
-        ))
-  }
-}
-
-const runImpl = Effect.fnUntraced(function*<Ports extends string>(self: Container<Ports>) {
-  const docker = yield* Docker.Docker
-  const portNames = Object.keys(self.ports) as Array<Ports>
-  const readiness = self.readiness ?? (self.healthcheck === undefined ? all() : healthy)
-  const oneShot = completes(readiness)
-  const launched = yield* launch(docker, {
-    ...self,
-    oneShot,
-    command: self.command,
-    ports: Object.fromEntries(portNames.map((name) => [name, { container: self.ports[name] }])),
-    healthcheck: self.healthcheck === undefined ? undefined : {
-      Test: self.healthcheck.test,
-      Interval: nanos(self.healthcheck.interval),
-      Timeout: nanos(self.healthcheck.timeout),
-      Retries: self.healthcheck.retries,
-      StartPeriod: nanos(self.healthcheck.startPeriod)
-    }
-  })
-
-  const logs = yield* Logs.make({ source: self.name })
-  yield* Effect.forkScoped(
-    Docker.intoLogs(logs, docker.logs(launched.id, { follow: true })).pipe(
-      Effect.catchCause((cause) => Effect.logWarning(`devnet: reading the output of ${self.name} failed`, cause))
-    )
-  )
-  const exit = yield* Deferred.make<number, DevnetError.DevnetError>()
-  // Detached, not scoped: the wait ends when teardown stops the container, after the scope interrupted its fibers.
-  yield* Effect.forkDetach(
-    Effect.flatMap(Effect.exit(docker.waitContainer(launched.id)), (done) => Deferred.done(exit, done))
-  )
-
-  const urls = Object.fromEntries(portNames.map((name) => [name, `http://127.0.0.1:${launched.ports[name]}`]))
-  const target: Checks.Target = {
-    process: self.name,
-    chain: undefined,
-    logs,
-    endpoint: (name) =>
-      urls[name] === undefined
-        ? Effect.fail(containerFailure(self, {
-          phase: "readiness",
-          container: launched.id,
-          logs: [],
-          detail: `the readiness check reads port "${name}", which the container does not declare`
-        }))
-        : Effect.succeed(urls[name]),
-    // A one-shot job is expected to exit: its own check reads the exit code.
-    exited: oneShot ? Effect.never : Effect.map(
-      Effect.orElseSucceed(Deferred.await(exit), () => -1),
-      (exitCode) => ({ pid: undefined, exitCode, signal: undefined })
-    )
-  }
-  yield* Checks.run(compile(readiness, { container: self, docker, id: launched.id, exit }), target, {
-    timeout: self.startupTimeout ?? "60 seconds"
-  }).pipe(
-    Effect.provide(FetchHttpClient.layer),
-    Effect.catchReason(
-      "DevnetError",
-      "ProcessCrashed",
-      (reason) =>
-        Effect.flatMap(lastOutput(docker, launched.id), (logs) =>
-          Effect.fail(containerFailure(self, {
-            phase: "exited",
-            container: launched.id,
-            exitCode: reason.exitCode,
-            logs
-          })))
-    )
-  )
-
-  return {
-    id: launched.id,
-    name: self.name,
-    ports: Object.fromEntries(portNames.map((name) => [name, {
-      host: "127.0.0.1",
-      port: launched.ports[name]!,
-      url: urls[name]!
-    }])),
-    internal: Object.fromEntries(portNames.map((name) => [name, `http://${self.name}:${self.ports[name]}`])),
-    logs,
-    exited: Deferred.await(exit)
-  } as Handle<Ports>
-})
-
 /**
  * Runs a container in the current scope and waits until it is ready.
  *
@@ -450,7 +307,7 @@ export const run: {
   <Ports extends string>(
     self: Container<Ports>
   ): Effect.Effect<Handle<Ports>, DevnetError.DevnetError, Docker.Docker | Scope.Scope>
-} = dual((args) => isContainer(args[0]), runImpl)
+} = dual((args) => isContainer(args[0]), (self: Container<string>) => runContainer(self))
 
 /**
  * Runs a chain's anvil in a container (Foundry's image, pinned) instead of a local process.
@@ -588,6 +445,119 @@ export const nitroDevnode = (options?: NitroDevnodeOptions): Backend.Ref => ({
  * @since 0.0.1
  */
 export const rundlerImage: string = Images.rundler
+
+/**
+ * The options of `postgres`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.0.1
+ */
+export interface PostgresOptions {
+  /** The image; the pinned `postgres:17-alpine` by default. */
+  readonly image?: string | undefined
+  /** The database created at start; `"devnet"` by default. Lowercase letters, digits and `_`. */
+  readonly database?: string | undefined
+  /** The container's name in logs and labels, and its alias in a stack; `"postgres"` by default. */
+  readonly name?: string | undefined
+}
+
+/**
+ * A Postgres server for tests: its data on tmpfs, a random password, ready once `pg_isready` passes.
+ *
+ * **Details**
+ *
+ * The URL is `postgres://postgres:<password>@127.0.0.1:<port>/<database>` from the handle's `postgres` port and the
+ * declaration's `password`. In a stack enabled in a devnet (`Stack.module`), the database is isolated per test:
+ * a snapshot copies it into a template database and a revert recreates it from there.
+ *
+ * **Example** (A database per test run)
+ *
+ * ```ts
+ * import { Container } from "devnet/effect"
+ *
+ * const db = Container.postgres({ database: "app" })
+ * ```
+ *
+ * @stability experimental
+ * @category services
+ * @since 0.0.1
+ */
+export const postgres = (options?: PostgresOptions): Container<"postgres"> & { readonly password: string } => {
+  const database = options?.database ?? "devnet"
+  if (!isDatabaseName(database)) throw new Error(`devnet: postgres database "${database}" must match [a-z_][a-z0-9_]*`)
+  const password = crypto.randomUUID().replaceAll("-", "")
+  const container = Object.assign(
+    make({
+      name: options?.name ?? "postgres",
+      image: options?.image ?? postgresImage,
+      env: { POSTGRES_PASSWORD: password, POSTGRES_DB: database },
+      ports: { postgres: 5432 },
+      tmpfs: { "/var/lib/postgresql/data": "rw" },
+      healthcheck: {
+        test: ["CMD-SHELL", `pg_isready -U postgres -d ${database} -h 127.0.0.1`],
+        interval: "200 millis",
+        retries: 150
+      }
+    }),
+    { password }
+  )
+  postgresDatabases.set(container, { database })
+  return container
+}
+
+/**
+ * An isolation participant for a running Postgres from `postgres`: register it with the devnet's isolation
+ * registry to restore the database with the chains.
+ *
+ * @stability experimental
+ * @category services
+ * @since 0.0.1
+ */
+export const isolatePostgres = (
+  handle: Handle<"postgres">,
+  options?: { readonly database?: string | undefined; readonly chains?: ReadonlyArray<string> | undefined }
+): Effect.Effect<Isolation.Participant, never, Docker.Docker> =>
+  Docker.Docker.use((docker) =>
+    Effect.succeed(postgresParticipant(docker, {
+      identifier: `postgres/${handle.name}`,
+      chains: options?.chains ?? [],
+      container: handle.id,
+      database: options?.database ?? "devnet"
+    }))
+  )
+
+/**
+ * Otterscan, the block explorer, pointed at a chain's JSON-RPC URL on this host (it runs in the browser, so the
+ * host's URL is the one it needs). It serves on its `http` port.
+ *
+ * **Example** (An explorer for a chain)
+ *
+ * ```ts
+ * import { Container } from "devnet/effect"
+ *
+ * declare const rpcUrl: string
+ *
+ * const explorer = Container.otterscan({ rpcUrl })
+ * ```
+ *
+ * @stability experimental
+ * @category services
+ * @since 0.0.1
+ */
+export const otterscan = (options: {
+  readonly rpcUrl: string
+  readonly image?: string | undefined
+  readonly name?: string | undefined
+}): Container<"http"> =>
+  make({
+    name: options.name ?? "otterscan",
+    image: options.image ?? otterscanImage,
+    ports: { http: 80 },
+    // The image writes `config.json` from this at start.
+    env: { OTTERSCAN_CONFIG: JSON.stringify({ erigonURL: options.rpcUrl }) },
+    readiness: http("http")
+  })
 
 /**
  * A `Backend` that starts the chains whose declaration asks for a container (`Container.anvil()`,

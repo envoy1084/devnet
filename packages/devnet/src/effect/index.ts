@@ -192,6 +192,12 @@ export * as Snapshot from "./Snapshot.ts"
 export * as Source from "./Source.ts"
 
 /**
+ * @stability experimental
+ * @since 0.0.1
+ */
+export * as Stack from "./Stack.ts"
+
+/**
  * @stability unstable
  * @since 0.0.1
  */
