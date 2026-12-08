@@ -73,6 +73,12 @@
       }
     },
     {
+      "files": ["packages/devnet/test/fixtures/vitest/**"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
       "files": ["packages/devnet/src/viem/**"],
       "rules": {
         "no-restricted-imports": [

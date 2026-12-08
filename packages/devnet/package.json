@@ -33,6 +33,7 @@
     ".": "./src/index.ts",
     "./effect": "./src/effect/index.ts",
     "./viem": "./src/viem/index.ts",
+    "./vitest": "./src/vitest/index.ts",
     "./*": "./src/*.ts",
     "./internal/*": null,
     "./effect/internal/*": null,
@@ -40,7 +41,8 @@
     "./modules/internal/*": null,
     "./index": null,
     "./effect/index": null,
-    "./viem/index": null
+    "./viem/index": null,
+    "./vitest/index": null
   },
   "files": [
     "src/**/*.ts",
@@ -61,6 +63,7 @@
       ".": "./dist/index.js",
       "./effect": "./dist/effect/index.js",
       "./viem": "./dist/viem/index.js",
+      "./vitest": "./dist/vitest/index.js",
       "./*": "./dist/*.js",
       "./internal/*": null,
       "./effect/internal/*": null,
@@ -68,7 +71,8 @@
       "./modules/internal/*": null,
       "./index": null,
       "./effect/index": null,
-      "./viem/index": null
+      "./viem/index": null,
+      "./vitest/index": null
     }
   },
   "scripts": {
@@ -78,10 +82,18 @@
     "@effect/platform-node": "^4.2.0",
     "effect": "^4.2.0",
     "viem": ">=2.58.4 <3.0.0",
-    "permissionless": "^0.5.2"
+    "permissionless": "^0.5.2",
+    "vitest": "^5.1.0",
+    "@effect/vitest": "^4.2.0"
   },
   "peerDependenciesMeta": {
     "permissionless": {
+      "optional": true
+    },
+    "vitest": {
+      "optional": true
+    },
+    "@effect/vitest": {
       "optional": true
     }
   },

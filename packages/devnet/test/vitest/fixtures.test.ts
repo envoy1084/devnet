@@ -1,0 +1,34 @@
+import { assert, describe, it } from "@effect/vitest"
+
+import { runFixture } from "./fixtures.test-utils.ts"
+
+describe("devnetTest fixtures", () => {
+  it("isolates tests, funds an account per test, refuses concurrency and gives isolated files their own devnet", async () => {
+    const { records, tests } = await runFixture("isolation")
+    const byTest = (name: string) => records.find((record) => record.test === name)!
+    const state = (name: string) => tests.find((test) => test.name === name)
+
+    assert.strictEqual(state("writes")?.state, "pass")
+    assert.strictEqual(state("reads")?.state, "pass")
+    assert.strictEqual(byTest("reads").holder, "0")
+    assert.notStrictEqual(byTest("writes").account, byTest("reads").account)
+    assert.strictEqual(byTest("writes").funded, (10n ** 20n).toString())
+    assert.strictEqual(byTest("writes").block, "0")
+
+    const concurrent = [state("concurrent one"), state("concurrent two")]
+    assert.isTrue(concurrent.every((test) => test?.state === "fail"))
+    assert.include(concurrent[0]!.errors[0], "one at a time")
+
+    assert.strictEqual(byTest("none").kept, "7")
+    assert.strictEqual(state("gets a devnet of its own")?.state, "pass")
+    assert.notStrictEqual(byTest("private").rpcUrl, byTest("private").slotUrl)
+  })
+
+  it("starts a devnet in each worker when there is no plugin", async () => {
+    const { records, tests } = await runFixture("standalone")
+
+    assert.deepStrictEqual(tests.map((test) => test.state), ["pass", "pass"])
+    assert.isNull(records.find((record) => record.test === "standalone")!.descriptor)
+    assert.strictEqual(records.find((record) => record.test === "standalone-isolated")!.holder, "0")
+  })
+})

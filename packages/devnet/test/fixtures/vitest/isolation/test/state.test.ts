@@ -1,0 +1,28 @@
+import { devnetTest } from "devnet/vitest"
+
+import Fixture from "../../devnet.ts"
+import { holder, write } from "../../write.ts"
+
+const test = devnetTest(Fixture)
+
+test("writes", async ({ l1, account }) => {
+  await l1.setBalance({ address: holder, value: 5n })
+  write({
+    test: "writes",
+    account: account.address,
+    funded: await l1.client.getBalance({ address: account.address }),
+    block: await l1.client.getBlockNumber()
+  })
+})
+
+test("reads", async ({ l1, account }) => {
+  write({ test: "reads", account: account.address, holder: await l1.client.getBalance({ address: holder }) })
+})
+
+test.concurrent("concurrent one", async ({ l1 }) => {
+  await l1.client.getBlockNumber()
+})
+
+test.concurrent("concurrent two", async ({ l1 }) => {
+  await l1.client.getBlockNumber()
+})

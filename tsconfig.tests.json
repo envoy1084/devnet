@@ -35,6 +35,9 @@
       "devnet/viem": [
         "./packages/devnet/src/viem/index.ts"
       ],
+      "devnet/vitest": [
+        "./packages/devnet/src/vitest/index.ts"
+      ],
       "devnet/*": [
         "./packages/devnet/src/*.ts"
       ]
