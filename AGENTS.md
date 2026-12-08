@@ -36,6 +36,7 @@ Dependencies point inward: apps depend on packages, packages never depend on app
 | `pnpm check:dist` | Type-check the built declarations like a consumer                   |
 | `pnpm pack:check` | Pack each package and check it with publint and attw                |
 | `pnpm changeset`  | Record a change to a published package                              |
+| `pnpm stress`     | The Vitest fixture suite twice at once, `--repeats 20`, shuffled    |
 
 `pnpm typecheck:tsc` runs the official `tsc` and is for CI. Agents use `pnpm typecheck`.
 
@@ -50,6 +51,7 @@ Use the narrowest validation that covers the change, then `pnpm check` before pu
 | Type-level behaviour           | `pnpm test:types <file>`, `pnpm typecheck`                                   |
 | TSDoc examples                 | `pnpm test:docs <file>`, `pnpm docs:check`                                   |
 | Exports, `package.json`, build | `pnpm build`, `pnpm check:dist`, `pnpm pack:check`                           |
+| `devnet/vitest` or slots       | Also `pnpm test packages/devnet/test/vitest`, then `pnpm stress`             |
 | Docs only                      | `pnpm format`                                                                |
 
 Report every command you could not run.

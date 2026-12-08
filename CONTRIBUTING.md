@@ -61,6 +61,12 @@ checking and tests before a push.
 Each package keeps its tests in `test/`, written with `@effect/vitest`. Packages export their
 source during development, so tests need no build.
 
+### Stress gate
+
+`pnpm stress` runs the Vitest fixture suite in `packages/devnet/test/fixtures/vitest/stress` twice
+at once with `--repeats 20 --sequence.shuffle` and fails on any failure (CI runs it too). Timings
+are reported, never asserted. A failure there is a bug to fix, never a retry.
+
 ### Preset fork smoke tests
 
 `packages/devnet/test/effect/presets.test.ts` can fork each live chain of `Family.presets`

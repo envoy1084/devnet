@@ -704,6 +704,103 @@ User-operation assertions read the EntryPoint's events from the chain (v0.6–v0
 `userOpEmitted` only sees the operation's own events, not those of others in its bundle. Effect:
 `Assert.<same name>(chain, …)`, where a failed assertion is a defect and the call may be an effect.
 
+## Testing with Vitest
+
+`devnet/vitest` runs one devnet per Vitest worker, started before any worker exists, and gives
+each test a clean devnet and an account of its own.
+
+```ts
+// vitest.config.ts
+import { devnet } from "devnet/vitest/plugin"
+import { defineConfig } from "vitest/config"
+
+export default defineConfig({ plugins: [devnet({ config: "./test/devnet.ts" })] })
+```
+
+```ts
+// test/vault.test.ts
+import { devnetTest } from "devnet/vitest"
+import Local from "./devnet.ts"
+
+const test = devnetTest(Local)
+
+test("deposits", async ({ app, account }) => {
+  await app.send({ account, to: vault, data })
+})
+```
+
+```
+main process (global setup)                  worker (VITEST_POOL_ID = n)
+  slot n: anvil, modules, baseline     ◀──    attaches to slot n's nodes (nothing starts)
+  control channel (127.0.0.1, token)   ◀──    per test: snapshot → test → revert
+```
+
+- **Slots and budget.** The plugin starts `min(slots, maxWorkers)` devnets and lowers `maxWorkers` to
+  match, so every worker has one. `slots` defaults to the worker budget:
+  `floor((cores − reserve) / (1 + Σ chain cost))`, with 0.5 per local chain and 0.75 per fork, one
+  core reserved (11 cores and one chain: 6 slots). `budget: { cores, reserve }` changes the inputs.
+- **Isolation.** Every test runs between a snapshot and a revert of the whole slot: chains, bundler
+  mempools, paymaster policies, Tempo sponsors and modules. The process that owns the slot does it,
+  over a local control channel. `devnet.isolate()`, `snapshot()`, `revert()` and `reset()` work
+  inside a test the same way. `isolation: "none"` (plugin or `devnetTest`) turns it off.
+- **One test at a time per slot.** Tests on a slot share its nodes, so `test.concurrent` fails at
+  once with `Unsupported` instead of corrupting another test's state. Parallelism comes from slots.
+- **Accounts.** `account` is a fresh key per test, repeat and retry, funded without a transaction on
+  every chain (`devnetTest(config, { fund: { native, feeToken } })`). Chains are fixtures too
+  (`{ app }`); a chain named like a context key (`task`, `expect`, …) is a type error.
+- **Files of their own.** `test.isolated()` gives a file a private devnet, started from the slot's
+  baseline, for tests that move time far ahead or reorganise blocks.
+- **Failure reports.** A failing test gets a `devnet` annotation: the decoded revert, the deepest
+  reverting frame of its trace, the slot's log lines and the JSON-RPC calls since the test began,
+  with remote URLs reduced to their host. A failure outside the body (a hook) is written to
+  `<logsDir>/reports/` and its path printed. `attachments: "always" | "never"` changes when.
+- **Watch mode.** A rerun reverts every slot to its baseline; a changed declaration rebuilds the slots.
+- **Without the plugin** each worker starts a devnet of its own. A config that lists its global
+  setup files uses `export const setup = setupDevnet(config)` from `devnet/vitest` instead of the
+  plugin.
+
+### Testing with @effect/vitest
+
+```ts
+import { DevnetTest } from "devnet/vitest/effect"
+
+DevnetTest.layer(Local)("vault", (it) => {
+  it.layer(DevnetTest.isolated(Local), { buildPerTest: true })((it) => {
+    it.effect("deposits", () =>
+      Effect.gen(function*() {
+        const app = yield* Devnet.chain(Local, "app")
+        const account = yield* DevnetTest.TestAccount
+        yield* app.send({ account, to: vault, data })
+      }))
+  })
+})
+```
+
+`DevnetTest.layer` attaches to the worker's slot (or starts a devnet in the worker) and sets
+`excludeTestServices: true`: under `TestClock`, waits on the nodes would never end. Chain time is the
+devnet's own (`ChainClock`). `isolated` snapshots and reverts around each test and provides
+`TestAccount`; `file` gives a block a devnet of its own; failing `it.effect` tests carry the same
+report (`annotateOnFailure` does it by hand).
+
+### Stress-testing your suite
+
+Run the suite with `vitest run --repeats 20 --sequence.shuffle`, two processes at once, to find
+tests that depend on order or timing. A flake report should include the failing test's `devnet`
+annotation and the slot log. This repository runs its own fixture suite that way (`pnpm stress`).
+
+### Troubleshooting
+
+- _"a worker with VITEST_POOL_ID n … set test.maxWorkers"_: more workers than slots, usually a
+  second Vitest project; give it its own plugin or raise `slots`.
+- _"the manifest … was produced from a different declaration"_: the worker imported another
+  declaration than the plugin's `config`; restart the run.
+- A `structuredClone` error at startup: a module's data holds values that cannot cross to workers
+  (functions, class instances).
+- Several Vitest projects each start their own slots: cores are shared, so lower `slots` per
+  project.
+- Module servers (the dev bundler and paymaster of `aa`) are started again in each worker that
+  attaches, so their state is the worker's own and is not reverted between tests yet.
+
 ## Errors
 
 Every devnet failure is a `DevnetError` with a tagged `reason`, such as `BinaryNotFound`,
