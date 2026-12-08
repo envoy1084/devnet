@@ -77,6 +77,8 @@ export type DeployArtifactParameters<abi extends Abi> =
  */
 export interface DeployArtifactReturnType<abi extends Abi, client extends Client> {
   readonly address: Address
+  /** The artifact's ABI, so the result can stand for the contract in assertions. */
+  readonly abi: abi
   readonly hash: Hash | undefined
   readonly receipt: TransactionReceipt | undefined
   readonly contract: GetContractReturnType<abi, client>
@@ -219,7 +221,13 @@ export async function deployArtifact<
       account: parameters.account,
       gas: parameters.gas
     })
-    return { address, hash, receipt: undefined, contract: getContract({ address, abi: artifact.abi, client }) }
+    return {
+      address,
+      abi: artifact.abi,
+      hash,
+      receipt: undefined,
+      contract: getContract({ address, abi: artifact.abi, client })
+    }
   }
   const { hash, receipt } = await send(client, {
     account: parameters.account,
@@ -229,7 +237,7 @@ export async function deployArtifact<
   })
   const address = receipt.contractAddress!
   register(client, address, artifact, label)
-  return { address, hash, receipt, contract: getContract({ address, abi: artifact.abi, client }) }
+  return { address, abi: artifact.abi, hash, receipt, contract: getContract({ address, abi: artifact.abi, client }) }
 }
 
 /**

@@ -136,6 +136,12 @@ export {
   FundingFailedError,
   /**
    * @stability unstable
+   * @category errors
+   * @since 0.0.1
+   */
+  MultipleTransactionsInBlockError,
+  /**
+   * @stability unstable
    * @category models
    * @since 0.0.1
    */

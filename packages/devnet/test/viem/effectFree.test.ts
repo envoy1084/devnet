@@ -26,7 +26,7 @@ registerHooks({
 const entryOf = (name: string, built: string) =>
   globalThis.process.env["DEVNET_TEST_DIST"] === "1" ? path.join(packageRoot, "dist", built) : `devnet/${name}`
 
-const entries = [["viem", "viem/index.js"], ["artifacts", "artifacts.js"]] as const
+const entries = [["viem", "viem/index.js"], ["artifacts", "artifacts.js"], ["assert", "assert.js"]] as const
 
 describe("Effect-free entry points", () => {
   for (const [name, built] of entries) {

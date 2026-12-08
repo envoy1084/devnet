@@ -242,3 +242,27 @@ export class TraceUnavailableError extends BaseError {
     this.method = parameters.method
   }
 }
+
+/**
+ * A block-level reading of a transaction's effect is not possible: other transactions share its block.
+ *
+ * @stability unstable
+ * @category errors
+ * @since 0.0.1
+ */
+export class MultipleTransactionsInBlockError extends BaseError {
+  override name = "MultipleTransactionsInBlockError"
+  readonly blockNumber: bigint
+  readonly count: number
+
+  constructor(parameters: { readonly blockNumber: bigint; readonly count: number }) {
+    super(
+      `Block ${parameters.blockNumber} has ${parameters.count} transactions; the change of one cannot be read alone.`,
+      {
+        metaMessages: ["Send the transaction alone in its block, or assert on its Transfer events."]
+      }
+    )
+    this.blockNumber = parameters.blockNumber
+    this.count = parameters.count
+  }
+}
