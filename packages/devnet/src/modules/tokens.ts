@@ -34,6 +34,7 @@ import { fundErc20 } from "../viem/actions/fundErc20.ts"
 import { impersonate } from "../viem/actions/impersonation.ts"
 import { send } from "../viem/actions/send.ts"
 import { request } from "../viem/internal/request.ts"
+import { serial } from "./internal/serial.ts"
 import { mockErc20 } from "./internal/tokens/bytecode.ts"
 import { allowanceSlot, balanceSlot, totalSupplySlot } from "./internal/tokens/slots.ts"
 
@@ -133,24 +134,11 @@ const isAdopted = (spec: Specs[string]): spec is { readonly address: string; rea
 
 const word = (value: bigint) => numberToHex(value, { size: 32 })
 
-// A mock's writes are read-modify-write (`totalSupply`), so one token's helper calls run one at a time.
-const queues = new WeakMap<object, Map<string, Promise<unknown>>>()
-const serial = <A>(client: Client, token: Address, f: () => Promise<A>): Promise<A> => {
-  let queue = queues.get(client)
-  if (queue === undefined) {
-    queue = new Map()
-    queues.set(client, queue)
-  }
-  const key = token.toLowerCase()
-  const result = (queue.get(key) ?? Promise.resolve()).then(f, f)
-  queue.set(key, result.catch(() => undefined))
-  return result
-}
-
 const makeApi = (client: Client, specs: Specs, data: Record<string, unknown>): Api<string> => {
   const tokens = data as Record<string, { readonly address: Address }> & {
     readonly decimals: Readonly<Record<string, number>>
   }
+  // A mock's writes are read-modify-write (`totalSupply`), so one token's helper calls run one at a time.
   const each = async (amounts: Amounts<string>, f: (key: string, token: Address, amount: bigint) => Promise<void>) => {
     for (const [key, amount] of Object.entries(amounts)) {
       if (amount === undefined) continue
