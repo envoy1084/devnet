@@ -7,12 +7,11 @@ import { Transaction } from "viem/tempo"
 // viem's distance of a generated `validBefore`; anvil accepts up to 300 seconds past the block's timestamp.
 const expiringNonceExpiry = BigInt(270)
 
+// viem's hook returns `undefined` when it has nothing to retry after a failed fill.
 type Hook = (
   request: Record<string, unknown>,
   context: { readonly client: { request: (args: never) => Promise<unknown> } }
-) => Promise<
-  Record<string, unknown>
->
+) => Promise<Record<string, unknown> | undefined>
 
 /**
  * A Tempo chain whose expiring nonces are valid on chain time: viem dates a generated `validBefore` from the wall
@@ -37,6 +36,7 @@ export const withChainTime = <const chain extends Chain>(chain: chain): chain =>
     }
     const given = request.validBefore
     const prepared = await prepare(request, context)
+    if (prepared === undefined) return prepared
     if (given === undefined && prepared.nonceKey === maxUint256 && prepared.validBefore !== undefined) {
       const block = await context.client.request(
         { method: "eth_getBlockByNumber", params: ["latest", false] } as never
