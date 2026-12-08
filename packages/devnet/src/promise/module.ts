@@ -53,6 +53,24 @@ export const module = Internal.module
  * form is part of the cache key, with `identifier` and `version`. The factory's `ref` names the module in another
  * module's `dependsOn`.
  *
+ * **Example** (Options decoded where the module is enabled)
+ *
+ * ```ts import.meta.vitest
+ * import { Schema } from "effect"
+ * import { defineModule } from "devnet"
+ *
+ * const token = defineModule({
+ *   name: "token",
+ *   identifier: "example/token",
+ *   version: "1.0.0",
+ *   options: Schema.Struct({ symbol: Schema.String }),
+ *   setup: async (_ctx, options) => ({ symbol: options.symbol })
+ * })
+ *
+ * token({ chains: ["l1"], symbol: "USDC" }).name // => "token"
+ * token.ref.name // => "token"
+ * ```
+ *
  * @stability unstable
  * @category constructors
  * @since 0.0.1

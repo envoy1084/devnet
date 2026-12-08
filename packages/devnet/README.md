@@ -151,6 +151,69 @@ Every member is the Effect API behind a Promise:
 | `devnet.manifest()`                            | `Devnet.describe(D)`                              |
 | `devnet.stop()`                                | closing the layer's scope                         |
 
+## Modules
+
+A **setup module** prepares chain state with ordinary code: `setup` runs once on each chain it lists and
+returns data; `expose` turns the data into helpers. The outputs appear on the chains the module lists:
+
+```ts
+import { createDevnet, defineDevnet, ethereum, module } from "devnet"
+
+const tokens = module({
+  name: "tokens",
+  chains: ["l1", "app"],
+  setup: async (ctx) => ({
+    USDC: await ctx.deploy({ label: "USDC", artifact: await ctx.artifact.foundry({ contract: "Token" }) })
+  })
+})
+
+const vault = module({
+  name: "vault",
+  chains: ["app"],
+  dependsOn: [tokens],
+  setup: async (ctx) => ({
+    vault: await ctx.deploy({ label: "vault", artifact: Vault, args: [ctx.modules.tokens.USDC.address, owner] }),
+    fee: 30n
+  }),
+  expose: (ctx, data) => ({ totalAssets: () => data.vault.read.totalAssets() })
+})
+
+await using devnet = await createDevnet(
+  defineDevnet({ chains: { l1: ethereum(), app: ethereum() }, modules: [tokens, vault] })
+)
+await devnet.app.vault.totalAssets() // a helper
+await devnet.app.contracts.vault.read.fee() // every labelled contract, as a viem contract
+devnet.app.vault.fee // the data itself
+```
+
+- **Determinism.** `deploy` uses CREATE2 with a salt from the module's name and the label, so an address
+  never moves when another module is added (`salt: "none"` deploys with CREATE from the module's own
+  deployer, `ctx.accounts.deployer`). Under CREATE2, `msg.sender` in a constructor is the CREATE2
+  factory: pass owners explicitly. Sends default to the deployer and are serialised per sender, so
+  `Promise.all` in a setup never races a nonce. Setup runs with automine on and the chain's mining mode
+  back afterwards; `ctx.clock` is chain time, and before the baseline every chain catches up with the
+  latest one.
+- **Data** must be JSON-safe (bigints and contract references allowed): it is cached with the chain's
+  state and sent to workers. A function, a `Date` or a `Map` fails with the path (`data.at is a Date`).
+  Contract labels are unique per chain. Helpers take precedence over data fields of the same name.
+- **expose** runs in every process that uses the devnet, so it reads and never writes. Helpers may
+  return Promises or effects; the Effect handle runs Promise helpers as effects (`DevnetError` on
+  rejection) and the Promise handle runs Effect helpers as Promises.
+- **Reusable modules**: `defineModule({ name, identifier, version, options: Schema, setup, expose })`
+  returns a factory (`tokens({ chains: ["app"], symbols: ["USDC"] })`) whose options are decoded where
+  it is called, and a `ref` for `dependsOn`; `optional(ref)` marks a dependency that may be missing.
+  Effect: `SetupModule.make` and `SetupModule.define` (whose `start` half runs a process in every
+  devnet that starts, like a process module).
+- **Caching.** Each module on each chain is a layer of state in `.devnet/cache`, keyed by the layer
+  before it, the module's identifier, name, `version` (for an inline module, the text of `setup`) and
+  options, the chain's declaration and the anvil version; the files setup read (artifacts,
+  `ctx.readFile`) are checked again on every run. The second run starts from the cache and runs no
+  setup; editing one module rebuilds it and the layers after it. `DEVNET_CACHE=frozen` (CI, with the
+  cache restored) fails on a missing or stale layer instead of building; `off` disables it. Forks
+  are cached only with a pinned `blockNumber`, and keyed by chain id and block, never by URL.
+- **Workers** (`layerAttach`, `attachDevnet`) and isolated devnets load the modules' data from the
+  manifest and run `expose`; they never run setup.
+
 ## Isolation
 
 A devnet takes a **baseline** snapshot once it is ready (after its modules and `Isolation.OnReady`

@@ -247,6 +247,13 @@ Add a changeset for every change a consumer of a published package can observe.
   forked from the layer scope after its predecessors finish, so teardown order follows dependencies
   without bookkeeping; a chain's node lives in its own child scope so `restart` can replace it.
   Assert ordering through `StartupObserver` events, never timing.
+- Setup modules (`internal/setupModule.ts` declarations, `setupContext.ts`, `setupPipeline.ts`,
+  `moduleCache.ts`) run in a `setup:<chain>` startup node after the chain: in dependency order,
+  through the layered cache, with automine on. Their data is stored encoded (`moduleData.ts`) in the
+  manifest and the cache, and every process rebuilds outputs from it with `expose`; workers and
+  isolated devnets never run setup. Tests that start setup modules run with `DEVNET_CACHE=off`
+  (the devnet project's env) unless they provide `SetupModule.CacheMode` and a temporary
+  `SetupModule.CacheDirectory`.
 - The Promise API (`src/promise/`) is a facade over the Effect core; every Promise surface follows
   these rules:
   1. A member is a one-liner over `run(state, method, effect, options)` (`promise/internal/runtime.ts`),
