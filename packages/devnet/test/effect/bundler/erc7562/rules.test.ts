@@ -6,9 +6,10 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import { entryPoint07Address, formatUserOperationRequest } from "viem/account-abstraction"
+import { privateKeyToAccount } from "viem/accounts"
 
 import { anvilServices } from "../../../anvil.test-utils.ts"
-import { aaContracts } from "../bundler.test-utils.ts"
+import { aaContracts, entryPointAddress, signedOperation, simpleAccount } from "../bundler.test-utils.ts"
 import { type Case, cases } from "./cases.ts"
 import { caseName, deployProbes, operationFor } from "./probes.ts"
 
@@ -46,6 +47,20 @@ describe("ERC-7562 rules", () => {
           }).pipe(Effect.scoped),
         { timeout: 180_000 }
       )
+
+      it.effect("v0.6 operations name their factory from initCode", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(Local, "l1")
+          const bundler = yield* DevBundler.make({ rpc: l1, validation: "full", bundling: "manual", http: false })
+          const op = yield* l1.use(async (client) => {
+            const account = await simpleAccount(client, "0.6", privateKeyToAccount(`0x${"06".repeat(32)}`))
+            return signedOperation(account, "0.6", l1.chainId, { to: account.address })
+          })
+          const report = yield* DevBundler.validate(bundler, op, { entryPoint: entryPointAddress("0.6") })
+
+          assert.deepStrictEqual(report.entities.map((entity) => entity.role), ["account", "factory"])
+          assert.deepStrictEqual(report.violations, [])
+        }).pipe(Effect.scoped))
 
       it.effect(
         "eth_sendUserOperation in full mode answers with the violation's code and message",

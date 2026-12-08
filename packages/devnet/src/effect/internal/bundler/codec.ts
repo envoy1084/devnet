@@ -159,3 +159,25 @@ export const nonceOf = (op: Operation) => ({
   key: op.nonce >> BigInt(64),
   sequence: op.nonce & ((BigInt(1) << BigInt(64)) - BigInt(1))
 })
+
+const addressIn = (data: Hex | null | undefined): Hex | undefined =>
+  data === undefined || data === null || data.length < 42 ? undefined : (data.slice(0, 42).toLowerCase() as Hex)
+
+/**
+ * An op's factory, lowercase: `factory` (v0.7+) or the head of `initCode` (v0.6).
+ *
+ * @internal
+ */
+export const factoryOf = (op: Operation): Hex | undefined =>
+  addressIn((op as { readonly factory?: Hex | null }).factory ?? (op as { readonly initCode?: Hex }).initCode)
+
+/**
+ * An op's paymaster, lowercase: `paymaster` (v0.7+) or the head of `paymasterAndData` (v0.6).
+ *
+ * @internal
+ */
+export const paymasterOf = (op: Operation): Hex | undefined =>
+  addressIn(
+    (op as { readonly paymaster?: Hex | null }).paymaster ??
+      (op as { readonly paymasterAndData?: Hex }).paymasterAndData
+  )

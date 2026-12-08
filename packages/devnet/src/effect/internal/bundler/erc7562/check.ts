@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect"
 import { type Client, getAddress, type Hex, numberToHex } from "viem"
 
 import type { ValidationReport, Violation } from "../../../DevBundler.ts"
-import type { Operation } from "../codec.ts"
+import { factoryOf, type Operation, paymasterOf } from "../codec.ts"
 import type { EntryPoint } from "../entryPoints.ts"
 import type { BundlerRpcError } from "../errors.ts"
 import { request } from "../node.ts"
@@ -106,10 +106,8 @@ export const checkValidation = (
       status: raw.reverted ? "reverted" : "success",
       data: raw.output
     })
-    const factory = op.factory === undefined || op.factory === null ? undefined : op.factory.toLowerCase() as Hex
-    const paymaster = op.paymaster === undefined || op.paymaster === null
-      ? undefined
-      : op.paymaster.toLowerCase() as Hex
+    const factory = factoryOf(op)
+    const paymaster = paymasterOf(op)
     const staked = {
       account: isStaked(result.senderInfo, compliance),
       factory: factory !== undefined && isStaked(result.factoryInfo, compliance),
