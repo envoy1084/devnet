@@ -2,14 +2,27 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
 import { canonicalJson } from "devnet/effect/internal/fingerprint"
-import { define as defineProcessModule, defineModule } from "devnet/effect/internal/moduleTypes"
+import { define as defineProcessModule } from "devnet/effect/internal/moduleTypes"
+import * as SetupModule from "devnet/effect/SetupModule"
 import * as Source from "devnet/effect/Source"
+import * as Effect from "effect/Effect"
 import * as Redacted from "effect/Redacted"
 
 const sidecar = defineProcessModule()({ name: "sidecar" })
 const needsAa = defineProcessModule()({ name: "bundler", requires: ["aa"] })
-const tokens = defineModule({ name: "tokens", setup: () => ({ data: {} }) as never })
-const vault = defineModule({ name: "vault", dependsOn: [tokens.ref], setup: () => ({ data: {} }) as never })
+const tokens = SetupModule.define()({
+  name: "tokens",
+  identifier: "test/tokens",
+  version: "1",
+  setup: () => Effect.succeed({})
+})
+const vault = SetupModule.define()({
+  name: "vault",
+  identifier: "test/vault",
+  version: "1",
+  dependsOn: [tokens.ref],
+  setup: () => Effect.succeed({})
+})
 
 // Declarations built at run time, so the runtime checks run where the type checks cannot.
 const dynamic = (chains: Record<string, unknown>) => Devnet.make("local").add(chains as never)

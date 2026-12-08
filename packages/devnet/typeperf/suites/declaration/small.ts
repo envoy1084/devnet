@@ -4,7 +4,7 @@ import { base, ethereum } from "devnet/effect/internal/chainConfig"
 import type { Address } from "viem"
 
 import { defineDevnet } from "devnet/effect/internal/declaration"
-import { module } from "devnet/effect/internal/moduleTypes"
+import { module } from "devnet/effect/internal/setupModule"
 import type { DevnetHandle } from "devnet/effect/internal/surface"
 
 import { tokens, vaultAbi } from "../../../typetest/fixtures/standIns.ts"

@@ -147,8 +147,7 @@ export type Rehydrated<T> = T extends ContractRef<infer abi, infer label> ? Cont
  * @category models
  * @since 0.0.1
  */
-export type In<T, Depth extends ReadonlyArray<0> = []> = Depth["length"] extends 6 ? never
-  : T extends ContractRef<Abi, string> ? T
+export type In<T> = T extends ContractRef<Abi, string> ? T
   : T extends string | number | boolean | bigint | null | undefined ? never
-  : T extends ReadonlyArray<infer E> ? In<E, [...Depth, 0]>
-  : { readonly [K in keyof T]-?: In<T[K], [...Depth, 0]> }[keyof T]
+  : T extends ReadonlyArray<infer E> ? In<E>
+  : { readonly [K in keyof T]-?: In<T[K]> }[keyof T]

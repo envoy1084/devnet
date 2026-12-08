@@ -1,6 +1,6 @@
 import { base, ethereum } from "devnet/effect/internal/chainConfig"
 import { defineDevnet } from "devnet/effect/internal/declaration"
-import { module } from "devnet/effect/internal/moduleTypes"
+import { module } from "devnet/effect/internal/setupModule"
 import type { DevnetHandle } from "devnet/effect/internal/surface"
 import { erc20Abi, getContract, type PublicClient, type WalletClient } from "viem"
 

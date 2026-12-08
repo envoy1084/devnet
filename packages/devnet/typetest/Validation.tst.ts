@@ -2,7 +2,7 @@ import { describe, expect, it } from "tstyche"
 
 import { base, ethereum, opStack, tempo } from "devnet/effect/internal/chainConfig"
 import { defineDevnet, make } from "devnet/effect/internal/declaration"
-import { module } from "devnet/effect/internal/moduleTypes"
+import { module } from "devnet/effect/internal/setupModule"
 
 import { app } from "./fixtures/realistic.ts"
 import { aa, canonical, tokens } from "./fixtures/standIns.ts"

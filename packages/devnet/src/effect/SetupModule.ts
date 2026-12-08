@@ -1,0 +1,187 @@
+/**
+ * Setup modules: chain state prepared by code, once per chain, cached, and exposed to every process with types.
+ *
+ * `setup` runs once on each chain the module is enabled on, with a deterministic context (CREATE2 deploys, a deployer
+ * of the module's own, sends serialised per sender, chain time only), and returns JSON-safe data that may hold
+ * `ContractRef`s. `expose` runs in every process that uses the devnet and turns that data into helpers. The outputs
+ * appear at `handle.<chain>.<module>` and, for every labelled contract, at `handle.<chain>.contracts.<label>`.
+ *
+ * Each module on each chain is a cached state layer: a second run starts the chain from the cached state, and
+ * editing a module rebuilds it and the layers after it only.
+ *
+ * @stability unstable
+ * @since 0.0.1
+ */
+import * as Predicate from "effect/Predicate"
+
+import type * as ModuleTypes from "./internal/moduleTypes.ts"
+import type * as ContextTypes from "./internal/setupContextTypes.ts"
+import * as Internal from "./internal/setupModule.ts"
+
+/**
+ * A setup module enabled on some chains.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type SetupModule<
+  Name extends string,
+  Data,
+  Api,
+  Deps extends string,
+  Chains extends string,
+  E = never,
+  R = never,
+  C extends ModuleTypes.Contribution = never
+> = ModuleTypes.SetupModule<Name, Data, Api, Deps, Chains, E, R, C>
+
+/**
+ * Any setup module.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Any = ModuleTypes.AnySetupModule
+
+/**
+ * A module named in `dependsOn`: a module, or a reusable module's `ref`.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Ref<Name extends string = string, Data = any, Api = any> = ModuleTypes.ModuleRef<Name, Data, Api>
+
+/**
+ * A reusable setup module, from `define`: call it with options and chains to get a module.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Factory<
+  Name extends string,
+  Options,
+  Data,
+  Api,
+  Deps extends string,
+  E = never,
+  R = never,
+  C extends ModuleTypes.Contribution = never
+> = Internal.ModuleFactory<Name, Options, Data, Api, Deps, E, R, C>
+
+/**
+ * The context of an Effect `setup`: deploys, sends, chain time and recorded inputs on one chain, as effects.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Context<Modules> = ContextTypes.SetupContext<Modules>
+
+/**
+ * The context of `expose`: the chain, its client, the module's accounts and its dependencies' outputs.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type ExposeContext<Modules> = ContextTypes.ExposeContext<Modules>
+
+/**
+ * A compiled contract: ABI and creation bytecode.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Artifact<abi extends ContextTypes.Artifact["abi"] = ContextTypes.Artifact["abi"]> = ContextTypes.Artifact<
+  abi
+>
+
+/**
+ * A value known at declaration that the module's cache key includes: an artifact, a file path, or a value.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Input = ContextTypes.Input
+
+/**
+ * The outputs of the modules in a `dependsOn` list, by name, as the Effect handle has them.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Outputs<Deps extends ReadonlyArray<Ref>> = ModuleTypes.OutputsOf<Deps, "effect">
+
+/**
+ * Declares an inline setup module whose `setup` is an effect.
+ *
+ * **Details**
+ *
+ * `setup` gets the Effect context and returns its data; failures keep their type as the `cause` of `ModuleFailed`,
+ * and its requirements join the devnet layer's. `expose` gets the rehydrated data and returns helpers, which may
+ * return effects or Promises: each handle gets them in its own style. Without `version`, the cache key includes
+ * the text of `setup`, so editing it rebuilds the module.
+ *
+ * **Gotchas**
+ *
+ * The text of `setup` does not include the functions it calls: after editing one of those, bump `version`.
+ *
+ * **Example** (A module that deploys a contract)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { SetupModule } from "devnet/effect"
+ *
+ * const vault = SetupModule.make({
+ *   name: "vault",
+ *   chains: ["app"],
+ *   setup: (ctx) =>
+ *     Effect.map(ctx.deploy({ label: "vault", artifact: Vault }), (contract) => ({ vault: contract }))
+ * })
+ * ```
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
+ */
+export const make = Internal.make
+
+/**
+ * Defines a reusable setup module: a factory taking its options (decoded with `options`, at the call) and chains.
+ *
+ * **Details**
+ *
+ * `identifier` names the definition globally (`"devnet/tokens"`) and `version` is part of the cache key, so publish
+ * a new version when its setup changes. `start`, when given, runs after setup in every process that starts the
+ * devnet, like a process module's: the fields its instance gives each chain join the module's outputs, typed by `C`.
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
+ */
+export const define = Internal.define
+
+/**
+ * Marks a dependency as optional: on a chain where it is not enabled, `ctx.modules.<name>` is `undefined`.
+ *
+ * @stability unstable
+ * @category combinators
+ * @since 0.0.1
+ */
+export const optional: <R extends Ref>(ref: R) => ModuleTypes.Optional<R> = Internal.optional
+
+/**
+ * Checks whether a value is a setup module.
+ *
+ * @stability unstable
+ * @category guards
+ * @since 0.0.1
+ */
+export const isSetupModule = (u: unknown): u is Any => Predicate.hasProperty(u, "_tag") && u._tag === "SetupModule"

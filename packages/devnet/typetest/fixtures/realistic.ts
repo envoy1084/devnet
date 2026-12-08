@@ -2,7 +2,7 @@ import type { Account } from "viem"
 
 import { base, ethereum, opStack, tempo } from "devnet/effect/internal/chainConfig"
 import { defineDevnet } from "devnet/effect/internal/declaration"
-import { module } from "devnet/effect/internal/moduleTypes"
+import { module } from "devnet/effect/internal/setupModule"
 import { aa, canonical, tokens, vaultAbi } from "./standIns.ts"
 
 export const app = module({

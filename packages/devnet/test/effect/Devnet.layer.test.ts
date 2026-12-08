@@ -1,9 +1,9 @@
 import { assert, describe, it, layer } from "@effect/vitest"
 import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
-import { defineModule } from "devnet/effect/internal/moduleTypes"
 import { StartupObserver } from "devnet/effect/internal/startup"
 import * as Isolation from "devnet/effect/Isolation"
+import * as SetupModule from "devnet/effect/SetupModule"
 import * as Sidecar from "devnet/effect/Sidecar"
 import * as Source from "devnet/effect/Source"
 import * as Effect from "effect/Effect"
@@ -195,7 +195,12 @@ describe("Devnet.layer", () => {
 
   it.live("setup modules are refused until they are supported", () =>
     Effect.gen(function*() {
-      const tokens = defineModule({ name: "tokens", setup: () => ({ data: {} }) as never })
+      const tokens = SetupModule.define()({
+        name: "tokens",
+        identifier: "test/tokens",
+        version: "1",
+        setup: () => Effect.succeed({})
+      })
       class WithSetup extends Devnet.make("setup").add({ l1: Chain.ethereum() }).enable(tokens({ chains: ["l1"] })) {}
       const error = yield* Effect.flip(Effect.scoped(Layer.build(Devnet.layer(WithSetup))))
 

@@ -1,5 +1,5 @@
 import type { CapabilitiesOf, ChainConfig, ChainRecord, FamilyName, OpFamily } from "./chainConfig.ts"
-import type { AnyModule, AnySetupModule, DataOf, DepsOf, ModuleChainsOf, NameOf, RequiresOf } from "./moduleTypes.ts"
+import type { AnyModule, AnySetupModule, DepsOf, LabelsOf, ModuleChainsOf, NameOf, RequiresOf } from "./moduleTypes.ts"
 import type { ReservedChainName, ReservedModuleName } from "./reserved.ts"
 import type { DevnetTypeError } from "./typeError.ts"
 
@@ -67,11 +67,9 @@ type ReservedName<N extends string> = N extends ReservedModuleName
   ? `devnet: module name "${N}" collides with a chain handle member`
   : never
 
-type ContractLabels<M> = DataOf<M> extends { readonly contracts: infer C } ? keyof C & string : never
-
 type LabelClash<Earlier, M, N extends string> = Earlier extends AnySetupModule ? NameOf<Earlier> extends N ? never
   : Extract<ModuleChainsOf<Earlier>, ModuleChainsOf<M>> extends infer C extends string ? [C] extends [never] ? never
-    : Extract<ContractLabels<Earlier>, ContractLabels<M>> extends infer L extends string ? [L] extends [never] ? never
+    : Extract<LabelsOf<Earlier>, LabelsOf<M>> extends infer L extends string ? [L] extends [never] ? never
       : `devnet: contract label "${L}" on chain "${C}" is exported by "${NameOf<Earlier>}" and "${N}"`
     : never
   : never

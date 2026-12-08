@@ -262,6 +262,9 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
           if (instance === undefined) throw new Error(`devnet: module "${name}" is not started`)
           return instance
         },
+        outputs: (name, chain) => {
+          throw new Error(`devnet: module "${name}" has no outputs on chain "${chain}"`)
+        },
         directory: moduleDirectory,
         isolation: registry
       }

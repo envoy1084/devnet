@@ -3,6 +3,7 @@ import type * as Effect from "effect/Effect"
 import type * as Scope from "effect/Scope"
 import type * as Stream from "effect/Stream"
 import type * as Types from "effect/Types"
+import type { Abi } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 import type { base, mainnet } from "viem/chains"
 import type { tempoLocalnet } from "viem/tempo/chains"
@@ -11,6 +12,7 @@ import type * as PromiseTypes from "../../promise/types.ts"
 import type { LocalChain } from "../../viem/chain.ts"
 import type { ClientFor } from "../../viem/client.ts"
 import type * as Chain from "../Chain.ts"
+import type * as ContractRefModule from "../ContractRef.ts"
 import type { DevnetError } from "../DevnetError.ts"
 import type * as Logs from "../Logs.ts"
 import type { DeriveOptions } from "./accounts.ts"
@@ -21,17 +23,17 @@ import type {
   AnyModule,
   AnyProcessModule,
   AnySetupModule,
-  ApiOf,
   ApplyContribution,
   ContributionOf,
   DataOf,
-  Effectify,
+  Mode as ModuleMode,
   ModuleChainsOf,
   NameOf,
   OptionsOf,
+  Output,
   ProcessRequirementsOf,
-  Promisify,
   Rehydrate,
+  SetupContributionOf,
   SetupErrorOf,
   SetupRequirementsOf
 } from "./moduleTypes.ts"
@@ -91,28 +93,27 @@ export type SetupModulesOn<D, K extends string> = Extract<ModulesOn<D, K>, { rea
 /** @since 0.0.1 */
 export type ProcessModulesOn<D, K extends string> = Extract<ModulesOn<D, K>, { readonly _tag: "ProcessModule" }>
 
-type ContractEntries<M> = M extends AnySetupModule
-  ? DataOf<M> extends { readonly contracts: infer C } ?
-    { [L in keyof C & string]: readonly [L, C[L]] }[keyof C & string]
-  : never
-  : never
+type ContractEntries<M> = M extends AnySetupModule ? ContractRefModule.In<DataOf<M>> : never
+
+type LabelOf<R> = R extends ContractRefModule.ContractRef<Abi, infer L> ? string extends L ? never : L : never
 
 /**
- * Every `ContractRef` under a module's `data.contracts` on chain `K`, keyed by label and rehydrated.
+ * Every labelled `ContractRef` in the data of chain `K`'s setup modules, keyed by label and rehydrated.
  *
  * @since 0.0.1
  */
 export type ContractsOf<D, K extends string> = {
-  readonly [E in ContractEntries<SetupModulesOn<D, K>> as E[0]]: Rehydrate<E[1]>
+  readonly [R in ContractEntries<SetupModulesOn<D, K>> as LabelOf<R>]: Rehydrate<R>
 }
 
 /** @since 0.0.1 */
-export type Mode = "promise" | "effect"
+export type Mode = ModuleMode
 
 type SetupSurface<D, K extends string, M extends Mode> = {
   readonly [S in SetupModulesOn<D, K> as NameOf<S>]:
-    & Rehydrate<DataOf<S>>
-    & (M extends "promise" ? Promisify<ApiOf<S>> : Effectify<ApiOf<S>>)
+    & Output<S, M>
+    & ([SetupContributionOf<S>] extends [never] ? unknown
+      : ApplyContribution<SetupContributionOf<S>, IdOf<D>, K, FamilyOf<D, K>, {}>[M])
 }
 
 type ProcessSurface<D, K extends string, M extends Mode> = Types.UnionToIntersection<
@@ -255,7 +256,7 @@ export type ModuleNamesOn<D, K extends string> = NameOf<SetupModulesOn<D, K>>
 export type EffectModuleOutput<D, K extends string, M extends string> = Extract<
   SetupModulesOn<D, K>,
   { readonly name: M }
-> extends infer S ? Rehydrate<DataOf<S>> & Effectify<ApiOf<S>> : never
+> extends infer S ? Output<S, "effect"> : never
 
 /** @since 0.0.1 */
 export type Requirements<D> = SetupRequirementsOf<ModulesOf<D>>
@@ -330,9 +331,13 @@ export interface IsolationServiceId<out Id extends string> {
   readonly "~devnet/Isolation/Service": { readonly devnet: Id }
 }
 
-type ProcessServicesOn<D, K extends string> = ProcessModulesOn<D, K> extends infer P
+type ProcessServicesOn<D, K extends string> = ModulesOn<D, K> extends infer P
   ? P extends AnyProcessModule
     ? ApplyContribution<ContributionOf<P>, IdOf<D>, K, FamilyOf<D, K>, OptionsOf<P>>["services"] extends infer S
+      ? unknown extends S ? never : S
+    : never
+  : P extends AnySetupModule ? [SetupContributionOf<P>] extends [never] ? never
+    : ApplyContribution<SetupContributionOf<P>, IdOf<D>, K, FamilyOf<D, K>, {}>["services"] extends infer S
       ? unknown extends S ? never : S
     : never
   : never

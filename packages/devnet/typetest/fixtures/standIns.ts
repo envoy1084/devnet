@@ -40,10 +40,10 @@ type Instance<abi extends ReadonlyArray<unknown>> = GetContractReturnType<abi, C
 
 export interface CanonicalData {
   readonly contracts: {
-    readonly multicall3: ContractRef<typeof multicall3Abi>
-    readonly permit2: ContractRef<typeof permit2Abi>
-    readonly weth: ContractRef<typeof wethAbi>
-    readonly safeSingletonFactory: ContractRef<typeof singletonFactoryAbi>
+    readonly multicall3: ContractRef<typeof multicall3Abi, "multicall3">
+    readonly permit2: ContractRef<typeof permit2Abi, "permit2">
+    readonly weth: ContractRef<typeof wethAbi, "weth">
+    readonly safeSingletonFactory: ContractRef<typeof singletonFactoryAbi, "safeSingletonFactory">
   }
 }
 
@@ -56,7 +56,7 @@ export interface TokensApi<Symbols extends string> {
 }
 
 export type TokensData<Symbols extends string> = {
-  readonly contracts: { readonly [S in Symbols]: ContractRef<typeof erc20Abi> }
+  readonly contracts: { readonly [S in Symbols]: ContractRef<typeof erc20Abi, S> }
 }
 
 export type TokensOutput<Symbols extends string> =
@@ -93,7 +93,7 @@ export declare const feeds: <
   readonly feeds: Feeds
 }) => SetupModule<
   "feeds",
-  { readonly contracts: { readonly [P in keyof Feeds & string]: ContractRef<typeof aggregatorAbi> } },
+  { readonly contracts: { readonly [P in keyof Feeds & string]: ContractRef<typeof aggregatorAbi, P> } },
   FeedsApi<keyof Feeds & string>,
   never,
   Chains,

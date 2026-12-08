@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect"
 import type { Account, Address } from "viem"
 
 import { chain, defineDevnet, module as moduleService } from "devnet/effect/internal/declaration"
-import { module } from "devnet/effect/internal/moduleTypes"
+import { module } from "devnet/effect/internal/setupModule"
 
 import { aa, canonical, feeds, tokens, vaultAbi } from "../../../typetest/fixtures/standIns.ts"
 

@@ -239,6 +239,60 @@ export {
 
 export {
   /**
+   * Defines a reusable setup module: a factory taking its options and chains.
+   *
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  defineModule,
+  /**
+   * The context of `expose`.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type ExposeContext,
+  /**
+   * Declares a setup module: `setup` prepares each of its chains once, `expose` gives typed helpers.
+   *
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  module,
+  /**
+   * The context of a Promise `setup`.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type ModuleContext,
+  /**
+   * The outputs of the modules in a `dependsOn` list.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type Outputs as ModuleOutputs
+} from "./promise/module.ts"
+
+export {
+  /**
+   * Marks a dependency as optional: `ctx.modules.<name>` is `undefined` where it is not enabled.
+   *
+   * @stability unstable
+   * @category combinators
+   * @since 0.0.1
+   */
+  optional
+} from "./effect/SetupModule.ts"
+
+export {
+  /**
    * A rehydrated contract: viem's contract instance with its label.
    *
    * @stability unstable

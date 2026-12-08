@@ -2,7 +2,7 @@ export * as warmUp from "./baseline.ts"
 
 import { base, ethereum } from "devnet/effect/internal/chainConfig"
 import { defineDevnet } from "devnet/effect/internal/declaration"
-import { module } from "devnet/effect/internal/moduleTypes"
+import { module } from "devnet/effect/internal/setupModule"
 import type { DevnetHandle } from "devnet/effect/internal/surface"
 
 import { compatibilityFallbackHandlerAbi, multiSendAbi, safeAbi, safeProxyFactoryAbi } from "../../abis/safe.ts"
@@ -23,14 +23,14 @@ const group0 = module({
   chains: ["l1", "app"],
   setup: async (ctx) => ({
     contracts: {
-      uniswapV3Factory: ctx.at({ label: "uniswapV3Factory", abi: uniswapV3FactoryAbi, address }),
-      uniswapV3Pool: ctx.at({ label: "uniswapV3Pool", abi: uniswapV3PoolAbi, address }),
-      nonfungiblePositionManager: ctx.at({
+      uniswapV3Factory: await ctx.at({ label: "uniswapV3Factory", abi: uniswapV3FactoryAbi, address }),
+      uniswapV3Pool: await ctx.at({ label: "uniswapV3Pool", abi: uniswapV3PoolAbi, address }),
+      nonfungiblePositionManager: await ctx.at({
         label: "nonfungiblePositionManager",
         abi: nonfungiblePositionManagerAbi,
         address
       }),
-      swapRouter02: ctx.at({ label: "swapRouter02", abi: swapRouter02Abi, address })
+      swapRouter02: await ctx.at({ label: "swapRouter02", abi: swapRouter02Abi, address })
     }
   })
 })
@@ -40,10 +40,10 @@ const group1 = module({
   chains: ["l1", "app"],
   setup: async (ctx) => ({
     contracts: {
-      quoterV2: ctx.at({ label: "quoterV2", abi: quoterV2Abi, address }),
-      poolManager: ctx.at({ label: "poolManager", abi: poolManagerAbi, address }),
-      positionManager: ctx.at({ label: "positionManager", abi: positionManagerAbi, address }),
-      v4Quoter: ctx.at({ label: "v4Quoter", abi: v4QuoterAbi, address })
+      quoterV2: await ctx.at({ label: "quoterV2", abi: quoterV2Abi, address }),
+      poolManager: await ctx.at({ label: "poolManager", abi: poolManagerAbi, address }),
+      positionManager: await ctx.at({ label: "positionManager", abi: positionManagerAbi, address }),
+      v4Quoter: await ctx.at({ label: "v4Quoter", abi: v4QuoterAbi, address })
     }
   })
 })
@@ -53,9 +53,9 @@ const group2 = module({
   chains: ["l1", "app"],
   setup: async (ctx) => ({
     contracts: {
-      stateView: ctx.at({ label: "stateView", abi: stateViewAbi, address }),
-      universalRouter: ctx.at({ label: "universalRouter", abi: universalRouterAbi, address }),
-      safe: ctx.at({ label: "safe", abi: safeAbi, address })
+      stateView: await ctx.at({ label: "stateView", abi: stateViewAbi, address }),
+      universalRouter: await ctx.at({ label: "universalRouter", abi: universalRouterAbi, address }),
+      safe: await ctx.at({ label: "safe", abi: safeAbi, address })
     }
   })
 })
@@ -65,13 +65,13 @@ const group3 = module({
   chains: ["l1", "app"],
   setup: async (ctx) => ({
     contracts: {
-      safeProxyFactory: ctx.at({ label: "safeProxyFactory", abi: safeProxyFactoryAbi, address }),
-      compatibilityFallbackHandler: ctx.at({
+      safeProxyFactory: await ctx.at({ label: "safeProxyFactory", abi: safeProxyFactoryAbi, address }),
+      compatibilityFallbackHandler: await ctx.at({
         label: "compatibilityFallbackHandler",
         abi: compatibilityFallbackHandlerAbi,
         address
       }),
-      multiSend: ctx.at({ label: "multiSend", abi: multiSendAbi, address })
+      multiSend: await ctx.at({ label: "multiSend", abi: multiSendAbi, address })
     }
   })
 })

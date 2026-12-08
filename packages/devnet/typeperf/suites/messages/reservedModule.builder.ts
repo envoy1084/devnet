@@ -1,6 +1,6 @@
 import { base, ethereum, tempo } from "devnet/effect/internal/chainConfig"
 import { make } from "devnet/effect/internal/declaration"
-import { module } from "devnet/effect/internal/moduleTypes"
+import { module } from "devnet/effect/internal/setupModule"
 
 const chains = { l1: ethereum(), app: base({ chainId: 8453 }), t: tempo() }
 

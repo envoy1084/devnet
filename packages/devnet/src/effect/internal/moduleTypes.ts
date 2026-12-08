@@ -1,10 +1,9 @@
 import type * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
-import type * as Schema from "effect/Schema"
 import type * as Scope from "effect/Scope"
 import type * as Stream from "effect/Stream"
 import type * as Types from "effect/Types"
-import type { Abi, Account, Address, Client, Hex } from "viem"
+import type { Abi } from "viem"
 
 import type * as Chain from "../Chain.ts"
 import type * as ContractRefModule from "../ContractRef.ts"
@@ -58,12 +57,26 @@ export interface ModuleRef<out Name extends string, out Data, out Api> {
     readonly _Api: Types.Covariant<Api>
   }
   readonly name: Name
+  /** `true` for a dependency that may be missing: `ctx.modules.<name>` is then `undefined`. */
+  readonly optional?: boolean | undefined
 }
 
 /** @since 0.0.1 */
 export type AnyModuleRef = ModuleRef<string, any, any>
 
-/** @since 0.0.1 */
+/**
+ * A dependency that may be missing on a chain.
+ *
+ * @since 0.0.1
+ */
+export type Optional<Ref extends AnyModuleRef> = Ref & { readonly optional: true }
+
+/**
+ * A module that prepares chain state once per chain (`setup`), caches it, and gives every process typed outputs
+ * (`expose`); `C` types the fields of its per-process `start` half, when it has one.
+ *
+ * @since 0.0.1
+ */
 export interface SetupModule<
   out Name extends string,
   out Data,
@@ -71,7 +84,8 @@ export interface SetupModule<
   out Deps extends string,
   out Chains extends string,
   out E,
-  out R
+  out R,
+  out C extends Contribution = never
 > extends ModuleRef<Name, Data, Api> {
   readonly _tag: "SetupModule"
   readonly [SetupModuleTypeId]: {
@@ -79,18 +93,22 @@ export interface SetupModule<
     readonly _Chains: Types.Covariant<Chains>
     readonly _E: Types.Covariant<E>
     readonly _R: Types.Covariant<R>
+    readonly _C: Types.Covariant<C>
   }
+  /** Its global identity (`"devnet/tokens"`), kept by `as`; the name for an inline module. */
+  readonly identifier: string
   readonly chains: ReadonlyArray<Chains>
   readonly dependsOn: ReadonlyArray<AnyModuleRef>
-  readonly version: string | undefined
+  /** Part of the cache key: the package version of a reusable module, a hash of `setup` for an inline one. */
+  readonly version: string
   /** Renames the module, so one module can be enabled twice on a chain. */
-  as<const N extends string>(name: N): SetupModule<N, Data, Api, Deps, Chains, E, R>
+  as<const N extends string>(name: N): SetupModule<N, Data, Api, Deps, Chains, E, R, C>
   /** Retargets the module to other chains. */
-  on<const C extends string>(...chains: ReadonlyArray<C>): SetupModule<Name, Data, Api, Deps, C, E, R>
+  on<const C2 extends string>(...chains: ReadonlyArray<C2>): SetupModule<Name, Data, Api, Deps, C2, E, R, C>
 }
 
 /** @since 0.0.1 */
-export type AnySetupModule = SetupModule<string, any, any, string, string, any, any>
+export type AnySetupModule = SetupModule<string, any, any, string, string, any, any, any>
 
 /**
  * What a process module adds to its chains' handle types.
@@ -160,6 +178,8 @@ export interface ModuleRuntimeContext {
   readonly chain: (name: string) => Chain.Handle
   /** A started module it depends on, by name. */
   readonly dependency: (name: string) => ModuleInstance
+  /** The outputs of a setup module on one of its chains, as the Effect handle has them. */
+  readonly outputs: (module: string, chain: string) => unknown
   /** A directory of its own, removed with the devnet. */
   readonly directory: string
   readonly isolation: Isolation.Registry
@@ -223,6 +243,24 @@ export type ApplyContribution<
 /** @since 0.0.1 */
 export type NameOf<M> = M extends { readonly name: infer N extends string } ? N : never
 
+/**
+ * The names of the dependencies a module requires: optional ones are left out.
+ *
+ * @since 0.0.1
+ */
+export type RequiredNames<Deps extends ReadonlyArray<AnyModuleRef>> = NameOf<
+  Exclude<Deps[number], { readonly optional: true }>
+>
+
+/**
+ * The labels of every contract reference in a module's data, when they are literal.
+ *
+ * @since 0.0.1
+ */
+export type LabelsOf<M> = ContractRefModule.In<DataOf<M>> extends infer R
+  ? R extends ContractRef<Abi, infer L> ? string extends L ? never : L : never
+  : never
+
 /** @since 0.0.1 */
 export type DataOf<M> = M extends ModuleRef<string, infer D, any> ? D : never
 
@@ -230,7 +268,7 @@ export type DataOf<M> = M extends ModuleRef<string, infer D, any> ? D : never
 export type ApiOf<M> = M extends ModuleRef<string, any, infer A> ? A : never
 
 /** @since 0.0.1 */
-export type DepsOf<M> = M extends SetupModule<string, any, any, infer D, string, any, any> ? D : never
+export type DepsOf<M> = M extends SetupModule<string, any, any, infer D, string, any, any, any> ? D : never
 
 /** @since 0.0.1 */
 export type ModuleChainsOf<M> = M extends { readonly chains: ReadonlyArray<infer C extends string> } ? C : never
@@ -239,24 +277,21 @@ export type ModuleChainsOf<M> = M extends { readonly chains: ReadonlyArray<infer
 export type RequiresOf<M> = M extends ProcessModule<string, any, string, any, infer Caps, any> ? Caps : never
 
 /** @since 0.0.1 */
-export type SetupErrorOf<M> = M extends SetupModule<string, any, any, string, string, infer E, any> ? E : never
+export type SetupErrorOf<M> = M extends SetupModule<string, any, any, string, string, infer E, any, any> ? E : never
 
 /** @since 0.0.1 */
-export type SetupRequirementsOf<M> = M extends SetupModule<string, any, any, string, string, any, infer R> ? R : never
+export type SetupRequirementsOf<M> = M extends SetupModule<string, any, any, string, string, any, infer R, any> ? R
+  : never
+
+/** @since 0.0.1 */
+export type SetupContributionOf<M> = M extends SetupModule<string, any, any, string, string, any, any, infer C> ? C
+  : never
 
 /** @since 0.0.1 */
 export type ContributionOf<M> = M extends ProcessModule<string, infer C, string, any, Capability, any> ? C : never
 
 /** @since 0.0.1 */
 export type OptionsOf<M> = M extends ProcessModule<string, Contribution, string, infer O, Capability, any> ? O : never
-
-/** @since 0.0.1 */
-export type Output<M> = Rehydrate<DataOf<M>> & Promisify<ApiOf<M>>
-
-/** @since 0.0.1 */
-export type OutputsOf<Deps extends ReadonlyArray<AnyModuleRef>> = {
-  readonly [M in Deps[number] as NameOf<M>]: Output<M>
-}
 
 /** @since 0.0.1 */
 export type Effectify<Api> = {
@@ -274,55 +309,25 @@ export type Promisify<Api> = {
 }
 
 /** @since 0.0.1 */
-export type DeployParams<abi extends Abi> =
-  & {
-    readonly label: string
-    readonly args?: ReadonlyArray<unknown> | undefined
-    readonly salt?: Hex | undefined
-  }
-  & (
-    | { readonly abi: abi; readonly bytecode: Hex }
-    | { readonly artifact: { readonly abi: abi; readonly bytecode: Hex } }
-  )
+export type Mode = "promise" | "effect"
 
-/** @since 0.0.1 */
-export interface ModuleContext<Modules> {
-  readonly chain: { readonly name: string; readonly chainId: number; readonly family: FamilyName }
-  readonly client: Client
-  readonly accounts: { readonly deployer: Account; readonly dev: ReadonlyArray<Account> }
-  readonly modules: Modules
-  readonly deploy: <const abi extends Abi>(params: DeployParams<abi>) => Promise<ContractRef<abi>>
-  readonly at: <const abi extends Abi>(params: {
-    readonly label: string
-    readonly abi: abi
-    readonly address: Address
-  }) => ContractRef<abi>
-  readonly etch: <const abi extends Abi>(params: {
-    readonly label: string
-    readonly abi: abi
-    readonly address: Address
-    readonly code: Hex
-  }) => Promise<ContractRef<abi>>
-  readonly send: (params: {
-    readonly to: Address
-    readonly data?: Hex | undefined
-    readonly value?: bigint | undefined
-    readonly from?: Account | Address | undefined
-  }) => Promise<Hex>
-  readonly mine: (params?: { readonly blocks?: number | undefined }) => Promise<void>
-  readonly clock: {
-    readonly now: () => Promise<bigint>
-    readonly advance: (by: string) => Promise<void>
-  }
-  readonly signal: AbortSignal
-}
+/**
+ * A module's outputs on one chain: its rehydrated data and its helpers, as Promises or as effects.
+ *
+ * @since 0.0.1
+ */
+export type Output<M, Surface extends Mode = "promise"> =
+  & Rehydrate<DataOf<M>>
+  & (Surface extends "promise" ? Promisify<ApiOf<M>> : Effectify<ApiOf<M>>)
 
-/** @since 0.0.1 */
-export interface ExposeContext<Modules> {
-  readonly chain: { readonly name: string; readonly chainId: number; readonly family: FamilyName }
-  readonly client: Client
-  readonly accounts: { readonly deployer: Account; readonly dev: ReadonlyArray<Account> }
-  readonly modules: Modules
+/**
+ * The outputs of a module's dependencies, by name; an optional dependency may be `undefined`.
+ *
+ * @since 0.0.1
+ */
+export type OutputsOf<Deps extends ReadonlyArray<AnyModuleRef>, Surface extends Mode = "promise"> = {
+  readonly [M in Deps[number] as NameOf<M>]: M extends { readonly optional: true } ? Output<M, Surface> | undefined
+    : Output<M, Surface>
 }
 
 /** @since 0.0.1 */
@@ -330,94 +335,14 @@ export type SetupResult<Data, Name extends string, E, R> =
   | PromiseLike<Data & Serializable<Data, Name>>
   | Effect.Effect<Data & Serializable<Data, Name>, E, R>
 
-interface SetupModuleRuntime {
-  readonly setup: (ctx: ModuleContext<unknown>, options: unknown) => unknown
-  readonly expose: ((ctx: ExposeContext<unknown>, data: unknown, options: unknown) => unknown) | undefined
-  readonly options: unknown
-}
+/** @internal */
+export const identity = (_: never) => _
 
-/** @since 0.0.1 */
-export const module = <
-  const Name extends string,
-  const Chains extends string,
-  const Deps extends ReadonlyArray<AnyModuleRef> = readonly [],
-  Data = {},
-  Api = {},
-  E = never,
-  R = never
->(spec: {
-  readonly name: Name
-  readonly version?: string | undefined
-  readonly chains: ReadonlyArray<Chains>
-  readonly dependsOn?: Deps | undefined
-  readonly setup: (ctx: ModuleContext<OutputsOf<Deps>>) => SetupResult<Data, Name, E, R>
-  readonly expose?: ((ctx: ExposeContext<OutputsOf<Deps>>, data: Rehydrate<Data>) => Api) | undefined
-}): SetupModule<Name, Data, Api, NameOf<Deps[number]>, Chains, E, R> =>
-  makeSetupModule(spec.name, spec.chains, spec.dependsOn ?? [], spec.version, {
-    setup: spec.setup as SetupModuleRuntime["setup"],
-    expose: spec.expose as SetupModuleRuntime["expose"],
-    options: undefined
-  })
+/** @internal */
+export const moduleRefTypeId: typeof ModuleRefTypeId = ModuleRefTypeId
 
-/** @since 0.0.1 */
-export interface ModuleFactory<Name extends string, Options, Data, Api, Deps extends string, E, R> {
-  <const Chains extends string>(
-    options: Options & { readonly chains: ReadonlyArray<Chains> }
-  ): SetupModule<Name, Data, Api, Deps, Chains, E, R>
-  readonly ref: ModuleRef<Name, Data, Api>
-}
-
-/** @since 0.0.1 */
-export const defineModule = <
-  const Name extends string,
-  Options = {},
-  const Deps extends ReadonlyArray<AnyModuleRef> = readonly [],
-  Data = {},
-  Api = {},
-  E = never,
-  R = never
->(spec: {
-  readonly name: Name
-  readonly version?: string | undefined
-  readonly options?: Schema.Codec<Options, unknown> | undefined
-  readonly dependsOn?: Deps | undefined
-  readonly setup: (ctx: ModuleContext<OutputsOf<Deps>>, options: Options) => SetupResult<Data, Name, E, R>
-  readonly expose?:
-    | ((ctx: ExposeContext<OutputsOf<Deps>>, data: Rehydrate<Data>, options: Options) => Api)
-    | undefined
-}): ModuleFactory<Name, Options, Data, Api, NameOf<Deps[number]>, E, R> => {
-  const factory = (options: Options & { readonly chains: ReadonlyArray<string> }) =>
-    makeSetupModule(spec.name, options.chains, spec.dependsOn ?? [], spec.version, {
-      setup: spec.setup as SetupModuleRuntime["setup"],
-      expose: spec.expose as SetupModuleRuntime["expose"],
-      options
-    })
-  return Object.assign(factory, { ref: makeRef(spec.name) }) as never
-}
-
-const makeRef = <Name extends string>(name: Name): ModuleRef<Name, never, never> =>
-  ({ [ModuleRefTypeId]: { _Name: identity, _Data: identity, _Api: identity }, name }) as never
-
-const identity = (_: never) => _
-
-const makeSetupModule = (
-  name: string,
-  chains: ReadonlyArray<string>,
-  dependsOn: ReadonlyArray<AnyModuleRef>,
-  version: string | undefined,
-  runtime: SetupModuleRuntime
-): never =>
-  ({
-    ...makeRef(name),
-    _tag: "SetupModule",
-    [SetupModuleTypeId]: { _Deps: identity, _Chains: identity, _E: identity, _R: identity },
-    chains,
-    dependsOn,
-    version,
-    ...runtime,
-    as: (renamed: string) => makeSetupModule(renamed, chains, dependsOn, version, runtime),
-    on: (...retargeted: ReadonlyArray<string>) => makeSetupModule(name, retargeted, dependsOn, version, runtime)
-  }) as never
+/** @internal */
+export const setupModuleTypeId: typeof SetupModuleTypeId = SetupModuleTypeId
 
 /**
  * Defines a process module: `define<Contribution>()({ name, start, … })` returns a factory taking the module's

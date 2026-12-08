@@ -6,19 +6,19 @@ import type { Account, Address, Hex } from "viem"
 import type { DevnetError } from "devnet/effect/DevnetError"
 import { base, ethereum } from "devnet/effect/internal/chainConfig"
 import { defineDevnet } from "devnet/effect/internal/declaration"
-import {
-  type ApiOf,
-  type ApplyContribution,
-  type ContractRef,
-  type DataOf,
-  type Effectify,
-  module,
-  type ModuleChainsOf,
-  type NameOf,
-  type OutputsOf,
-  type SetupErrorOf,
-  type SetupRequirementsOf
+import type {
+  ApiOf,
+  ApplyContribution,
+  ContractRef,
+  DataOf,
+  Effectify,
+  ModuleChainsOf,
+  NameOf,
+  OutputsOf,
+  SetupErrorOf,
+  SetupRequirementsOf
 } from "devnet/effect/internal/moduleTypes"
+import { module } from "devnet/effect/internal/setupModule"
 import type { DevnetHandle, EffectChain, Requirements, SetupErrors } from "devnet/effect/internal/surface"
 
 import { app, type config } from "./fixtures/realistic.ts"
@@ -53,7 +53,7 @@ declare const metadata: Metadata
 describe("module outputs", () => {
   it("setup return types expose data without annotations", () => {
     expect<NameOf<typeof app>>().type.toBe<"app">()
-    expect<DataOf<typeof app>["contracts"]["vault"]>().type.toBe<ContractRef<typeof vaultAbi>>()
+    expect<DataOf<typeof app>["contracts"]["vault"]>().type.toBe<ContractRef<typeof vaultAbi, "vault">>()
     expect<DataOf<typeof app>["usdc"]>().type.toBe<Address>()
   })
 

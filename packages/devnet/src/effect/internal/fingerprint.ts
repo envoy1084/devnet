@@ -9,6 +9,7 @@ import type * as Source from "../Source.ts"
 import type { ChainRecord } from "./chainConfig.ts"
 import type { AnyModule } from "./moduleTypes.ts"
 import { resolveChainIds } from "./names.ts"
+import { runtimeOf } from "./setupModule.ts"
 
 const scheme = /^[a-z][a-z0-9+.-]*:\/\//i
 
@@ -52,16 +53,16 @@ const canonicalSource = (source: Source.Source): unknown => {
   }
 }
 
-const canonicalModule = (module: AnyModule): unknown => {
-  const runtime = module as unknown as { readonly options?: unknown; readonly version?: unknown }
-  return {
-    name: module.name,
-    kind: module._tag,
-    chains: module.chains,
-    version: runtime.version,
-    options: runtime.options
-  }
-}
+const canonicalModule = (module: AnyModule): unknown => ({
+  name: module.name,
+  identifier: module.identifier,
+  kind: module._tag,
+  chains: module.chains,
+  // A setup module's options in their encoded form: what its cache key hashes.
+  ...(module._tag === "SetupModule"
+    ? { version: module.version, options: runtimeOf(module).encodedOptions }
+    : { options: module.options })
+})
 
 /**
  * The canonical JSON of a declaration, which `fingerprint` hashes.

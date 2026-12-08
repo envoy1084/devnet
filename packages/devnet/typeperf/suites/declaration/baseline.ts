@@ -1,6 +1,6 @@
 import { base, celo, custom, ethereum, monad, opStack, tempo } from "devnet/effect/internal/chainConfig"
 import { chain, defineDevnet, make } from "devnet/effect/internal/declaration"
-import { module } from "devnet/effect/internal/moduleTypes"
+import { module } from "devnet/effect/internal/setupModule"
 import type { DevnetHandle } from "devnet/effect/internal/surface"
 import * as Effect from "effect/Effect"
 

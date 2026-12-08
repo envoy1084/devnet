@@ -70,8 +70,11 @@ export const validateChains = (existing: ChainRecord, added: ChainRecord): Chain
   return all
 }
 
+// Optional dependencies may be missing: setup sees `undefined` for them.
 const dependencyNames = (module: AnyModule): ReadonlyArray<string> =>
-  "dependsOn" in module ? (module.dependsOn as ReadonlyArray<{ readonly name: string }>).map((ref) => ref.name) : []
+  (module.dependsOn as ReadonlyArray<{ readonly name: string; readonly optional?: boolean | undefined }>)
+    .filter((ref) => ref.optional !== true)
+    .map((ref) => ref.name)
 
 /**
  * Checks modules enabled on a declaration: names, duplicates, chains, dependencies and capabilities. Rules that

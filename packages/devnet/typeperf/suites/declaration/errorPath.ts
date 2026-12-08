@@ -4,7 +4,7 @@ import { base, celo, custom, ethereum, monad, opStack, tempo } from "devnet/effe
 import type { Address } from "viem"
 
 import { defineDevnet } from "devnet/effect/internal/declaration"
-import { module } from "devnet/effect/internal/moduleTypes"
+import { module } from "devnet/effect/internal/setupModule"
 import type { DevnetHandle } from "devnet/effect/internal/surface"
 
 import { aa, tokens } from "../../../typetest/fixtures/standIns.ts"
@@ -27,11 +27,11 @@ const m0 = module({
   dependsOn: [tokens.ref],
   setup: async (ctx) => ({
     contracts: {
-      m0c0: ctx.at({ label: "m0c0", abi: uniswapV3FactoryAbi, address }),
-      m0c1: ctx.at({ label: "m0c1", abi: uniswapV3PoolAbi, address }),
-      m0c2: ctx.at({ label: "m0c2", abi: nonfungiblePositionManagerAbi, address }),
-      m0c3: ctx.at({ label: "m0c3", abi: swapRouter02Abi, address }),
-      m0c4: ctx.at({ label: "m0c4", abi: quoterV2Abi, address })
+      m0c0: await ctx.at({ label: "m0c0", abi: uniswapV3FactoryAbi, address }),
+      m0c1: await ctx.at({ label: "m0c1", abi: uniswapV3PoolAbi, address }),
+      m0c2: await ctx.at({ label: "m0c2", abi: nonfungiblePositionManagerAbi, address }),
+      m0c3: await ctx.at({ label: "m0c3", abi: swapRouter02Abi, address }),
+      m0c4: await ctx.at({ label: "m0c4", abi: quoterV2Abi, address })
     },
     index: 0
   }),
@@ -43,11 +43,11 @@ const m1 = module({
   chains: ["c1", "c2", "c3", "c4"],
   setup: async (ctx) => ({
     contracts: {
-      m1c0: ctx.at({ label: "m1c0", abi: poolManagerAbi, address }),
-      m1c1: ctx.at({ label: "m1c1", abi: positionManagerAbi, address }),
-      m1c2: ctx.at({ label: "m1c2", abi: v4QuoterAbi, address }),
-      m1c3: ctx.at({ label: "m1c3", abi: stateViewAbi, address }),
-      m1c4: ctx.at({ label: "m1c4", abi: universalRouterAbi, address })
+      m1c0: await ctx.at({ label: "m1c0", abi: poolManagerAbi, address }),
+      m1c1: await ctx.at({ label: "m1c1", abi: positionManagerAbi, address }),
+      m1c2: await ctx.at({ label: "m1c2", abi: v4QuoterAbi, address }),
+      m1c3: await ctx.at({ label: "m1c3", abi: stateViewAbi, address }),
+      m1c4: await ctx.at({ label: "m1c4", abi: universalRouterAbi, address })
     },
     index: 1
   }),
@@ -59,11 +59,11 @@ const m2 = module({
   chains: ["c2", "c3", "c4", "c5"],
   setup: async (ctx) => ({
     contracts: {
-      m2c0: ctx.at({ label: "m2c0", abi: safeAbi, address }),
-      m2c1: ctx.at({ label: "m2c1", abi: safeProxyFactoryAbi, address }),
-      m2c2: ctx.at({ label: "m2c2", abi: compatibilityFallbackHandlerAbi, address }),
-      m2c3: ctx.at({ label: "m2c3", abi: multiSendAbi, address }),
-      m2c4: ctx.at({ label: "m2c4", abi: uniswapV3FactoryAbi, address })
+      m2c0: await ctx.at({ label: "m2c0", abi: safeAbi, address }),
+      m2c1: await ctx.at({ label: "m2c1", abi: safeProxyFactoryAbi, address }),
+      m2c2: await ctx.at({ label: "m2c2", abi: compatibilityFallbackHandlerAbi, address }),
+      m2c3: await ctx.at({ label: "m2c3", abi: multiSendAbi, address }),
+      m2c4: await ctx.at({ label: "m2c4", abi: uniswapV3FactoryAbi, address })
     },
     index: 2
   }),
@@ -75,11 +75,11 @@ const m3 = module({
   chains: ["c3", "c4", "c5", "c6"],
   setup: async (ctx) => ({
     contracts: {
-      m3c0: ctx.at({ label: "m3c0", abi: uniswapV3PoolAbi, address }),
-      m3c1: ctx.at({ label: "m3c1", abi: nonfungiblePositionManagerAbi, address }),
-      m3c2: ctx.at({ label: "m3c2", abi: swapRouter02Abi, address }),
-      m3c3: ctx.at({ label: "m3c3", abi: quoterV2Abi, address }),
-      m3c4: ctx.at({ label: "m3c4", abi: poolManagerAbi, address })
+      m3c0: await ctx.at({ label: "m3c0", abi: uniswapV3PoolAbi, address }),
+      m3c1: await ctx.at({ label: "m3c1", abi: nonfungiblePositionManagerAbi, address }),
+      m3c2: await ctx.at({ label: "m3c2", abi: swapRouter02Abi, address }),
+      m3c3: await ctx.at({ label: "m3c3", abi: quoterV2Abi, address }),
+      m3c4: await ctx.at({ label: "m3c4", abi: poolManagerAbi, address })
     },
     index: 3
   }),
@@ -91,11 +91,11 @@ const m4 = module({
   chains: ["c4", "c5", "c6", "c7"],
   setup: async (ctx) => ({
     contracts: {
-      m4c0: ctx.at({ label: "m4c0", abi: positionManagerAbi, address }),
-      m4c1: ctx.at({ label: "m4c1", abi: v4QuoterAbi, address }),
-      m4c2: ctx.at({ label: "m4c2", abi: stateViewAbi, address }),
-      m4c3: ctx.at({ label: "m4c3", abi: universalRouterAbi, address }),
-      m4c4: ctx.at({ label: "m4c4", abi: safeAbi, address })
+      m4c0: await ctx.at({ label: "m4c0", abi: positionManagerAbi, address }),
+      m4c1: await ctx.at({ label: "m4c1", abi: v4QuoterAbi, address }),
+      m4c2: await ctx.at({ label: "m4c2", abi: stateViewAbi, address }),
+      m4c3: await ctx.at({ label: "m4c3", abi: universalRouterAbi, address }),
+      m4c4: await ctx.at({ label: "m4c4", abi: safeAbi, address })
     },
     index: 4
   }),
@@ -107,11 +107,11 @@ const m5 = module({
   chains: ["c5", "c6", "c7", "c8"],
   setup: async (ctx) => ({
     contracts: {
-      m5c0: ctx.at({ label: "m5c0", abi: safeProxyFactoryAbi, address }),
-      m5c1: ctx.at({ label: "m5c1", abi: compatibilityFallbackHandlerAbi, address }),
-      m5c2: ctx.at({ label: "m5c2", abi: multiSendAbi, address }),
-      m5c3: ctx.at({ label: "m5c3", abi: uniswapV3FactoryAbi, address }),
-      m5c4: ctx.at({ label: "m5c4", abi: uniswapV3PoolAbi, address })
+      m5c0: await ctx.at({ label: "m5c0", abi: safeProxyFactoryAbi, address }),
+      m5c1: await ctx.at({ label: "m5c1", abi: compatibilityFallbackHandlerAbi, address }),
+      m5c2: await ctx.at({ label: "m5c2", abi: multiSendAbi, address }),
+      m5c3: await ctx.at({ label: "m5c3", abi: uniswapV3FactoryAbi, address }),
+      m5c4: await ctx.at({ label: "m5c4", abi: uniswapV3PoolAbi, address })
     },
     index: 5
   }),
@@ -123,11 +123,11 @@ const m6 = module({
   chains: ["c6", "c7", "c8", "c9"],
   setup: async (ctx) => ({
     contracts: {
-      m6c0: ctx.at({ label: "m6c0", abi: nonfungiblePositionManagerAbi, address }),
-      m6c1: ctx.at({ label: "m6c1", abi: swapRouter02Abi, address }),
-      m6c2: ctx.at({ label: "m6c2", abi: quoterV2Abi, address }),
-      m6c3: ctx.at({ label: "m6c3", abi: poolManagerAbi, address }),
-      m6c4: ctx.at({ label: "m6c4", abi: positionManagerAbi, address })
+      m6c0: await ctx.at({ label: "m6c0", abi: nonfungiblePositionManagerAbi, address }),
+      m6c1: await ctx.at({ label: "m6c1", abi: swapRouter02Abi, address }),
+      m6c2: await ctx.at({ label: "m6c2", abi: quoterV2Abi, address }),
+      m6c3: await ctx.at({ label: "m6c3", abi: poolManagerAbi, address }),
+      m6c4: await ctx.at({ label: "m6c4", abi: positionManagerAbi, address })
     },
     index: 6
   }),
@@ -139,11 +139,11 @@ const m7 = module({
   chains: ["c7", "c8", "c9", "c10"],
   setup: async (ctx) => ({
     contracts: {
-      m7c0: ctx.at({ label: "m7c0", abi: v4QuoterAbi, address }),
-      m7c1: ctx.at({ label: "m7c1", abi: stateViewAbi, address }),
-      m7c2: ctx.at({ label: "m7c2", abi: universalRouterAbi, address }),
-      m7c3: ctx.at({ label: "m7c3", abi: safeAbi, address }),
-      m7c4: ctx.at({ label: "m7c4", abi: safeProxyFactoryAbi, address })
+      m7c0: await ctx.at({ label: "m7c0", abi: v4QuoterAbi, address }),
+      m7c1: await ctx.at({ label: "m7c1", abi: stateViewAbi, address }),
+      m7c2: await ctx.at({ label: "m7c2", abi: universalRouterAbi, address }),
+      m7c3: await ctx.at({ label: "m7c3", abi: safeAbi, address }),
+      m7c4: await ctx.at({ label: "m7c4", abi: safeProxyFactoryAbi, address })
     },
     index: 7
   }),
@@ -155,11 +155,11 @@ const m8 = module({
   chains: ["c8", "c9", "c10", "c11"],
   setup: async (ctx) => ({
     contracts: {
-      m8c0: ctx.at({ label: "m8c0", abi: compatibilityFallbackHandlerAbi, address }),
-      m8c1: ctx.at({ label: "m8c1", abi: multiSendAbi, address }),
-      m8c2: ctx.at({ label: "m8c2", abi: uniswapV3FactoryAbi, address }),
-      m8c3: ctx.at({ label: "m8c3", abi: uniswapV3PoolAbi, address }),
-      m8c4: ctx.at({ label: "m8c4", abi: nonfungiblePositionManagerAbi, address })
+      m8c0: await ctx.at({ label: "m8c0", abi: compatibilityFallbackHandlerAbi, address }),
+      m8c1: await ctx.at({ label: "m8c1", abi: multiSendAbi, address }),
+      m8c2: await ctx.at({ label: "m8c2", abi: uniswapV3FactoryAbi, address }),
+      m8c3: await ctx.at({ label: "m8c3", abi: uniswapV3PoolAbi, address }),
+      m8c4: await ctx.at({ label: "m8c4", abi: nonfungiblePositionManagerAbi, address })
     },
     index: 8
   }),
@@ -171,11 +171,11 @@ const m9 = module({
   chains: ["c9", "c10", "c11", "c0"],
   setup: async (ctx) => ({
     contracts: {
-      m9c0: ctx.at({ label: "m9c0", abi: swapRouter02Abi, address }),
-      m9c1: ctx.at({ label: "m9c1", abi: quoterV2Abi, address }),
-      m9c2: ctx.at({ label: "m9c2", abi: poolManagerAbi, address }),
-      m9c3: ctx.at({ label: "m9c3", abi: positionManagerAbi, address }),
-      m9c4: ctx.at({ label: "m9c4", abi: v4QuoterAbi, address })
+      m9c0: await ctx.at({ label: "m9c0", abi: swapRouter02Abi, address }),
+      m9c1: await ctx.at({ label: "m9c1", abi: quoterV2Abi, address }),
+      m9c2: await ctx.at({ label: "m9c2", abi: poolManagerAbi, address }),
+      m9c3: await ctx.at({ label: "m9c3", abi: positionManagerAbi, address }),
+      m9c4: await ctx.at({ label: "m9c4", abi: v4QuoterAbi, address })
     },
     index: 9
   }),
@@ -187,11 +187,11 @@ const m10 = module({
   chains: ["c10", "c11", "c0", "c1"],
   setup: async (ctx) => ({
     contracts: {
-      m10c0: ctx.at({ label: "m10c0", abi: stateViewAbi, address }),
-      m10c1: ctx.at({ label: "m10c1", abi: universalRouterAbi, address }),
-      m10c2: ctx.at({ label: "m10c2", abi: safeAbi, address }),
-      m10c3: ctx.at({ label: "m10c3", abi: safeProxyFactoryAbi, address }),
-      m10c4: ctx.at({ label: "m10c4", abi: compatibilityFallbackHandlerAbi, address })
+      m10c0: await ctx.at({ label: "m10c0", abi: stateViewAbi, address }),
+      m10c1: await ctx.at({ label: "m10c1", abi: universalRouterAbi, address }),
+      m10c2: await ctx.at({ label: "m10c2", abi: safeAbi, address }),
+      m10c3: await ctx.at({ label: "m10c3", abi: safeProxyFactoryAbi, address }),
+      m10c4: await ctx.at({ label: "m10c4", abi: compatibilityFallbackHandlerAbi, address })
     },
     index: 10
   }),
@@ -203,11 +203,11 @@ const m11 = module({
   chains: ["c11", "c0", "c1", "c2"],
   setup: async (ctx) => ({
     contracts: {
-      m11c0: ctx.at({ label: "m11c0", abi: multiSendAbi, address }),
-      m11c1: ctx.at({ label: "m11c1", abi: uniswapV3FactoryAbi, address }),
-      m11c2: ctx.at({ label: "m11c2", abi: uniswapV3PoolAbi, address }),
-      m11c3: ctx.at({ label: "m11c3", abi: nonfungiblePositionManagerAbi, address }),
-      m11c4: ctx.at({ label: "m11c4", abi: swapRouter02Abi, address })
+      m11c0: await ctx.at({ label: "m11c0", abi: multiSendAbi, address }),
+      m11c1: await ctx.at({ label: "m11c1", abi: uniswapV3FactoryAbi, address }),
+      m11c2: await ctx.at({ label: "m11c2", abi: uniswapV3PoolAbi, address }),
+      m11c3: await ctx.at({ label: "m11c3", abi: nonfungiblePositionManagerAbi, address }),
+      m11c4: await ctx.at({ label: "m11c4", abi: swapRouter02Abi, address })
     },
     index: 11
   }),
