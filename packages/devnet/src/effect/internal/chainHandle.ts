@@ -157,7 +157,20 @@ export const makeViemSide = Effect.fnUntraced(function*(params: {
     onRequest: tracing ? tracingHook(services, name) : undefined
   })
   const accounts = params.privateKeys.map((key) => privateKeyToAccount(key))
-  const urls = { rpcUrl: params.rpcUrl, wsUrl: params.wsUrl, id: params.chainId, sourceId: params.parentChainId }
+  const l1 = declaration.l1Contracts
+  const parentId = params.parentChainId
+  const contracts = l1 === undefined || parentId === undefined ? undefined : {
+    portal: { [parentId]: { address: l1.portal } },
+    l1StandardBridge: { [parentId]: { address: l1.l1StandardBridge } },
+    disputeGameFactory: { [parentId]: { address: l1.disputeGameFactory } }
+  }
+  const urls = {
+    rpcUrl: params.rpcUrl,
+    wsUrl: params.wsUrl,
+    id: params.chainId,
+    sourceId: params.parentChainId,
+    contracts
+  }
   const base = Source.isFork(declaration.source)
     ? mirrorChain(declaration.viemChain, { ...urls, forkBlock: declaration.source.blockNumber })
     : localChain(declaration.viemChain, urls)

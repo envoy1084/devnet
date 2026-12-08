@@ -64,6 +64,23 @@ export interface ChainConfig<
   readonly forkOnly: boolean
   /** The backend that runs the chain; none runs it on the default one. */
   readonly backend: Backend.Ref | undefined
+  /** An OP Stack chain's contracts on its parent, keyed into the viem chain's `contracts` by the parent's id. */
+  readonly l1Contracts: OpL1Contracts | undefined
+}
+
+/**
+ * The L1 contracts of an OP Stack chain, for viem's L1/L2 actions (`depositTransaction`, withdrawals) and the relayer.
+ *
+ * @since 0.0.1
+ */
+export interface OpL1Contracts {
+  readonly portal: Address
+  readonly l1CrossDomainMessenger: Address
+  readonly l1StandardBridge: Address
+  readonly systemConfig: Address
+  readonly disputeGameFactory: Address
+  readonly anchorStateRegistry: Address
+  readonly ethLockbox?: Address | undefined
 }
 
 /** @since 0.0.1 */
@@ -89,6 +106,8 @@ export interface ChainOptions<Id extends number> {
 export interface ChildChainOptions<Id extends number, Parent extends string | undefined> extends ChainOptions<Id> {
   /** The chain this one settles on, which must be an ethereum-family chain of the same devnet. */
   readonly parent?: Parent | undefined
+  /** Its contracts on the parent (portal, bridges, dispute game factory), such as `superchain()`'s. */
+  readonly l1Contracts?: OpL1Contracts | undefined
 }
 
 const makeConfig = <F extends FamilyName, Id extends number, Parent extends string | undefined>(
@@ -115,7 +134,8 @@ const makeConfig = <F extends FamilyName, Id extends number, Parent extends stri
   viemChain: defaults.viemChain ?? definition.viemChain,
   caveats: defaults.caveats ?? definition.caveats,
   forkOnly: defaults.forkOnly ?? false,
-  backend: options.backend
+  backend: options.backend,
+  l1Contracts: (options as { readonly l1Contracts?: OpL1Contracts | undefined }).l1Contracts
 })
 
 /** @since 0.0.1 */
