@@ -5,6 +5,35 @@
  * @since 0.0.1
  */
 
+import type { Abi, ContractEventArgsFromTopics, ContractEventName } from "viem"
+
+/**
+ * An expected value, or a predicate on the actual one.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Arg<T> = T | ((value: T) => boolean)
+
+/**
+ * Arguments to match position by position, each a value or a predicate.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type ArgsTuple<T> = T extends ReadonlyArray<unknown> ? { readonly [I in keyof T]: Arg<T[I]> } : never
+
+/**
+ * An event's decoded arguments, by name.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type EventArgs<abi extends Abi, name extends ContractEventName<abi>> = ContractEventArgsFromTopics<abi, name>
+
 const address = /^0x[0-9a-fA-F]{40}$/
 
 /**

@@ -22,7 +22,6 @@ import {
   type Client,
   type ContractErrorArgs,
   type ContractErrorName,
-  type ContractEventArgsFromTopics,
   type ContractEventName,
   erc20Abi,
   type Hex,
@@ -31,10 +30,11 @@ import {
 } from "viem"
 
 import { aloneInBlock, etherChanges, feeOf } from "./internal/assert/balances.ts"
-import { matches, render } from "./internal/assert/match.ts"
+import { decodeWith, describe, DevnetAssertionError } from "./internal/assert/fail.ts"
+import { type Arg, type ArgsTuple, type EventArgs, matches, render } from "./internal/assert/match.ts"
 import { type CallLike, receiptOf, resolveTx, settle, type TxLike } from "./internal/assert/resolve.ts"
-import { type CallTrace, deepestRevert, formatTrace, getTrace, traceTransaction } from "./viem/actions/tracing.ts"
-import { type DecodedRevert, decodeRevertData, getRevertData } from "./viem/decode.ts"
+import { getTrace, traceTransaction } from "./viem/actions/tracing.ts"
+import { type DecodedRevert, getRevertData } from "./viem/decode.ts"
 
 export {
   /**
@@ -55,25 +55,114 @@ export {
   type TxLike
 } from "./internal/assert/resolve.ts"
 
-/**
- * An expected value, or a predicate on the actual one.
- *
- * @stability unstable
- * @category models
- * @since 0.0.1
- */
-export type Arg<T> = T | ((value: T) => boolean)
+export {
+  /**
+   * A failed assertion: what was asserted, the actual and expected values (test runners diff them), and the decoded
+   * trace of the deepest failing call when one was available.
+   *
+   * @stability unstable
+   * @category errors
+   * @since 0.0.1
+   */
+  DevnetAssertionError
+} from "./internal/assert/fail.ts"
+export {
+  /**
+   * A user operation: its hash, a receipt, what `sendUserOperation` returns, or a promise or function of one.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type UserOpLike,
+  /**
+   * A user operation's outcome as its EntryPoint recorded it, with the logs of its own execution.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type UserOpOutcome
+} from "./internal/assert/userOp.ts"
 
-/**
- * Arguments to match position by position, each a value or a predicate.
- *
- * @stability unstable
- * @category models
- * @since 0.0.1
- */
-export type ArgsTuple<T> = T extends ReadonlyArray<unknown> ? { readonly [I in keyof T]: Arg<T[I]> } : never
+export {
+  /**
+   * An expected value, or a predicate on the actual one.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type Arg,
+  /**
+   * Arguments to match position by position, each a value or a predicate.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type ArgsTuple,
+  /**
+   * An event's decoded arguments, by name.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type EventArgs
+} from "./internal/assert/match.ts"
 
-type EventArgs<abi extends Abi, name extends ContractEventName<abi>> = ContractEventArgsFromTopics<abi, name>
+export {
+  /**
+   * Asserts the user operation's own execution emitted the event, with these arguments when given; events of other
+   * operations in the same bundle never match.
+   *
+   * @stability unstable
+   * @category assertions
+   * @since 0.0.1
+   */
+  userOpEmitted,
+  /**
+   * Asserts the user operation was included and its call reverted; returns the revert, decoded.
+   *
+   * @stability unstable
+   * @category assertions
+   * @since 0.0.1
+   */
+  userOpReverted,
+  /**
+   * Asserts the user operation's call reverted with `Error(string)` and exactly `reason`.
+   *
+   * @stability unstable
+   * @category assertions
+   * @since 0.0.1
+   */
+  userOpRevertedWith,
+  /**
+   * Asserts the user operation's call reverted with the contract's custom error `errorName`.
+   *
+   * @stability unstable
+   * @category assertions
+   * @since 0.0.1
+   */
+  userOpRevertedWithCustomError,
+  /**
+   * Asserts a paymaster paid for the user operation (`paymaster`, when given).
+   *
+   * @stability unstable
+   * @category assertions
+   * @since 0.0.1
+   */
+  userOpSponsored,
+  /**
+   * Asserts the user operation was included and its call succeeded; returns its outcome.
+   *
+   * @stability unstable
+   * @category assertions
+   * @since 0.0.1
+   */
+  userOpSucceeded
+} from "./internal/assert/userOpAssertions.ts"
 
 /**
  * A predicate that accepts any value, for arguments an assertion does not care about.
@@ -83,59 +172,6 @@ type EventArgs<abi extends Abi, name extends ContractEventName<abi>> = ContractE
  * @since 0.0.1
  */
 export const anyValue = (_value: unknown): boolean => true
-
-/**
- * A failed assertion: what was asserted, the actual and expected values (test runners diff them), and the decoded
- * trace of the deepest failing call when one was available.
- *
- * @stability unstable
- * @category errors
- * @since 0.0.1
- */
-export class DevnetAssertionError extends Error {
-  override readonly name = "DevnetAssertionError"
-  readonly assertion: string
-  readonly actual: unknown
-  readonly expected: unknown
-  readonly operator: string
-  readonly trace: string | undefined
-  /** Asks test runners to show a diff of `expected` and `actual`. */
-  readonly showDiff = true
-
-  constructor(parameters: {
-    readonly assertion: string
-    readonly message: string
-    readonly actual?: unknown
-    readonly expected?: unknown
-    readonly operator?: string | undefined
-    readonly trace?: CallTrace | undefined
-  }) {
-    const trace = parameters.trace === undefined
-      ? undefined
-      : formatTrace(deepestRevert(parameters.trace) ?? parameters.trace)
-    super(`${parameters.assertion}: ${parameters.message}${trace === undefined ? "" : `\n\n${trace}`}`)
-    this.assertion = parameters.assertion
-    this.actual = parameters.actual
-    this.expected = parameters.expected
-    this.operator = parameters.operator ?? "strictEqual"
-    this.trace = trace
-  }
-}
-
-const describe = (revert: DecodedRevert): string => {
-  switch (revert.kind) {
-    case "custom":
-      return `${revert.errorName}(${revert.args.map(render).join(", ")})`
-    case "reason":
-      return `reason ${JSON.stringify(revert.reason)}`
-    case "panic":
-      return `panic 0x${revert.code.toString(16)} (${revert.description})`
-    case "unknown":
-      return `unknown error ${revert.data}`
-    case "empty":
-      return "a revert without data"
-  }
-}
 
 const isRevert = (error: unknown): boolean => {
   for (let cause = error; cause instanceof Error; cause = cause.cause) {
@@ -159,15 +195,6 @@ const reverted = async (client: Client, call: CallLike, assertion: string) => {
   const data = getRevertData(outcome.error)
   if (data === undefined && !isRevert(outcome.error)) throw outcome.error
   return { data: data ?? "0x", trace: getTrace(outcome.error) }
-}
-
-// The contract's own ABI first, then the registry and the rest of the decode order.
-const decodeWith = (client: Client, data: Hex, abi: Abi | undefined): DecodedRevert => {
-  if (abi !== undefined) {
-    const own = decodeRevertData(data, { abis: [abi] })
-    if (own.kind === "custom" && own.source === "abis") return own
-  }
-  return decodeRevertData(data, { client, abis: abi === undefined ? [] : [abi] })
 }
 
 /**
