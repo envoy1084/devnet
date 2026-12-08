@@ -22,6 +22,7 @@ interface IEntryPointLike {
     function addStake(uint32 unstakeDelaySec) external payable;
     function balanceOf(address account) external view returns (uint256);
     function incrementNonce(uint192 key) external;
+    function withdrawTo(address payable to, uint256 amount) external;
 }
 
 /// Storage the probes read and write from outside: slot 0, and a mapping keyed by address (associated storage).
@@ -151,6 +152,11 @@ abstract contract Actor {
         entryPoint.depositTo{value: msg.value}(address(this));
     }
 
+    /// Takes the deposit back: after admission, it makes the second validation fail (AA31 for a paymaster).
+    function withdraw(address payable to, uint256 amount) external {
+        entryPoint.withdrawTo(to, amount);
+    }
+
     receive() external payable {}
 }
 
@@ -196,9 +202,15 @@ contract ProbeFactory is Actor {
 }
 
 /// A paymaster that runs the action named after its 52-byte v0.7 prefix in `paymasterAndData` ("context" returns a
-/// non-empty context).
+/// non-empty context; "context_sized" one of `contextSize` bytes, which changes between validations).
 contract ProbePaymaster is Actor {
+    uint256 public contextSize;
+
     constructor(IEntryPointLike entryPoint_, ProbeTarget target_) Actor(entryPoint_, target_) {}
+
+    function setContextSize(uint256 size) external {
+        contextSize = size;
+    }
 
     function validatePaymasterUserOp(PackedUserOperation calldata op, bytes32, uint256)
         external
@@ -206,6 +218,7 @@ contract ProbePaymaster is Actor {
     {
         bytes memory action = op.paymasterAndData[52:];
         if (keccak256(action) == keccak256("context")) return (bytes("context"), 0);
+        if (keccak256(action) == keccak256("context_sized")) return (new bytes(contextSize), 0);
         act(action);
         return ("", 0);
     }

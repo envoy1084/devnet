@@ -122,3 +122,29 @@ export const validationTrace = (raw: RawTrace, entryPoint: Address): ValidationT
     reverted: raw.reverted
   }
 }
+
+// Precompiles have no code to change.
+const precompileRange = BigInt(0xffff)
+
+/**
+ * Every address a phase visited (called, delegated to, ran in, or read the code of), with the first phase that did:
+ * the code COD-010 holds still until the bundle.
+ *
+ * @internal
+ */
+export const visitedAddresses = (
+  trace: ValidationTrace
+): ReadonlyArray<{ readonly entity: Entity; readonly address: Hex }> => {
+  const visited: Array<{ readonly entity: Entity; readonly address: Hex }> = []
+  const seen = new Set<string>()
+  for (const phase of trace.phases) {
+    for (const frame of phase.frames) {
+      for (const address of [frame.to, frame.context, ...frame.code.map((access) => access.address)]) {
+        if (address.length !== 42 || BigInt(address) <= precompileRange || seen.has(address)) continue
+        seen.add(address)
+        visited.push({ entity: phase.entity, address })
+      }
+    }
+  }
+  return visited
+}

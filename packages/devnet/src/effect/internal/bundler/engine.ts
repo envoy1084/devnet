@@ -178,7 +178,9 @@ export const make = Effect.fnUntraced(function*(config: Config) {
         const now = (yield* pendingBlock(client)).timestamp
         const next = nextBundle(yield* Ref.get(state), entryPoint, now, config.maxBundleSize)
         const { expired } = next
-        const bundle = full ? yield* compliance.throttle(entryPoint, next.bundle) : next.bundle
+        const bundle = full
+          ? yield* compliance.revalidate(entryPoint, yield* compliance.throttle(entryPoint, next.bundle))
+          : next.bundle
         if (expired.length > 0) {
           yield* Ref.update(state, (current) =>
             remove(
@@ -217,8 +219,10 @@ export const make = Effect.fnUntraced(function*(config: Config) {
             state,
             (current) => remove(current, [[dropped.hash, { _tag: "rejected", reason: String(failure.args![1]) }]])
           )
+          if (full) yield* compliance.crashed(entryPoint, dropped, String(failure.args![1]))
         }
-        if (candidates.length === 0 && bundle.length === 0) {
+        // Nothing left to select. (A bundle the second validation emptied removed its ops, so the next pass moves on.)
+        if (candidates.length === 0 && next.bundle.length === 0) {
           return hashes
         }
         if (candidates.length > 0) {
@@ -388,6 +392,22 @@ export const make = Effect.fnUntraced(function*(config: Config) {
 
   const setBundling = (mode: Bundling) => Ref.update(state, (current) => ({ ...current, bundling: mode }))
 
+  // Debug: queues an op without validating it, outside the sender limit.
+  const queueUnvalidated = Effect.fnUntraced(function*(raw: unknown, entryPoint: EntryPoint) {
+    const op = yield* decode(raw, entryPoint)
+    const hash = hashOf(op, entryPoint, config.chainId)
+    const added = add(yield* Ref.get(state), {
+      op,
+      entryPoint,
+      hash,
+      validAfter: BigInt(0),
+      validUntil: BigInt(0)
+    }, { maxPerSender: Number.POSITIVE_INFINITY, bumpPercent: 0 })
+    if (added instanceof RpcError) return yield* added
+    yield* Ref.set(state, added)
+    return hash
+  })
+
   const handlers: Record<string, (params: ReadonlyArray<unknown>) => Effect.Effect<unknown, BundlerRpcError>> = {
     eth_chainId: () => Effect.succeed(toHex(config.chainId)),
     eth_supportedEntryPoints: () => Effect.succeed(config.entryPoints.map((entryPoint) => entryPoint.address)),
@@ -434,38 +454,11 @@ export const make = Effect.fnUntraced(function*(config: Config) {
         : Effect.fail(invalidParams(`unknown bundling mode ${String(params[0])}`)),
     ...compliance.handlers,
     debug_bundler_sendUserOperationSkipValidation: Effect.fnUntraced(function*(params: ReadonlyArray<unknown>) {
-      const entryPoint = yield* entryPointOf(params[1])
-      const op = yield* decode(params[0], entryPoint)
-      const hash = hashOf(op, entryPoint, config.chainId)
-      const added = add(yield* Ref.get(state), {
-        op,
-        entryPoint,
-        hash,
-        validAfter: BigInt(0),
-        validUntil: BigInt(0)
-      }, { maxPerSender: Number.POSITIVE_INFINITY, bumpPercent: config.replacementBumpPercent })
-      if (added instanceof RpcError) return yield* added
-      yield* Ref.set(state, added)
-      return hash
+      return yield* queueUnvalidated(params[0], yield* entryPointOf(params[1]))
     }),
     debug_bundler_addUserOps: Effect.fnUntraced(function*(params: ReadonlyArray<unknown>) {
       const entryPoint = yield* entryPointOf(params[1])
-      for (const raw of (params[0] as ReadonlyArray<unknown>) ?? []) {
-        const op = yield* decode(raw, entryPoint)
-        const hash = hashOf(op, entryPoint, config.chainId)
-        const added = add(yield* Ref.get(state), {
-          op,
-          entryPoint,
-          hash,
-          validAfter: BigInt(0),
-          validUntil: BigInt(0)
-        }, {
-          maxPerSender: Number.POSITIVE_INFINITY,
-          bumpPercent: 0
-        })
-        if (added instanceof RpcError) return yield* added
-        yield* Ref.set(state, added)
-      }
+      for (const raw of (params[0] as ReadonlyArray<unknown>) ?? []) yield* queueUnvalidated(raw, entryPoint)
       return "ok"
     })
   }

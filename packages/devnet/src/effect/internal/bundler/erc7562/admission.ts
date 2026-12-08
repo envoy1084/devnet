@@ -1,7 +1,7 @@
 /**
  * Full validation's part in the bundler's life: admitting an operation (the mempool rules and `opsSeen`), its
- * inclusion (`opsIncluded`), throttled entities at bundle time (GREP-020), and the debug RPCs that read and set
- * reputation, stakes and the staking thresholds.
+ * inclusion (`opsIncluded`), the bundle's second validation, throttled entities and penalties, and the debug RPCs
+ * that read and set reputation, stakes and the staking thresholds.
  *
  * @since 0.0.1
  */
@@ -14,10 +14,11 @@ import type { EntryPoint } from "../entryPoints.ts"
 import { type BundlerRpcError, invalidParams } from "../errors.ts"
 import { type Admitted, type Entry, remove, type State } from "../mempool.ts"
 import { request } from "../node.ts"
-import { pendingBlock } from "../validation.ts"
+import { delegationOverride, pendingBlock } from "../validation.ts"
 import type { Checked, Compliance } from "./check.ts"
 import { admissionError, entitiesOf } from "./mempoolRules.ts"
 import { countersOf, dump, type Limits, replace, statusOf, update } from "./reputation.ts"
+import { blamed, codeHashesOf, type Dropped, revalidate } from "./revalidation.ts"
 
 /**
  * What the engine calls in full mode.
@@ -47,6 +48,13 @@ export interface ComplianceHooks {
     entryPoint: EntryPoint,
     bundle: ReadonlyArray<Entry>
   ) => Effect.Effect<ReadonlyArray<Entry>, BundlerRpcError>
+  /** The second validation of each admitted op: what fails leaves the mempool, and its entity is penalised. */
+  readonly revalidate: (
+    entryPoint: EntryPoint,
+    bundle: ReadonlyArray<Entry>
+  ) => Effect.Effect<ReadonlyArray<Entry>, BundlerRpcError>
+  /** An op that failed the bundle after passing its second validation: its entity is banned (GREP-040). */
+  readonly crashed: (entryPoint: EntryPoint, entry: Entry, reason: string) => Effect.Effect<void, BundlerRpcError>
   readonly handlers: Readonly<
     Record<string, (params: ReadonlyArray<unknown>) => Effect.Effect<unknown, BundlerRpcError>>
   >
@@ -99,7 +107,14 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
   ) {
     const block = yield* pendingBlock(client)
     const paymaster = paymasterOf(op)
-    const admitted: Admitted = { staked: checked.staked, associated: checked.associated, block: block.number }
+    const hashes = yield* codeHashesOf(client, checked.visited.map((visit) => visit.address), delegationOverride(op))
+    const admitted: Admitted = {
+      staked: checked.staked,
+      associated: checked.associated,
+      block: block.number,
+      codeHashes: checked.visited.map((visit, index) => ({ ...visit, hash: hashes[index]! })),
+      contextSize: (checked.result.paymasterContext.length - 2) / 2
+    }
     const current = yield* Ref.get(state)
     const error = admissionError({
       entries: current.entries.filter((entry) => entry !== replaced),
@@ -188,6 +203,76 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
     return kept
   })
 
+  // EREP-015: a paymaster is not counted for its factory's or account's failure. A staked entity (or a paymaster) that
+  // broke a rule, an entity that failed the bundle (GREP-040) and a paymaster whose context changed size (EREP-055)
+  // are banned.
+  const penalise = Effect.fnUntraced(function*(
+    entryPoint: EntryPoint,
+    entry: Entry,
+    failure: Pick<Dropped, "blamed"> & { readonly kind: Dropped["kind"] | "crash" }
+  ) {
+    if (!input.tracking || entry.admitted === undefined) return
+    const now = yield* chainTime
+    const { staked } = entry.admitted
+    const entities = entitiesOf(entry.op)
+    const addressOf = (role: string) => entities.find((entity) => entity.role === role)?.address
+    const paymaster = addressOf("paymaster")
+    const culprit = failure.blamed === undefined ? undefined : addressOf(failure.blamed)
+    const ban = culprit !== undefined && failure.blamed !== undefined &&
+      (failure.kind === "crash" || failure.kind === "context" ||
+        (failure.kind === "rule" && (staked[failure.blamed] || failure.blamed === "paymaster")))
+    yield* Ref.update(state, (current) => {
+      let reputation = current.reputation
+      if (
+        failure.kind !== "crash" && paymaster !== undefined &&
+        (failure.blamed === "account" || failure.blamed === "factory")
+      ) {
+        reputation = update(reputation, entryPoint.address, [paymaster], now, (counters) => ({
+          ...counters,
+          opsSeen: counters.opsSeen - 1
+        }))
+      }
+      if (ban) {
+        reputation = update(reputation, entryPoint.address, [culprit], now, () => ({
+          opsSeen: limits.banOpsSeenPenalty,
+          opsIncluded: 0
+        }))
+      }
+      return { ...current, reputation }
+    })
+  })
+
+  const revalidateBundle = Effect.fnUntraced(function*(entryPoint: EntryPoint, bundle: ReadonlyArray<Entry>) {
+    const current = yield* Ref.get(settings)
+    const kept: Array<Entry> = []
+    for (const entry of bundle) {
+      if (entry.admitted === undefined) {
+        kept.push(entry)
+        continue
+      }
+      const dropped = yield* revalidate(
+        client,
+        entryPoint,
+        entry.op,
+        entry.admitted,
+        current,
+        delegationOverride(entry.op)
+      )
+      if (dropped === undefined) {
+        kept.push(entry)
+        continue
+      }
+      yield* Ref.update(state, (now) => remove(now, [[entry.hash, { _tag: "rejected", reason: dropped.reason }]]))
+      yield* penalise(entryPoint, entry, dropped)
+    }
+    return kept
+  })
+
+  const crashed = (entryPoint: EntryPoint, entry: Entry, reason: string) =>
+    entry.admitted === undefined
+      ? Effect.void
+      : penalise(entryPoint, entry, { kind: "crash", blamed: blamed(entry.op, entry.admitted.staked, reason) })
+
   const handlers: ComplianceHooks["handlers"] = {
     debug_bundler_dumpReputation: Effect.fnUntraced(function*(params: ReadonlyArray<unknown>) {
       const entryPoint = yield* input.entryPointOf(params[0])
@@ -263,5 +348,14 @@ export const makeCompliance = Effect.fnUntraced(function*(input: {
     })
   }
 
-  return { settings: Ref.get(settings), admit, seen, included, throttle, handlers } satisfies ComplianceHooks
+  return {
+    settings: Ref.get(settings),
+    admit,
+    seen,
+    included,
+    throttle,
+    revalidate: revalidateBundle,
+    crashed,
+    handlers
+  } satisfies ComplianceHooks
 })

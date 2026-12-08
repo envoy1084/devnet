@@ -23,7 +23,7 @@ import {
 } from "../simulation.ts"
 import { collect, type Collector, structClient } from "./collector.ts"
 import { associatedContracts, evaluate } from "./rules.ts"
-import { validationTrace } from "./trace.ts"
+import { type Entity, validationTrace, visitedAddresses } from "./trace.ts"
 
 /**
  * How full validation runs: the collector, what counts as staked, and the precompiles validation may call.
@@ -52,6 +52,8 @@ export interface Checked {
   readonly staked: { readonly account: boolean; readonly factory: boolean; readonly paymaster: boolean }
   /** Contracts whose storage associated with the sender or a staked entity the validation used (STO-041). */
   readonly associated: ReadonlyArray<Hex>
+  /** What each phase visited, whose code must not change before the bundle (COD-010). */
+  readonly visited: ReadonlyArray<{ readonly entity: Entity; readonly address: Hex }>
 }
 
 // The ERC-7562 precompiles: 0x01–0x11 and P256VERIFY (0x100), where the chain has them.
@@ -140,6 +142,7 @@ export const checkValidation = (
       violations,
       staked,
       associated: associatedContracts(trace, context),
+      visited: visitedAddresses(trace),
       report: {
         ok: violations.length === 0,
         violations,

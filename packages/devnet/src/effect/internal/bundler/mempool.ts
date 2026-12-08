@@ -20,7 +20,8 @@ export type Bundling = "immediate" | "auto" | "manual"
 
 /**
  * What full validation recorded about a queued op: its entities' stakes, the contracts whose storage associated with
- * its sender or a staked entity it used (STO-041), and the block it arrived in (throttled entities' residency).
+ * its sender or a staked entity it used (STO-041), the block it arrived in (throttled entities' residency), and what
+ * the second validation compares (code hashes, context size).
  *
  * @internal
  */
@@ -28,6 +29,14 @@ export interface Admitted {
   readonly staked: { readonly account: boolean; readonly factory: boolean; readonly paymaster: boolean }
   readonly associated: ReadonlyArray<Hex>
   readonly block: bigint
+  /** The code hash of every visited address at admission, and the phase that visited it (COD-010). */
+  readonly codeHashes: ReadonlyArray<{
+    readonly entity: "account" | "factory" | "paymaster"
+    readonly address: Hex
+    readonly hash: Hex
+  }>
+  /** The paymaster's context size at admission (EREP-055). */
+  readonly contextSize: number
 }
 
 /**
