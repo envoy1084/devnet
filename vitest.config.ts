@@ -31,7 +31,10 @@ export default defineConfig({
     passWithNoTests: true,
     projects: [
       project("scripts", "scripts"),
-      project("devnet", "packages/devnet", { test: { globalSetup: ["test/setup/strayProcesses.ts"] } })
+      project("devnet", "packages/devnet", {
+        // Setup modules write no cache unless a test asks for one (with its own directory).
+        test: { globalSetup: ["test/setup/strayProcesses.ts"], env: { DEVNET_CACHE: "off" } }
+      })
     ]
   }
 })

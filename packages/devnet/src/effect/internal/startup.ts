@@ -21,8 +21,9 @@ import { type RunningChain, startChain } from "./chainHandle.ts"
 import { chainParticipant } from "./chainParticipant.ts"
 import { DataDir } from "./dataDir.ts"
 import { type AnyDevnet, chainKey, devnetKey, isolationKey, moduleKey } from "./declaration.ts"
-import { fingerprint } from "./fingerprint.ts"
+import { canonicalChain, fingerprint } from "./fingerprint.ts"
 import { describe, type Manifest } from "./manifest.ts"
+import { runCached } from "./moduleCache.ts"
 import type {
   AnyProcessModule,
   AnySetupModule,
@@ -32,7 +33,7 @@ import type {
 } from "./moduleTypes.ts"
 import { resolveChainIds } from "./names.ts"
 import { runtimeOf } from "./setupModule.ts"
-import { contractsOf, effectSurface, loadChain, type LoadedModule, runChain, type SetupEntry } from "./setupPipeline.ts"
+import { contractsOf, effectSurface, loadChain, type LoadedModule, type SetupEntry } from "./setupPipeline.ts"
 import { makeStore, type SnapshotValue, type Store, type StoreChain } from "./snapshotStore.ts"
 
 /** @internal */
@@ -317,7 +318,12 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
         services: layerServices
       }
       if (mode._tag === "start") {
-        const result = yield* runChain(setupModules, run)
+        const source = declaration.source
+        const result = yield* runCached(setupModules, run, {
+          fingerprint: { chain: canonicalChain(declaration, handle.chainId), accounts: devnet.options.accounts },
+          anvil: chains.get(name)!.anvil,
+          cacheable: !Source.isFork(source) || source.blockNumber !== undefined
+        })
         setupEntries.set(name, result.entries)
         loaded.set(name, result.loaded)
         return

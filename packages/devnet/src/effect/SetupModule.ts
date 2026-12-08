@@ -12,8 +12,10 @@
  * @stability unstable
  * @since 0.0.1
  */
+import type * as EffectContext from "effect/Context"
 import * as Predicate from "effect/Predicate"
 
+import * as ModuleCache from "./internal/moduleCache.ts"
 import type * as ModuleTypes from "./internal/moduleTypes.ts"
 import type * as ContextTypes from "./internal/setupContextTypes.ts"
 import * as Internal from "./internal/setupModule.ts"
@@ -185,3 +187,48 @@ export const optional: <R extends Ref>(ref: R) => ModuleTypes.Optional<R> = Inte
  * @since 0.0.1
  */
 export const isSetupModule = (u: unknown): u is Any => Predicate.hasProperty(u, "_tag") && u._tag === "SetupModule"
+
+/**
+ * How setup modules use the cache: `"use"` reads it and builds what is missing, `"frozen"` fails on anything missing
+ * or stale, `"off"` neither reads nor writes it.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type CacheMode = ModuleCache.Mode
+
+/**
+ * The cache mode of setup modules; `undefined` (the default) reads `DEVNET_CACHE`, and `"use"` when it is unset.
+ *
+ * **When to use**
+ *
+ * Use when CI restores a cache: `"frozen"` fails the run on a stale cache instead of rebuilding it under load.
+ *
+ * **Details**
+ *
+ * Each module on each chain is a layer, keyed by the previous layer, the module's identifier, name, version and
+ * encoded options, its dependencies, the chain's declaration, the anvil version, and the files its setup read
+ * (checked again on every run). A run starts the chain from the deepest valid layer and runs only the setups after
+ * it. A fork without a pinned `blockNumber` is never cached.
+ *
+ * **Gotchas**
+ *
+ * Values recorded with `ctx.input` are part of a layer's key when it is written but cannot be checked again without
+ * running setup: declare values that change between runs in the module's `inputs` instead.
+ *
+ * @stability unstable
+ * @category references
+ * @since 0.0.1
+ */
+export const CacheMode: EffectContext.Reference<CacheMode | undefined> = ModuleCache.CacheMode
+
+/**
+ * Where setup module layers are cached; `undefined` (the default) reads `DEVNET_CACHE_DIR` (its `modules`
+ * directory), then uses `.devnet/cache` in the working directory.
+ *
+ * @stability unstable
+ * @category references
+ * @since 0.0.1
+ */
+export const CacheDirectory: EffectContext.Reference<string | undefined> = ModuleCache.CacheDirectory

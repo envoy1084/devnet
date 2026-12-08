@@ -118,7 +118,12 @@ export const promiseSurface = (loaded: LoadedModule, run: ModuleRunner): Record<
   return { ...(loaded.data as object), ...helpers }
 }
 
-interface ChainRun {
+/**
+ * A chain that setup modules run or load on.
+ *
+ * @internal
+ */
+export interface ChainRun {
   readonly handle: Chain.Handle
   readonly chain: SetupChain
   readonly interval: number | "wall-clock"

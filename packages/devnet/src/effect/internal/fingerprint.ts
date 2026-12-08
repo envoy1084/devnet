@@ -6,7 +6,7 @@ import { createHash } from "node:crypto"
 
 import * as Redaction from "../Redaction.ts"
 import type * as Source from "../Source.ts"
-import type { ChainRecord } from "./chainConfig.ts"
+import type { ChainConfig, ChainRecord } from "./chainConfig.ts"
 import type { AnyModule } from "./moduleTypes.ts"
 import { resolveChainIds } from "./names.ts"
 import { runtimeOf } from "./setupModule.ts"
@@ -53,6 +53,23 @@ const canonicalSource = (source: Source.Source): unknown => {
   }
 }
 
+/**
+ * What decides a chain's state, before any module runs: family, chain id, hardfork, clock, source (a fork by its
+ * chain id and block, never its URL) and anvil's options.
+ *
+ * @internal
+ */
+export const canonicalChain = (chain: ChainConfig, chainId: number | undefined) => ({
+  family: chain.family,
+  chainId,
+  parent: chain.parent,
+  hardfork: chain.hardfork,
+  timestampInterval: chain.timestampInterval,
+  source: canonicalSource(chain.source),
+  anvil: chain.anvil,
+  viemChain: chain.viemChain.id
+})
+
 const canonicalModule = (module: AnyModule): unknown => ({
   name: module.name,
   identifier: module.identifier,
@@ -78,17 +95,7 @@ export const canonicalJson = (declaration: {
   return JSON.stringify(canonicalValue({
     format: 1,
     identifier: declaration.identifier,
-    chains: Object.entries(declaration.chains).map(([name, chain]) => ({
-      name,
-      family: chain.family,
-      chainId: ids[name],
-      parent: chain.parent,
-      hardfork: chain.hardfork,
-      timestampInterval: chain.timestampInterval,
-      source: canonicalSource(chain.source),
-      anvil: chain.anvil,
-      viemChain: chain.viemChain.id
-    })),
+    chains: Object.entries(declaration.chains).map(([name, chain]) => ({ name, ...canonicalChain(chain, ids[name]) })),
     modules: declaration.modules.map(canonicalModule)
   }))
 }

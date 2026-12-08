@@ -4,7 +4,7 @@ import { erc20Abi } from "viem"
 
 import * as ContractRef from "devnet/effect/ContractRef"
 import { use } from "devnet/effect/internal/chainUse"
-import { decode, encode, invalidPath, rehydrate } from "devnet/effect/internal/moduleData"
+import { contractsIn, decode, encode, invalidPath, rehydrate } from "devnet/effect/internal/moduleData"
 import { getAbiRegistry } from "devnet/viem"
 
 import { tokenAbi } from "../../fixtures/token.fixture.ts"
@@ -58,6 +58,14 @@ describe("moduleData", () => {
 
     it("drops object fields that are undefined", () => {
       assert.deepStrictEqual(encode({ a: 1, b: undefined }).data, { a: 1 })
+    })
+  })
+
+  describe("contractsIn", () => {
+    it("finds references at any depth, in order", () => {
+      const found = contractsIn({ a: ref("A"), b: [{ c: ref("C") }], d: { e: { f: ref("F") } } })
+
+      assert.deepStrictEqual(found.map((contract) => contract.label), ["A", "C", "F"])
     })
   })
 

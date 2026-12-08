@@ -145,6 +145,22 @@ export const decode = (encoded: Encoded): unknown => {
 }
 
 /**
+ * Every `ContractRef` in decoded data, in the order they appear.
+ *
+ * @internal
+ */
+export const contractsIn = (data: unknown): ReadonlyArray<ContractRef.ContractRef> => {
+  const found: Array<ContractRef.ContractRef> = []
+  const walk = (value: unknown) => {
+    if (ContractRef.isContractRef(value)) found.push(value)
+    else if (Array.isArray(value)) value.forEach(walk)
+    else if (typeof value === "object" && value !== null) Object.values(value).forEach(walk)
+  }
+  walk(data)
+  return found
+}
+
+/**
  * Replaces every `ContractRef` in decoded data with a viem contract bound to `client` (one instance per reference),
  * and registers each with the client's ABI registry so traces and reverts name it.
  *
