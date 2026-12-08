@@ -192,11 +192,16 @@ export const estimate = (
 
     const hasPaymaster = entryPoint.version !== "0.6" && op.paymaster !== undefined && op.paymaster !== null
     const executionGas = probe.execution === undefined ? BigInt(0) : hexToBigInt(probe.execution.gasUsed)
+    const accountShare = probe.preOpGas > probe.paymasterVerificationGas
+      ? probe.preOpGas - probe.paymasterVerificationGas
+      : BigInt(0)
     let limits = {
       // Validation ran with stub signatures, which can take a cheaper path than real ones (a failed check that returns
       // early, a first-use setup a 7702 account skips): 10,000 gas more covers it where a relative margin of a small
       // sponsored validation does not.
-      verification: withMargin(probe.preOpGas - probe.paymasterVerificationGas + signatureSlack, options.margin),
+      // The simulation reports a paymaster limit, not the gas it used, and for a paymaster that deploys code it can
+      // exceed the whole of preOpGas: the account's share is then zero, and the check below raises it if short.
+      verification: withMargin(accountShare + signatureSlack, options.margin),
       call: withMargin((executionGas * BigInt(64)) / BigInt(63) + BigInt(10_000), options.margin),
       paymasterVerification: withMargin(probe.paymasterVerificationGas + signatureSlack, options.margin),
       paymasterPostOp: withMargin(probe.paymasterPostOpGas, options.margin)
