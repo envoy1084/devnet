@@ -96,6 +96,12 @@ export * as Devnet from "./Devnet.ts"
 export * as DevnetError from "./DevnetError.ts"
 
 /**
+ * @stability experimental
+ * @since 0.0.1
+ */
+export * as Docker from "./Docker.ts"
+
+/**
  * @stability unstable
  * @since 0.0.1
  */

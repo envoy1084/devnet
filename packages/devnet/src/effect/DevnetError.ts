@@ -40,11 +40,19 @@ const modulePhases = {
 const relayKinds = { L1ToL2: "deposit", L2ToL1: "withdrawal", L2ToL2: "message", Custom: "message" } as const
 
 const containerPhases = {
-  Pull: "while pulling",
-  Create: "while creating",
-  Start: "while starting",
-  Readiness: "while waiting for readiness",
-  Running: "while running"
+  pull: "while pulling",
+  create: "while creating",
+  start: "while starting",
+  readiness: "while waiting for readiness",
+  exited: "before it was ready",
+  unhealthy: "its health check failing",
+  running: "while running",
+  exec: "while running a command in it",
+  network: "while setting up its network",
+  volume: "while setting up its volume",
+  "compose-config": "while reading the compose project",
+  "compose-up": "while starting the compose project",
+  "compose-down": "while stopping the compose project"
 } as const
 
 /**
@@ -913,22 +921,27 @@ export class RelayFailed extends Data.TaggedError("RelayFailed")<{
  * @since 0.0.1
  */
 export class ContainerFailed extends Data.TaggedError("ContainerFailed")<{
-  readonly image: string
+  readonly phase: keyof typeof containerPhases
+  readonly image?: string | undefined
   readonly container?: string | undefined
-  readonly phase: "Pull" | "Create" | "Start" | "Readiness" | "Running"
-  readonly status?: string | undefined
   readonly exitCode?: number | undefined
+  /** The Engine's HTTP status, when it answered with an error. */
+  readonly status?: number | undefined
+  /** The last lines the container logged, redacted. */
   readonly logs: ReadonlyArray<string>
+  readonly detail?: string | undefined
   readonly cause?: unknown
 }> {
   /**
-   * Names the image, how it failed and in which phase.
+   * Names the image (or container), how it failed, in which phase, and the Engine's detail.
    *
    * @since 0.0.1
    */
   override get message(): string {
+    const subject = this.image ?? this.container ?? "compose project"
     const outcome = this.exitCode === undefined ? "failed" : `exited (status ${this.exitCode})`
-    return `container ${this.image} ${outcome} ${containerPhases[this.phase]}`
+    const detail = this.detail === undefined ? "" : `: ${this.detail}`
+    return `container ${subject} ${outcome} ${containerPhases[this.phase]}${detail}`
   }
 }
 
@@ -942,17 +955,29 @@ export class ContainerFailed extends Data.TaggedError("ContainerFailed")<{
  * @since 0.0.1
  */
 export class DockerUnavailable extends Data.TaggedError("DockerUnavailable")<{
+  readonly detail: "no-socket" | "ping-failed" | "api-too-old" | "unsupported-host" | "compose-missing"
   readonly socket?: string | undefined
+  /** Every socket tried, with why it was skipped. */
   readonly tried: ReadonlyArray<string>
+  readonly hint?: string | undefined
   readonly cause?: unknown
 }> {
   /**
-   * Names every socket that was tried.
+   * Says why no Engine could be used, every socket tried, and what to do.
    *
    * @since 0.0.1
    */
   override get message(): string {
-    return `Docker Engine not reachable (tried ${Arr.join(this.tried, ", ")})`
+    const why = {
+      "no-socket": "Docker Engine not reachable",
+      "ping-failed": `Docker Engine at ${this.socket} did not answer`,
+      "api-too-old": `Docker Engine at ${this.socket} is too old`,
+      "unsupported-host": "the Docker host is not a unix socket",
+      "compose-missing": "docker compose is not installed"
+    }[this.detail]
+    const tried = this.tried.length === 0 ? "" : ` (tried ${Arr.join(this.tried, ", ")})`
+    const hint = this.hint === undefined ? "" : `; ${this.hint}`
+    return `${why}${tried}${hint}`
   }
 }
 

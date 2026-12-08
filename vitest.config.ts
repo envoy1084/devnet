@@ -42,7 +42,14 @@ export default defineConfig({
         test: {
           globalSetup: ["test/setup/strayProcesses.ts"],
           env: { DEVNET_CACHE: "off" },
-          exclude: [...exclude, "test/vitest/**", "test/alto/**", "test/rundler/**", "test/conformance/**"]
+          exclude: [
+            ...exclude,
+            "test/vitest/**",
+            "test/alto/**",
+            "test/rundler/**",
+            "test/conformance/**",
+            "test/docker/**"
+          ]
         }
       }),
       // Tests that run whole Vitest projects (each with its own workers and anvils): one file at a time, in a stage
@@ -63,6 +70,14 @@ export default defineConfig({
           }
         }),
         ["test/alto/**/*.test.ts", "test/rundler/**/*.test.ts", "test/conformance/**/*.test.ts"]
+      ),
+      // A real Docker Engine (the Linux CI job, or Docker on your machine): containers, stacks, compose. Never part of
+      // `pnpm check`, which stays green without Docker.
+      only(
+        project("devnet-docker", "packages/devnet", {
+          test: { globalSetup: ["test/setup/strayProcesses.ts"], env: { DEVNET_CACHE: "off" }, fileParallelism: false }
+        }),
+        ["test/docker/**/*.test.ts"]
       )
     ]
   }

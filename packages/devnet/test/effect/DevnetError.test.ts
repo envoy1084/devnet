@@ -178,15 +178,33 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
   [
     new DevnetError.ContainerFailed({
       image: "ghcr.io/tempoxyz/tempo:1.4.0",
-      phase: "Running",
+      phase: "running",
       exitCode: 137,
       logs: []
     }),
     "container ghcr.io/tempoxyz/tempo:1.4.0 exited (status 137) while running"
   ],
   [
-    new DevnetError.DockerUnavailable({ tried: ["/var/run/docker.sock", "~/.docker/run/docker.sock"] }),
-    "Docker Engine not reachable (tried /var/run/docker.sock, ~/.docker/run/docker.sock)"
+    new DevnetError.ContainerFailed({
+      image: "alpine:nope",
+      phase: "pull",
+      status: 404,
+      logs: [],
+      detail: "not found"
+    }),
+    "container alpine:nope failed while pulling: not found"
+  ],
+  [
+    new DevnetError.DockerUnavailable({
+      detail: "no-socket",
+      tried: ["/var/run/docker.sock (missing)", "~/.docker/run/docker.sock (missing)"],
+      hint: "start Docker, or set DOCKER_HOST"
+    }),
+    "Docker Engine not reachable (tried /var/run/docker.sock (missing), ~/.docker/run/docker.sock (missing)); start Docker, or set DOCKER_HOST"
+  ],
+  [
+    new DevnetError.DockerUnavailable({ detail: "unsupported-host", tried: ["DOCKER_HOST=tcp://x:2375"] }),
+    "the Docker host is not a unix socket (tried DOCKER_HOST=tcp://x:2375)"
   ],
   [
     new DevnetError.PackageMissing({ package: "@pimlico/alto", feature: "bundler: \"alto\"", range: "0.0.21" }),
