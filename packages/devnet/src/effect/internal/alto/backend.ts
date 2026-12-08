@@ -94,7 +94,16 @@ interface InstanceContext {
 
 // One Alto for one EntryPoint, in a scope of its own, so a restart replaces it on the same port.
 const startInstance = Effect.fnUntraced(function*(context: InstanceContext, entryPoint: EntryPoint) {
-  const { chain, install, options } = context
+  const { chain, install } = context
+  // Alto 0.0.21's safe-mode simulation of EntryPoint 0.6 does not run on anvil ("simulateCall must revert"): that
+  // EntryPoint's operations are validated without the tracer, and the log says so.
+  const unsafe06 = entryPoint.version === "0.6" && (context.options.safeMode ?? true)
+  const options: Alto.Options = unsafe06 ? { ...context.options, safeMode: false } : context.options
+  if (unsafe06) {
+    yield* Effect.logWarning(
+      `devnet: alto validates EntryPoint 0.6 operations on chain "${chain.name}" without safe mode, which does not run on anvil`
+    )
+  }
   const label = `devnet/aa/alto/${chain.name}/${entryPoint.version}`
   const executorKeys = Array.from(
     { length: options.executors ?? 3 },
