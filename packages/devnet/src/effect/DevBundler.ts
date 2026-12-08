@@ -10,10 +10,15 @@
  * @stability unstable
  * @since 0.0.1
  */
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import type * as Scope from "effect/Scope"
+import * as Http from "node:http"
 import { type Address, type Client, createClient, custom, type Hash, type Hex, http, type Transport } from "viem"
 import type { RpcUserOperation } from "viem/account-abstraction"
 
@@ -85,6 +90,11 @@ export interface Options {
   } | undefined
   /** The priority fee `pimlico_getUserOperationGasPrice` suggests (1,000,000 wei by default). */
   readonly fees?: { readonly priorityFee?: bigint | undefined } | undefined
+  /**
+   * The HTTP server: `127.0.0.1` on a free port by default (its address is `url`); `false` serves no HTTP, only the
+   * in-process `transport`.
+   */
+  readonly http?: false | { readonly port?: number | undefined; readonly host?: string | undefined } | undefined
 }
 
 /**
@@ -95,6 +105,8 @@ export interface Options {
  * @since 0.0.1
  */
 export interface Service {
+  /** The HTTP JSON-RPC endpoint (`POST /`, and `GET /health`); `undefined` with `http: false`. */
+  readonly url: string | undefined
   readonly chainId: number
   readonly entryPoints: ReadonlyArray<{ readonly version: EntryPointVersion; readonly address: Address }>
   /** A JSON-RPC request, in process; bundler errors are `UserOperationFailed` with the ERC-7769 code. */
@@ -188,11 +200,25 @@ export const make: (options: Options) => Effect.Effect<Service, DevnetError.Devn
         return result
       })
   }, { retryCount: 0 })
+  const respond = (body: unknown) => answer(engine.handle, body)
+  const listen = options.http === false
+    ? undefined
+    : { port: options.http?.port ?? 0, host: options.http?.host ?? "127.0.0.1" }
+  const url = listen === undefined ? undefined : yield* serve(respond, listen).pipe(
+    Effect.mapError((cause) =>
+      new DevnetError.DevnetError({
+        module: "DevBundler",
+        method: "make",
+        reason: new DevnetError.PortUnavailable({ ...listen, cause })
+      })
+    )
+  )
   return {
+    url,
     chainId: config.chainId,
     entryPoints: config.entryPoints.map((entryPoint) => ({ version: entryPoint.version, address: entryPoint.address })),
     request,
-    answer: (body) => answer(engine.handle, body),
+    answer: respond,
     transport,
     flush: engine.flush.pipe(Effect.mapError((error) => toDevnetError(error, "flush"))),
     setBundling: engine.setBundling,
@@ -215,3 +241,44 @@ export const make: (options: Options) => Effect.Effect<Service, DevnetError.Devn
  */
 export const layer = (options: Options): Layer.Layer<DevBundler, DevnetError.DevnetError> =>
   Layer.effect(DevBundler, make(options))
+
+// JSON-RPC over HTTP: POST a request or a batch; GET answers 200 for health checks.
+const httpApp = Effect.fnUntraced(function*(respond: (body: unknown) => Effect.Effect<unknown>) {
+  const request = yield* HttpServerRequest.HttpServerRequest
+  if (request.method === "GET") return HttpServerResponse.text("ok")
+  const body = yield* request.json.pipe(Effect.option)
+  if (body._tag === "None") {
+    return HttpServerResponse.jsonUnsafe({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } })
+  }
+  return HttpServerResponse.jsonUnsafe(yield* respond(body.value))
+})
+
+const serve = Effect.fnUntraced(function*(
+  respond: (body: unknown) => Effect.Effect<unknown>,
+  listen: { readonly port: number; readonly host: string }
+) {
+  const server = yield* NodeHttpServer.make(() => Http.createServer(), { port: listen.port, host: listen.host })
+  yield* server.serve(httpApp(respond))
+  const address = server.address as { readonly port: number }
+  return `http://${listen.host}:${address.port}`
+})
+
+/**
+ * The bundler's JSON-RPC routes for an `HttpRouter`: `POST <path>` and `GET <path>/health`, to serve it next to other
+ * routes on one server.
+ *
+ * @stability unstable
+ * @category layers
+ * @since 0.0.1
+ */
+export const routes = (
+  bundler: Service,
+  options?: { readonly path?: string | undefined }
+): Layer.Layer<never, never, HttpRouter.HttpRouter> => {
+  const path = (options?.path ?? "/") as HttpRouter.PathInput
+  const health = `${path === "/" ? "" : path}/health` as HttpRouter.PathInput
+  return Layer.mergeAll(
+    HttpRouter.add("POST", path, httpApp(bundler.answer)),
+    HttpRouter.add("GET", health, HttpServerResponse.text("ok"))
+  )
+}
