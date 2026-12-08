@@ -167,8 +167,16 @@ export const isAlive = (pid: number): boolean => {
   }
 }
 
+/** The services `liveServices` provides. */
+export type LiveServices =
+  | Binary.Binary
+  | Ports.Ports
+  | NodeServices.NodeServices
+  | HttpClient.HttpClient
+  | Digest.Digest
+
 /** Every platform service the process tests need: Node, fetch, digests, ports and binaries. */
-export const liveServices = Layer.provideMerge(
+export const liveServices: Layer.Layer<LiveServices> = Layer.provideMerge(
   Layer.mergeAll(Binary.layer, Ports.layer),
   Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer, Digest.layerWebCrypto)
 )

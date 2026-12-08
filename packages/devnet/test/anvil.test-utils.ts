@@ -12,7 +12,7 @@ import * as SemVer from "effect/SemVer"
 import * as fs from "node:fs"
 import * as path from "node:path"
 
-import { liveServices } from "./processes.test-utils.ts"
+import { type LiveServices, liveServices } from "./processes.test-utils.ts"
 
 const help = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "anvil-1.10.1-markdown-help.md"), "utf8")
 
@@ -53,7 +53,10 @@ export const config = (overrides: Partial<Anvil.Config> = {}): Anvil.Config => (
 })
 
 /** Services for tests that start real anvil through `Anvil.start`. */
-export const anvilServices = Layer.provideMerge(Backend.layerProcess, liveServices)
+export const anvilServices: Layer.Layer<Backend.Backend | LiveServices> = Layer.provideMerge(
+  Backend.layerProcess,
+  liveServices
+)
 
 /** Starts a real anvil for the current scope, in a fresh temporary directory, with `overrides` on the config. */
 export const startAnvil = Effect.fnUntraced(function*(overrides: Partial<Anvil.Config> = {}) {

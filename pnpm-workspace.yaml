@@ -29,5 +29,9 @@ minimumReleaseAgeExclude:
 # Dependency install scripts are denied unless listed as true.
 allowBuilds:
   dprint: false
+  # @pimlico/alto's dependencies: msgpackr's native accelerator is optional (it falls back to JS), and
+  # protobufjs's postinstall only checks versions.
+  msgpackr-extract: false
+  protobufjs: false
   esbuild: false
   lefthook: true
