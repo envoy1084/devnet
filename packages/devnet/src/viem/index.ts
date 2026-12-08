@@ -145,6 +145,12 @@ export {
    * @category errors
    * @since 0.0.1
    */
+  TraceUnavailableError,
+  /**
+   * @stability unstable
+   * @category errors
+   * @since 0.0.1
+   */
   TransactionRevertedError,
   /**
    * @stability unstable
@@ -722,6 +728,24 @@ export {
    * @since 0.0.1
    */
   type CallTracerConfig,
+  /**
+   * @stability unstable
+   * @category utils
+   * @since 0.0.1
+   */
+  deepestRevert,
+  /**
+   * @stability unstable
+   * @category utils
+   * @since 0.0.1
+   */
+  formatTrace,
+  /**
+   * @stability unstable
+   * @category utils
+   * @since 0.0.1
+   */
+  getTrace,
   /**
    * @stability unstable
    * @category actions

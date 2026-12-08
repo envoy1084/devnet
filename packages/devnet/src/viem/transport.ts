@@ -12,6 +12,7 @@
 import { type Client, createTransport, type EIP1193RequestFn, http, type Transport } from "viem"
 
 import { ClientClosedError } from "./errors.ts"
+import { withTraceOnFailure } from "./internal/traceOnFailure.ts"
 import { type AbiRegistry, createAbiRegistry } from "./registry.ts"
 import { createRpcLog, type RpcLog } from "./rpcLog.ts"
 
@@ -179,8 +180,17 @@ export function makeTransportHandle(parameters: {
  */
 export function devnetTransport(
   handle: TransportHandle,
-  config?: { readonly timeout?: number | undefined }
+  config?: {
+    readonly timeout?: number | undefined
+    /**
+     * Trace a call or estimate that reverts (`debug_traceCall` on the same state): the decoded trace is attached to the
+     * error (`getTrace(error)`) and printed in its message, and the error is rethrown unchanged otherwise. Off by
+     * default here; on for the clients a devnet creates.
+     */
+    readonly traceOnFailure?: boolean | undefined
+  }
 ): DevnetTransport {
+  const request = config?.traceOnFailure === true ? withTraceOnFailure(handle.request, handle.registry) : handle.request
   return () =>
     createTransport({
       key: "devnet",
@@ -189,7 +199,7 @@ export function devnetTransport(
       // Retries would send a raw transaction twice and hide a crashed node; client settings cannot turn them on.
       retryCount: 0,
       timeout: config?.timeout ?? 30_000,
-      request: handle.request
+      request
     }, { devnet: handle })
 }
 

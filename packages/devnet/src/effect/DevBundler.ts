@@ -19,6 +19,7 @@ import type * as Scope from "effect/Scope"
 import { type Address, type Client, createClient, type Hash, http, type Transport } from "viem"
 import type { RpcUserOperation } from "viem/account-abstraction"
 
+import { devnetTransport } from "../viem/transport.ts"
 import type * as Chain from "./Chain.ts"
 import * as DevnetError from "./DevnetError.ts"
 import { engineConfig } from "./internal/bundler/config.ts"
@@ -167,9 +168,10 @@ export class DevBundler extends Context.Service<DevBundler, Service>()("devnet/e
 export const make: (options: Options) => Effect.Effect<Service, DevnetError.DevnetError, Scope.Scope> = Effect.fn(
   "DevBundler.make"
 )(function*(options) {
+  // The chain's transport without traceOnFailure: simulations revert on purpose, and tracing each would double them.
   const client: Client = "url" in options.rpc
     ? createClient({ transport: http(options.rpc.url, { retryCount: 0 }) })
-    : options.rpc.client
+    : createClient({ chain: options.rpc.chain, transport: devnetTransport(options.rpc.transport) })
   const config = yield* engineConfig(client, options).pipe(Effect.mapError((error) => toDevnetError(error, "make")))
   if (config.bundling === "immediate" && !config.mines) {
     return yield* new DevnetError.DevnetError({

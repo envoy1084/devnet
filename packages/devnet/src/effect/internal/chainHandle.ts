@@ -143,7 +143,7 @@ export const makeViemSide = Effect.fnUntraced(function*(params: {
     : localChain(declaration.viemChain, urls)
   const client = createDevnetClient({
     chain,
-    transport: devnetTransport(transport),
+    transport: devnetTransport(transport, { traceOnFailure: true }),
     family: declaration.family,
     l1: params.isParent,
     account: accounts[0]

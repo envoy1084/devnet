@@ -20,7 +20,7 @@ import {
 } from "viem"
 import { formatAbiItem } from "viem/utils"
 
-import { getAbiRegistry } from "./registry.ts"
+import { type AbiRegistry, getAbiRegistry } from "./registry.ts"
 import type { SignatureLookup } from "./signatures.ts"
 
 /**
@@ -166,13 +166,22 @@ export const getRevertData = (error: unknown): Hex | undefined => {
 /** The symbol `traceOnFailure` stores a failing request's trace under. */
 const traceKey = Symbol.for("devnet/viem/trace")
 
-const traceOf = (error: unknown): { readonly output?: unknown } | undefined =>
+/** @internal */
+export const traceOf = (error: unknown): { readonly output?: unknown } | undefined =>
   typeof error === "object" && error !== null
     ? (error as { readonly [traceKey]?: { readonly output?: unknown } })[traceKey]
     : undefined
 
+/** @internal */
+export const attachTrace = (error: object, trace: unknown): void => {
+  Object.defineProperty(error, traceKey, { value: trace, enumerable: false, configurable: true })
+}
+
 interface DecodeParameters {
+  /** Supplies the ABI registry of a devnet transport. */
   readonly client?: Client | undefined
+  /** The registry itself, when there is no client. */
+  readonly registry?: AbiRegistry | undefined
   /** The reverting contract, when known: its registered ABI is tried first. */
   readonly address?: Address | undefined
   readonly abis?: ReadonlyArray<Abi> | undefined
@@ -198,12 +207,10 @@ const custom = (
 }
 
 // The label of a registered contract whose ABI declares an error with this selector.
-const declaringLabel = (client: Client | undefined, data: Hex) => {
-  if (client === undefined) return undefined
-  return getAbiRegistry(client).entries().find((entry) =>
+const declaringLabel = (registry: AbiRegistry, data: Hex) =>
+  registry.entries().find((entry) =>
     entry.abi !== undefined && custom(data, entry.abi, "registry", undefined) !== undefined
   )?.label
-}
 
 /**
  * Decodes revert data without the network: `Error(string)`, `Panic(uint256)`, then custom errors from the registry
@@ -234,14 +241,14 @@ export const decodeRevertData = (data: Hex, parameters?: DecodeParameters): Deco
     const code = BigInt(builtIn.args?.[0] as bigint)
     return { kind: "panic", code, description: panicDescriptions[Number(code)] ?? `panic 0x${code.toString(16)}` }
   }
-  const client = parameters?.client
-  if (client !== undefined) {
-    const registry = getAbiRegistry(client)
+  const registry = parameters?.registry ??
+    (parameters?.client === undefined ? undefined : getAbiRegistry(parameters.client))
+  if (registry !== undefined) {
     const entry = parameters?.address === undefined ? undefined : registry.lookup(parameters.address)
     const own = entry?.abi === undefined ? undefined : custom(data, entry.abi, "registry", entry.label)
     if (own !== undefined) return own
     const merged = custom(data, registry.errors() as Abi, "registry", undefined)
-    if (merged !== undefined) return { ...merged, contract: declaringLabel(client, data) }
+    if (merged !== undefined) return { ...merged, contract: declaringLabel(registry, data) }
   }
   for (const abi of parameters?.abis ?? []) {
     const decoded = custom(data, abi, "abis", undefined)

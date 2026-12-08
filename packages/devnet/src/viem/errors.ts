@@ -225,3 +225,20 @@ export class DeployError extends BaseError {
     this.address = parameters.address
   }
 }
+
+/**
+ * The node cannot trace: it lacks the `debug_` method or the tracer asked for.
+ *
+ * @stability unstable
+ * @category errors
+ * @since 0.0.1
+ */
+export class TraceUnavailableError extends BaseError {
+  override name = "TraceUnavailableError"
+  readonly method: string
+
+  constructor(parameters: { readonly method: string; readonly cause?: Error | undefined }) {
+    super(`The node cannot trace with ${parameters.method}.`, { cause: parameters.cause })
+    this.method = parameters.method
+  }
+}
