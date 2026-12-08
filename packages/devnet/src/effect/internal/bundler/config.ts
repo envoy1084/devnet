@@ -4,11 +4,12 @@
  * @since 0.0.1
  */
 import * as Effect from "effect/Effect"
-import type { Client, Hex } from "viem"
+import { type Address, type Client, type Hex, parseEther } from "viem"
 
 import type * as Chain from "../../Chain.ts"
 import type { Config } from "./engine.ts"
 import { entryPoints, type Version, versions } from "./entryPoints.ts"
+import { chainPrecompiles } from "./erc7562/check.ts"
 import { type BundlerRpcError, invalidParams } from "./errors.ts"
 import { request } from "./node.ts"
 
@@ -50,6 +51,12 @@ export const engineConfig = Effect.fnUntraced(function*(
     } | undefined
     readonly gas?: { readonly margin?: number | undefined; readonly maxIterations?: number | undefined } | undefined
     readonly fees?: { readonly priorityFee?: bigint | undefined } | undefined
+    readonly compliance?: {
+      readonly collector?: "js" | "struct" | undefined
+      readonly minStake?: bigint | undefined
+      readonly minUnstakeDelay?: number | undefined
+      readonly precompiles?: "chain" | ReadonlyArray<Address> | undefined
+    } | undefined
   }
 ): Effect.fn.Return<Config & { readonly mines: boolean }, BundlerRpcError> {
   const chainId = "url" in options.rpc ? Number(yield* request<Hex>(client, "eth_chainId")) : options.rpc.chainId
@@ -68,6 +75,7 @@ export const engineConfig = Effect.fnUntraced(function*(
   const info = yield* request<{ readonly hardFork: string }>(client, "anvil_nodeInfo")
   const automine = yield* request<boolean>(client, "anvil_getAutomine")
   const interval = yield* request<number | null>(client, "anvil_getIntervalMining")
+  const precompiles = options.compliance?.precompiles
   return {
     mines: automine || (interval !== null && interval > 0),
     client,
@@ -83,6 +91,15 @@ export const engineConfig = Effect.fnUntraced(function*(
     margin: options.gas?.margin ?? 0.1,
     maxIterations: options.gas?.maxIterations ?? 20,
     priorityFee: options.fees?.priorityFee ?? BigInt(1_000_000),
+    compliance: {
+      collector: options.compliance?.collector ?? "js",
+      minStake: options.compliance?.minStake ?? parseEther("1"),
+      minUnstakeDelay: BigInt(options.compliance?.minUnstakeDelay ?? 86_400),
+      precompiles: precompiles === undefined || precompiles === "chain"
+        ? yield* chainPrecompiles(client)
+        : new Set(precompiles.map((address) => BigInt(address))),
+      url: "url" in options.rpc ? options.rpc.url : options.rpc.rpcUrl
+    },
     calldataFloor: !beforePrague.has(info.hardFork.toLowerCase().replace(/[^a-z]/g, ""))
   }
 })

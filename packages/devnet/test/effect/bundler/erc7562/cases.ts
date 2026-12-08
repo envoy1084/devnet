@@ -5,8 +5,8 @@
 
 export type Entity = "account" | "factory" | "paymaster"
 
-/** `"ok"`, or the rule the validation breaks. */
-export type Expectation = "ok" | string
+/** `"ok"`, `"entrypoint"` when the EntryPoint itself refuses the operation, or the rule the validation breaks. */
+export type Expectation = "ok" | "entrypoint" | string
 
 export interface Case {
   readonly action: string
@@ -42,6 +42,8 @@ const expectation = (action: string, entity: Entity, staked: boolean): Expectati
     case "GAS":
       return "OP-012"
     case "oog":
+      return "entrypoint"
+    case "oog_caught":
       return "OP-020"
     // CREATE is blocked (OP-011) and CREATE2 is the factory's one deployment of the sender (OP-031), unless a staked
     // factory uses them (EREP-060); the sender's own CREATE needs a factory in the operation (OP-032).
@@ -109,7 +111,8 @@ const actions = [
   "precompile_unknown",
   "ep_balanceOf",
   "ep_depositTo",
-  "oog"
+  "oog",
+  "oog_caught"
 ] as const
 
 /** Every case: each action in each entity, staked and unstaked, plus the paymaster's context. */

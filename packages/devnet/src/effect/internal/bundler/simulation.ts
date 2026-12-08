@@ -173,8 +173,18 @@ export const decodeFailedOp = (entryPoint: EntryPoint, data: Hex): BundlerRpcErr
 }
 
 /**
- * What validation found: whether the account's or paymaster's signature failed, the aggregator, and the time range
- * both allow (`validUntil` 0 means no end).
+ * An entity's stake in the EntryPoint, as validation reports it.
+ *
+ * @internal
+ */
+export interface StakeInfo {
+  readonly stake: bigint
+  readonly unstakeDelaySec: bigint
+}
+
+/**
+ * What validation found: whether the account's or paymaster's signature failed, the aggregator, the time range both
+ * allow (`validUntil` 0 means no end), the entities' stakes and the paymaster's context.
  *
  * @internal
  */
@@ -185,6 +195,10 @@ export interface ValidationResult {
   readonly aggregator: Address | undefined
   readonly validAfter: bigint
   readonly validUntil: bigint
+  readonly senderInfo: StakeInfo
+  readonly factoryInfo: StakeInfo
+  readonly paymasterInfo: StakeInfo
+  readonly paymasterContext: Hex
 }
 
 const mask160 = (BigInt(1) << BigInt(160)) - BigInt(1)
@@ -215,6 +229,108 @@ const tryDecodeError = (abi: EntryPoint["abi"], data: Hex) => {
   }
 }
 
+const stakeOf = (info: { readonly stake: bigint; readonly unstakeDelaySec: bigint | number }): StakeInfo => ({
+  stake: info.stake,
+  unstakeDelaySec: BigInt(info.unstakeDelaySec)
+})
+
+/**
+ * The arguments of `simulateValidation` for `op`, after `queued` ops of its sender (v0.7+).
+ *
+ * @internal
+ */
+export const validationArgs = (
+  entryPoint: EntryPoint,
+  op: Operation,
+  queued: ReadonlyArray<Operation> = []
+): ReadonlyArray<unknown> => {
+  const struct = structOf(op, entryPoint.version)
+  return entryPoint.simulations === undefined
+    ? [struct]
+    : [queued.map((before) => structOf(before, entryPoint.version)), struct]
+}
+
+/**
+ * The result of `simulateValidation` from what the call returned or reverted with (before `unwrapSimulation`). A
+ * FailedOp is the bundler error it names.
+ *
+ * @internal
+ */
+export const decodeValidation = (
+  entryPoint: EntryPoint,
+  args: ReadonlyArray<unknown>,
+  raw: { readonly status: "success" | "reverted"; readonly data: Hex }
+): Effect.Effect<ValidationResult, BundlerRpcError> =>
+  Effect.gen(function*() {
+    const outcome = unwrapSimulation(entryPoint, raw)
+    const failed = decodeFailedOp(entryPoint, outcome.data)
+    if (failed !== undefined) return yield* failed
+
+    if (entryPoint.simulations === undefined) {
+      // v0.6 always reverts, with the result as an error.
+      const decoded = tryDecodeError(entryPoint.abi, outcome.data)
+      if (decoded === undefined || !decoded.errorName.startsWith("ValidationResult")) {
+        return yield* internal("simulateValidation gave no result", outcome.data)
+      }
+      const [returnInfo, senderInfo, factoryInfo, paymasterInfo] = decoded.args as unknown as readonly [
+        {
+          readonly preOpGas: bigint
+          readonly sigFailed: boolean
+          readonly validAfter: number
+          readonly validUntil: number
+          readonly paymasterContext: Hex
+        },
+        StakeInfo,
+        StakeInfo,
+        StakeInfo
+      ]
+      return {
+        preOpGas: returnInfo.preOpGas,
+        accountSigFailed: returnInfo.sigFailed,
+        paymasterSigFailed: false,
+        aggregator: decoded.errorName === "ValidationResultWithAggregation"
+          ? (decoded.args![4] as { readonly aggregator: Address }).aggregator
+          : undefined,
+        validAfter: BigInt(returnInfo.validAfter),
+        validUntil: BigInt(returnInfo.validUntil),
+        senderInfo: stakeOf(senderInfo),
+        factoryInfo: stakeOf(factoryInfo),
+        paymasterInfo: stakeOf(paymasterInfo),
+        paymasterContext: returnInfo.paymasterContext
+      }
+    }
+    if (outcome.status === "reverted") return yield* internal("simulateValidation reverted", outcome.data)
+    const result = decodeFunctionResult({
+      abi: entryPoint.simulations.abi,
+      functionName: "simulateValidation",
+      args,
+      data: outcome.data
+    } as never) as {
+      readonly returnInfo: {
+        readonly preOpGas: bigint
+        readonly accountValidationData: bigint
+        readonly paymasterValidationData: bigint
+        readonly paymasterContext: Hex
+      }
+      readonly senderInfo: StakeInfo
+      readonly factoryInfo: StakeInfo
+      readonly paymasterInfo: StakeInfo
+    }
+    const account = unpackValidationData(result.returnInfo.accountValidationData)
+    const paymaster = unpackValidationData(result.returnInfo.paymasterValidationData)
+    return {
+      preOpGas: result.returnInfo.preOpGas,
+      accountSigFailed: account.sigFailed,
+      paymasterSigFailed: paymaster.sigFailed,
+      aggregator: account.aggregator,
+      ...intersect(account, paymaster),
+      senderInfo: stakeOf(result.senderInfo),
+      factoryInfo: stakeOf(result.factoryInfo),
+      paymasterInfo: stakeOf(result.paymasterInfo),
+      paymasterContext: result.returnInfo.paymasterContext
+    }
+  })
+
 /**
  * Runs the EntryPoint's `simulateValidation` for `op`, after `queued` ops of the same sender (v0.7+), with extra
  * `stateOverride` (a 7702 delegation). A FailedOp is the bundler error it names.
@@ -234,67 +350,14 @@ export const simulateValidation = (
 ): Effect.Effect<ValidationResult, BundlerRpcError> =>
   Effect.gen(function*() {
     const override = { ...(yield* simulationOverride(client, entryPoint)), ...options?.stateOverride }
-    const struct = structOf(op, entryPoint.version)
-    const args = entryPoint.simulations === undefined
-      ? [struct]
-      : [(options?.queued ?? []).map((queued) => structOf(queued, entryPoint.version)), struct]
-    const outcome = unwrapSimulation(
-      entryPoint,
-      yield* attempt(client, "eth_call", [
-        simulationCall(entryPoint, "simulateValidation", args),
-        "latest",
-        override,
-        ...(options?.time === undefined ? [] : [{ time: numberToHex(options.time) }])
-      ])
-    )
-    const failed = decodeFailedOp(entryPoint, outcome.data)
-    if (failed !== undefined) return yield* failed
-
-    if (entryPoint.simulations === undefined) {
-      // v0.6 always reverts, with the result as an error.
-      const decoded = tryDecodeError(entryPoint.abi, outcome.data)
-      if (decoded === undefined || !decoded.errorName.startsWith("ValidationResult")) {
-        return yield* internal("simulateValidation gave no result", outcome.data)
-      }
-      const returnInfo = decoded.args![0] as {
-        readonly preOpGas: bigint
-        readonly sigFailed: boolean
-        readonly validAfter: number
-        readonly validUntil: number
-      }
-      return {
-        preOpGas: returnInfo.preOpGas,
-        accountSigFailed: returnInfo.sigFailed,
-        paymasterSigFailed: false,
-        aggregator: decoded.errorName === "ValidationResultWithAggregation"
-          ? (decoded.args![4] as { readonly aggregator: Address }).aggregator
-          : undefined,
-        validAfter: BigInt(returnInfo.validAfter),
-        validUntil: BigInt(returnInfo.validUntil)
-      }
-    }
-    if (outcome.status === "reverted") return yield* internal("simulateValidation reverted", outcome.data)
-    const result = decodeFunctionResult({
-      abi: entryPoint.simulations.abi,
-      functionName: "simulateValidation",
-      args,
-      data: outcome.data
-    } as never) as {
-      readonly returnInfo: {
-        readonly preOpGas: bigint
-        readonly accountValidationData: bigint
-        readonly paymasterValidationData: bigint
-      }
-    }
-    const account = unpackValidationData(result.returnInfo.accountValidationData)
-    const paymaster = unpackValidationData(result.returnInfo.paymasterValidationData)
-    return {
-      preOpGas: result.returnInfo.preOpGas,
-      accountSigFailed: account.sigFailed,
-      paymasterSigFailed: paymaster.sigFailed,
-      aggregator: account.aggregator,
-      ...intersect(account, paymaster)
-    }
+    const args = validationArgs(entryPoint, op, options?.queued)
+    const outcome = yield* attempt(client, "eth_call", [
+      simulationCall(entryPoint, "simulateValidation", args),
+      "latest",
+      override,
+      ...(options?.time === undefined ? [] : [{ time: numberToHex(options.time) }])
+    ])
+    return yield* decodeValidation(entryPoint, args, outcome)
   })
 
 /**

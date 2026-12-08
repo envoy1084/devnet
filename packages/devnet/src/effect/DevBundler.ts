@@ -4,20 +4,22 @@
  * It keeps no copy of the chain (receipts, nonces and lookups are read from the node on every request), has no clock
  * of its own (time checks use the chain's pending block), never polls and never retries. Its only state, the
  * mempool, is an isolation participant, so a revert restores it with the chains. It serves EntryPoints v0.6–v0.9,
- * estimates gas, validates with the EntryPoint (`entrypoint`) or not at all (`off`), and bundles each operation at
- * once (`immediate`, the default), as they arrive (`auto`) or on `flush` (`manual`).
+ * estimates gas, validates with the EntryPoint (`entrypoint`), with ERC-7562's rules too (`full`) or not at all
+ * (`off`), and bundles each operation at once (`immediate`, the default), as they arrive (`auto`) or on `flush`
+ * (`manual`).
  *
  * @stability unstable
  * @since 0.0.1
  */
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
+import { dual } from "effect/Function"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import type * as Scope from "effect/Scope"
-import { type Address, type Client, createClient, type Hash, http, type Transport } from "viem"
-import type { RpcUserOperation } from "viem/account-abstraction"
+import { type Address, type Client, createClient, type Hash, type Hex, http, type Transport } from "viem"
+import { formatUserOperationRequest, type RpcUserOperation, type UserOperation } from "viem/account-abstraction"
 
 import { devnetTransport } from "../viem/transport.ts"
 import type * as Chain from "./Chain.ts"
@@ -48,14 +50,92 @@ export type EntryPointVersion = "0.6" | "0.7" | "0.8" | "0.9"
 export type Bundling = "immediate" | "auto" | "manual"
 
 /**
- * How much the bundler validates: with the EntryPoint (`entrypoint`), not at all (`off`), or ERC-7562's rules
- * (`full`, not supported yet).
+ * How much the bundler validates: with the EntryPoint (`entrypoint`), not at all (`off`), or with the EntryPoint and
+ * ERC-7562's rules on a traced validation (`full`).
  *
  * @stability unstable
  * @category models
  * @since 0.0.1
  */
 export type Validation = "entrypoint" | "off" | "full"
+
+/**
+ * An ERC-7562 rule the dev bundler reports a violation of.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type RuleId =
+  | "OP-011"
+  | "OP-012"
+  | "OP-013"
+  | "OP-020"
+  | "OP-031"
+  | "OP-041"
+  | "OP-054"
+  | "OP-061"
+  | "OP-062"
+  | "OP-080"
+  | "STO-022"
+  | "STO-031"
+  | "STO-032"
+  | "STO-033"
+  | "EREP-050"
+  | "AUTH-030"
+
+/**
+ * The entity whose validation broke a rule.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type ViolationEntity = "account" | "factory" | "paymaster"
+
+/**
+ * A broken ERC-7562 rule: the ERC-7769 code the bundler answers with (`-32502`, or `-32505` when staking the entity
+ * would allow it) and its message, naming the rule.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Violation {
+  readonly rule: RuleId
+  readonly entity: ViolationEntity
+  readonly code: number
+  readonly message: string
+  readonly detail: {
+    readonly opcode?: string | undefined
+    readonly address?: Address | undefined
+    readonly slot?: Hex | undefined
+    readonly access?: "read" | "write" | undefined
+  }
+}
+
+/**
+ * What full validation found for a user operation, without admitting it: the violations, each entity's stake, the
+ * validity window, and the trace's size.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface ValidationReport {
+  readonly ok: boolean
+  readonly violations: ReadonlyArray<Violation>
+  readonly entities: ReadonlyArray<{
+    readonly role: ViolationEntity
+    readonly address: Address
+    readonly staked: boolean
+    readonly stake: bigint
+    readonly unstakeDelaySec: bigint
+  }>
+  readonly validAfter: bigint
+  readonly validUntil: bigint
+  readonly trace: { readonly collector: "js" | "struct"; readonly steps: number; readonly bytes: number }
+}
 
 /**
  * The options of a dev bundler.
@@ -71,6 +151,20 @@ export interface Options {
   readonly entryPoints?: ReadonlyArray<EntryPointVersion> | "detect" | undefined
   readonly bundling?: Bundling | undefined
   readonly validation?: Validation | undefined
+  /** How `full` validation runs; ignored by the other modes, except by `validate`, which always runs it. */
+  readonly compliance?: {
+    /** The tracer: anvil's JS engine (`js`, the default) or the struct logger (`struct`, slower and larger). */
+    readonly collector?: "js" | "struct" | undefined
+    /** The least stake, in wei, that counts as staked (1 ether by default). */
+    readonly minStake?: bigint | undefined
+    /** The least unstake delay, in seconds, that counts as staked (86,400 by default). */
+    readonly minUnstakeDelay?: number | undefined
+    /**
+     * The precompiles validation may call: `"chain"` (the default) takes those the chain's `eth_config` lists among
+     * 0x01–0x11 and P256VERIFY (0x100).
+     */
+    readonly precompiles?: "chain" | ReadonlyArray<Address> | undefined
+  } | undefined
   /** Executors per EntryPoint version (1 by default): bundles of one version are sent by one executor at a time. */
   readonly executors?: number | undefined
   /** At most this many ops per bundle in `auto` and `manual` modes (16 by default). */
@@ -123,6 +217,11 @@ export interface Service {
   readonly dumpMempool: (
     entryPoint?: Address | undefined
   ) => Effect.Effect<ReadonlyArray<RpcUserOperation>, DevnetError.DevnetError>
+  /** Runs full validation on `userOperation` without admitting it; an EntryPoint refusal fails, rules do not. */
+  readonly validate: (
+    userOperation: UserOperation,
+    options: { readonly entryPoint: Address }
+  ) => Effect.Effect<ValidationReport, DevnetError.DevnetError>
   /** Empties the mempool and forgets every op's status. */
   readonly clear: Effect.Effect<void>
   /** Snapshots and restores the mempool with the chains; register it with the devnet's isolation registry. */
@@ -217,10 +316,58 @@ export const make: (options: Options) => Effect.Effect<Service, DevnetError.Devn
         Effect.map((ops) => ops as ReadonlyArray<RpcUserOperation>),
         Effect.mapError((error) => toDevnetError(error, "dumpMempool"))
       ),
+    validate: (userOperation, validateOptions) =>
+      engine.validate(formatUserOperationRequest(userOperation), validateOptions.entryPoint).pipe(
+        Effect.mapError((error) => toDevnetError(error, "validate"))
+      ),
     clear: engine.clear,
     participant: engine.participant
   } satisfies Service
 })
+
+/**
+ * Runs full validation (the EntryPoint, then ERC-7562's rules on the traced validation) on a user operation without
+ * admitting it, whatever the bundler's `validation` mode.
+ *
+ * **Details**
+ *
+ * The EntryPoint refusing the operation (an `AAxx` reason) fails with `UserOperationFailed`; broken rules do not
+ * fail: they are the report's `violations`, in the order validation ran, each with the code and message
+ * `eth_sendUserOperation` answers with in `full` mode.
+ *
+ * **Example** (Checking an account's validation)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { entryPoint07Address } from "viem/account-abstraction"
+ * import { DevBundler } from "devnet/effect"
+ *
+ * const program = Effect.gen(function*() {
+ *   const bundler = yield* DevBundler.make({ rpc: l1 })
+ *   const report = yield* DevBundler.validate(bundler, userOperation, { entryPoint: entryPoint07Address })
+ *   for (const violation of report.violations) console.log(violation.rule, violation.message)
+ * })
+ * ```
+ *
+ * @stability unstable
+ * @category validation
+ * @since 0.0.1
+ */
+export const validate: {
+  (
+    userOperation: UserOperation,
+    options: { readonly entryPoint: Address }
+  ): (bundler: Service) => Effect.Effect<ValidationReport, DevnetError.DevnetError>
+  (
+    bundler: Service,
+    userOperation: UserOperation,
+    options: { readonly entryPoint: Address }
+  ): Effect.Effect<ValidationReport, DevnetError.DevnetError>
+} = dual(
+  3,
+  (bundler: Service, userOperation: UserOperation, options: { readonly entryPoint: Address }) =>
+    bundler.validate(userOperation, options)
+)
 
 /**
  * A layer of the dev bundler service.

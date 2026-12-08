@@ -13,8 +13,8 @@ import { caseName, deployProbes, operationFor } from "./probes.ts"
 
 class Local extends Devnet.make("erc7562-corpus").add({ l1: Chain.ethereum() }).enable(aaContracts(["l1"])) {}
 
-// Every case passes the EntryPoint's own validation (no ERC-7562 rules), except running out of gas: the corpus
-// exercises what it means to, and the rules are the only thing that can refuse it.
+// Every case passes the EntryPoint's own validation (no ERC-7562 rules), except an entity running out of gas: the
+// corpus exercises what ERC-7562 refuses, and only the rules can refuse it.
 describe("ERC-7562 corpus", () => {
   layer(Layer.provideMerge(Devnet.layer(Local), anvilServices), { timeout: "60 seconds", excludeTestServices: true })(
     (it) => {
@@ -32,12 +32,12 @@ describe("ERC-7562 corpus", () => {
                 method: "eth_estimateUserOperationGas",
                 params: [formatUserOperationRequest(op), entryPoint07Address]
               }).pipe(Effect.as("ok"), Effect.catch((error) => Effect.succeed(error.message.slice(0, 120))))
-              const expected = scenario.action === "oog" ? "refused" : "ok"
+              const expected = scenario.expect === "entrypoint" ? "refused" : "ok"
               if ((outcome === "ok") !== (expected === "ok")) failures.push(`${caseName(scenario)}: ${outcome}`)
             }
 
             assert.deepStrictEqual(failures, [])
-            assert.strictEqual(cases.length, 2 * 3 * 36 + 2)
+            assert.strictEqual(cases.length, 2 * 3 * 37 + 2)
           }).pipe(Effect.scoped),
         { timeout: 120_000 }
       )

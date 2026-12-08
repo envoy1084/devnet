@@ -34,6 +34,11 @@ contract ProbeTarget {
         return 1;
     }
 
+    /// Runs until it is out of gas.
+    function burn() external pure {
+        for (uint256 i = 0;; i++) {}
+    }
+
     function readPlain() external view returns (uint256) {
         return plain;
     }
@@ -127,7 +132,11 @@ abstract contract Actor {
         // EntryPoint access (OP-051…054).
         if (name == keccak256("ep_balanceOf")) { emit Seen(entryPoint.balanceOf(address(this))); return; }
         if (name == keccak256("ep_depositTo")) { entryPoint.depositTo{value: 1}(address(this)); return; }
-        // Out of gas (OP-020).
+        // Out of gas: caught in a call (OP-020), or the entity's own (the EntryPoint refuses the operation).
+        if (name == keccak256("oog_caught")) {
+            try target.burn{gas: 20_000}() {} catch {}
+            return;
+        }
         if (name == keccak256("oog")) {
             for (uint256 i = 0;; i++) emit Seen(i);
         }

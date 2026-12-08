@@ -1,7 +1,8 @@
 /**
  * Validating a user operation before it is queued or sent: `entrypoint` runs the EntryPoint's own validation and
- * checks signatures and time ranges against chain time; `off` skips it. Both then run the real `handleOps` in an
- * `eth_call`, at the real fees, which catches what only execution shows (prefund at real fees, AA95).
+ * checks signatures and time ranges against chain time; `full` traces that validation and applies ERC-7562's rules
+ * too; `off` skips it. All then run the real `handleOps` in an `eth_call`, at the real fees, which catches what only
+ * execution shows (prefund at real fees, AA95).
  *
  * @since 0.0.1
  */
@@ -11,6 +12,7 @@ import { recoverAuthorizationAddress } from "viem/utils"
 
 import { handleOps, type Operation } from "./codec.ts"
 import type { EntryPoint } from "./entryPoints.ts"
+import { checkValidation, type Compliance } from "./erc7562/check.ts"
 import {
   type BundlerRpcError,
   BundlerRpcError as RpcError,
@@ -20,11 +22,11 @@ import {
   invalidParams
 } from "./errors.ts"
 import { attempt, request } from "./node.ts"
-import { decodeFailedOp, simulateValidation, type StateOverride } from "./simulation.ts"
+import { decodeFailedOp, simulateValidation, type StateOverride, type ValidationResult } from "./simulation.ts"
 
 /**
- * How much validation a bundler does: the EntryPoint's (`entrypoint`), none (`off`), or ERC-7562's rules (`full`,
- * not yet).
+ * How much validation a bundler does: the EntryPoint's (`entrypoint`), none (`off`), or the EntryPoint's with
+ * ERC-7562's rules (`full`).
  *
  * @internal
  */
@@ -102,6 +104,7 @@ export const validate = (
   op: Operation,
   options: {
     readonly mode: Validation
+    readonly compliance: Compliance
     readonly immediate: boolean
     readonly executor: Address
     readonly chainId: number
@@ -109,17 +112,24 @@ export const validate = (
   }
 ): Effect.Effect<Validity, BundlerRpcError> =>
   Effect.gen(function*() {
-    if (options.mode === "full") {
-      return yield* new RpcError({
-        code: codes.invalidParams,
-        message: "validation \"full\" (ERC-7562) is not supported yet"
-      })
-    }
     const stateOverride = yield* checkedDelegation(client, op, options.chainId)
     let validity: Validity = { validAfter: BigInt(0), validUntil: BigInt(0) }
-    if (options.mode === "entrypoint") {
-      const simulate = (time?: bigint) =>
-        simulateValidation(client, entryPoint, op, { queued: options.queued, stateOverride, time })
+    if (options.mode !== "off") {
+      // `full` traces the same simulation; the first broken rule is the answer.
+      const simulate = (time?: bigint): Effect.Effect<ValidationResult, BundlerRpcError> =>
+        options.mode === "full"
+          ? Effect.flatMap(
+            checkValidation(client, entryPoint, op, options.compliance, {
+              queued: options.queued,
+              stateOverride,
+              time
+            }),
+            ({ result, violations }) =>
+              violations.length === 0
+                ? Effect.succeed(result)
+                : Effect.fail(new RpcError({ code: violations[0]!.code, message: violations[0]!.message }))
+          )
+          : simulateValidation(client, entryPoint, op, { queued: options.queued, stateOverride, time })
       // Some EntryPoint simulations refuse an op outside its window (AA22/AA32): a queued op may wait for it, so
       // its window is read at a time far ahead instead, and checked below.
       const result = options.immediate

@@ -19,7 +19,9 @@ export const codes = {
   internal: -32603,
   rejectedByEntryPoint: -32500,
   rejectedByPaymaster: -32501,
+  opcodeValidation: -32502,
   outOfTimeRange: -32503,
+  insufficientStake: -32505,
   unsupportedAggregator: -32506,
   signatureFailed: -32507,
   executionReverted: -32521

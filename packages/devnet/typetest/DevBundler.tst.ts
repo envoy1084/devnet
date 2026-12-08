@@ -4,8 +4,12 @@ import type * as DevnetError from "devnet/effect/DevnetError"
 import type * as Effect from "effect/Effect"
 import type * as Scope from "effect/Scope"
 import { describe, expect, it } from "tstyche"
+import type { UserOperation } from "viem/account-abstraction"
 
 declare const l1: Chain.Handle<"l1", any>
+declare const bundler: DevBundler.Service
+declare const userOperation: UserOperation
+const entryPoint = "0x0000000071727De22E5E9d8BAf0edAc6f37da032"
 
 describe("DevBundler", () => {
   it("make needs only a scope", () => {
@@ -25,5 +29,32 @@ describe("DevBundler", () => {
 
   it("serves an optional url", () => {
     expect<DevBundler.Service["url"]>().type.toBe<string | undefined>()
+  })
+
+  it("validate returns a report, data-first or data-last", () => {
+    expect(DevBundler.validate(bundler, userOperation, { entryPoint })).type.toBe<
+      Effect.Effect<DevBundler.ValidationReport, DevnetError.DevnetError>
+    >()
+    expect(DevBundler.validate(userOperation, { entryPoint })(bundler)).type.toBe<
+      Effect.Effect<DevBundler.ValidationReport, DevnetError.DevnetError>
+    >()
+    expect(DevBundler.validate).type.not.toBeCallableWith(bundler, userOperation)
+  })
+
+  it("a violation names a known rule and entity", () => {
+    expect<"OP-011">().type.toBeAssignableTo<DevBundler.RuleId>()
+    expect<"STO-033">().type.toBeAssignableTo<DevBundler.RuleId>()
+    expect<"OP-999">().type.not.toBeAssignableTo<DevBundler.RuleId>()
+    expect<DevBundler.Violation["entity"]>().type.toBe<"account" | "factory" | "paymaster">()
+    expect<DevBundler.ValidationReport["trace"]["collector"]>().type.toBe<"js" | "struct">()
+  })
+
+  it("compliance options are typed", () => {
+    expect(DevBundler.make).type.toBeCallableWith({
+      rpc: l1,
+      validation: "full",
+      compliance: { collector: "struct", minStake: BigInt(1), minUnstakeDelay: 2, precompiles: "chain" }
+    })
+    expect(DevBundler.make).type.not.toBeCallableWith({ rpc: l1, compliance: { collector: "callTracer" } })
   })
 })

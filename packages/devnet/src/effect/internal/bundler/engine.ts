@@ -25,6 +25,7 @@ import * as DevnetError from "../../DevnetError.ts"
 import type * as Isolation from "../../Isolation.ts"
 import { decode, encode, handleOps, hashOf, nonceOf, type Operation } from "./codec.ts"
 import { byAddress, type EntryPoint } from "./entryPoints.ts"
+import { type Checked, checkValidation, type Compliance } from "./erc7562/check.ts"
 import { type BundlerRpcError, BundlerRpcError as RpcError, codes, internal, invalidParams } from "./errors.ts"
 import { estimate } from "./estimation.ts"
 import { executorKeys, makePool, type Pool, sendBundle } from "./executors.ts"
@@ -42,7 +43,7 @@ import {
   withStatus
 } from "./mempool.ts"
 import { attempt, request } from "./node.ts"
-import { delegationOverride, pendingBlock, validate, type Validation } from "./validation.ts"
+import { checkedDelegation, delegationOverride, pendingBlock, validate, type Validation } from "./validation.ts"
 
 /**
  * What the engine is built with.
@@ -65,6 +66,7 @@ export interface Config {
   readonly maxIterations: number
   readonly priorityFee: bigint
   readonly calldataFloor: boolean
+  readonly compliance: Compliance
 }
 
 /**
@@ -77,6 +79,10 @@ export interface Engine {
   readonly flush: Effect.Effect<ReadonlyArray<Hash>, BundlerRpcError>
   readonly setBundling: (mode: Bundling) => Effect.Effect<void>
   readonly dumpMempool: (entryPoint?: Address | undefined) => Effect.Effect<ReadonlyArray<unknown>, BundlerRpcError>
+  readonly validate: (
+    op: unknown,
+    entryPoint: Address
+  ) => Effect.Effect<Checked["report"], BundlerRpcError>
   readonly clear: Effect.Effect<void>
   readonly participant: Isolation.Participant
 }
@@ -216,6 +222,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
         poolOf(entryPoint).withExecutor(Effect.fnUntraced(function*(executor) {
           yield* validate(client, entryPoint, op, {
             mode: config.validation,
+            compliance: config.compliance,
             immediate: true,
             executor: executor.address,
             chainId: config.chainId
@@ -260,6 +267,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     const executor = poolOf(entryPoint).accounts[0]!.address
     const validity = yield* validate(client, entryPoint, op, {
       mode: config.validation,
+      compliance: config.compliance,
       immediate: false,
       executor,
       chainId: config.chainId,
@@ -332,6 +340,14 @@ export const make = Effect.fnUntraced(function*(config: Config) {
 
   const clear = Ref.update(state, (current) => ({ ...empty(current.bundling), arrivals: current.arrivals }))
 
+  // Full validation without admission, whatever the mode: the report of `DevBundler.validate`.
+  const validateOnly = Effect.fnUntraced(function*(raw: unknown, address: unknown) {
+    const entryPoint = yield* entryPointOf(address)
+    const op = yield* decode(raw, entryPoint)
+    const stateOverride = yield* checkedDelegation(client, op, config.chainId)
+    return (yield* checkValidation(client, entryPoint, op, config.compliance, { stateOverride })).report
+  })
+
   const setBundling = (mode: Bundling) => Ref.update(state, (current) => ({ ...current, bundling: mode }))
 
   const handlers: Record<string, (params: ReadonlyArray<unknown>) => Effect.Effect<unknown, BundlerRpcError>> = {
@@ -368,6 +384,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
       return yield* byHash(client, config.entryPoints, params[0] as Hex, queued)
     }),
     pimlico_getUserOperationGasPrice: () => gasPrice,
+    devnet_validateUserOperation: (params) => validateOnly(params[0], params[1]),
     pimlico_getUserOperationStatus: (params) => status(params[0] as Hex),
     debug_bundler_clearState: () => Effect.as(clear, "ok"),
     debug_bundler_clearMempool: () => Effect.as(clear, "ok"),
@@ -423,6 +440,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     flush,
     setBundling,
     dumpMempool,
+    validate: validateOnly,
     clear,
     participant
   } satisfies Engine

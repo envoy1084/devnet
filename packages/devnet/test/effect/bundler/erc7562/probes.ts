@@ -44,34 +44,38 @@ const call = async (
 }
 
 /** Deploys the probes (EntryPoint v0.7): staked ones hold 1 ether for a day; every probe holds ether to spend. */
+export const deployProbesWith = async (client: Client): Promise<Probes> => {
+  const target = await deploy(client, probeTargetAbi, probeTargetBytecode)
+  const make = (abi: ReadonlyArray<unknown>, bytecode: Hex) =>
+    deploy(client, abi, bytecode, [entryPoint07Address, target])
+  const factories = {
+    unstaked: await make(probeFactoryAbi, probeFactoryBytecode),
+    staked: await make(probeFactoryAbi, probeFactoryBytecode)
+  }
+  const paymasters = {
+    unstaked: await make(probePaymasterAbi, probePaymasterBytecode),
+    staked: await make(probePaymasterAbi, probePaymasterBytecode)
+  }
+  for (const address of [factories.staked, paymasters.staked]) {
+    await call(client, address, probeFactoryAbi, "addStake", [86_400], parseEther("1"))
+  }
+  for (const address of [paymasters.unstaked, paymasters.staked]) {
+    await call(client, address, probePaymasterAbi, "deposit", [], parseEther("10"))
+  }
+  for (const address of [target, factories.unstaked, factories.staked, paymasters.unstaked, paymasters.staked]) {
+    await client.request({ method: "anvil_setBalance" as never, params: [address, toHex(parseEther("10"))] as never })
+  }
+  return { target, factories, paymasters }
+}
+
+/** `deployProbesWith` on a devnet chain. */
 export const deployProbes = (chain: Chain.Handle<string, any>): Effect.Effect<Probes, unknown> =>
-  chain.use(async (client) => {
-    const target = await deploy(client, probeTargetAbi, probeTargetBytecode)
-    const make = (abi: ReadonlyArray<unknown>, bytecode: Hex) =>
-      deploy(client, abi, bytecode, [entryPoint07Address, target])
-    const factories = {
-      unstaked: await make(probeFactoryAbi, probeFactoryBytecode),
-      staked: await make(probeFactoryAbi, probeFactoryBytecode)
-    }
-    const paymasters = {
-      unstaked: await make(probePaymasterAbi, probePaymasterBytecode),
-      staked: await make(probePaymasterAbi, probePaymasterBytecode)
-    }
-    for (const address of [factories.staked, paymasters.staked]) {
-      await call(client, address, probeFactoryAbi, "addStake", [86_400], parseEther("1"))
-    }
-    for (const address of [paymasters.unstaked, paymasters.staked]) {
-      await call(client, address, probePaymasterAbi, "deposit", [], parseEther("10"))
-    }
-    for (const address of [target, factories.unstaked, factories.staked, paymasters.unstaked, paymasters.staked]) {
-      await client.request({ method: "anvil_setBalance" as never, params: [address, toHex(parseEther("10"))] as never })
-    }
-    return { target, factories, paymasters }
-  })
+  chain.use(deployProbesWith)
 
 const gas = {
   callGasLimit: BigInt(100_000),
-  verificationGasLimit: BigInt(400_000),
+  // A factory deploys a ProbeAccount, about a million gas of code deposit.
+  verificationGasLimit: BigInt(3_000_000),
   preVerificationGas: BigInt(80_000),
   maxFeePerGas: BigInt(2_000_000_000),
   maxPriorityFeePerGas: BigInt(1_000_000_000)
@@ -82,51 +86,58 @@ const gas = {
  * paymaster's data. The account is deployed beforehand unless the factory is the case, and staked when it is the
  * staked entity. Each case gets its own salt, so its own account.
  */
+export const operationWith = async (
+  client: Client,
+  probes: Probes,
+  scenario: Case,
+  salt: bigint
+): Promise<UserOperation<"0.7">> => {
+  const factory = scenario.entity === "factory" && scenario.staked
+    ? probes.factories.staked
+    : probes.factories.unstaked
+  const sender = await readContract(client as never, {
+    address: factory,
+    abi: probeFactoryAbi,
+    functionName: "accountAddress",
+    args: [salt]
+  }) as Address
+  const action = toHex(scenario.action)
+  await client.request({ method: "anvil_setBalance" as never, params: [sender, toHex(parseEther("10"))] as never })
+  if (scenario.entity !== "factory") await call(client, factory, probeFactoryAbi, "createAccount", ["0x", salt])
+  if (scenario.entity === "account" && scenario.staked) {
+    await call(client, sender, probeAccountAbi, "addStake", [86_400], parseEther("1"))
+  }
+  const paymaster = scenario.entity === "paymaster"
+    ? {
+      paymaster: scenario.staked ? probes.paymasters.staked : probes.paymasters.unstaked,
+      paymasterVerificationGasLimit: BigInt(1_000_000),
+      paymasterPostOpGasLimit: BigInt(50_000),
+      paymasterData: action
+    }
+    : {}
+  return {
+    sender,
+    nonce: BigInt(0),
+    ...(scenario.entity === "factory"
+      ? {
+        factory,
+        factoryData: encodeFunctionData({ abi: probeFactoryAbi, functionName: "createAccount", args: [action, salt] })
+      }
+      : {}),
+    callData: encodeFunctionData({ abi: probeAccountAbi, functionName: "execute" }),
+    ...gas,
+    ...paymaster,
+    signature: scenario.entity === "account" ? action : "0x"
+  } as UserOperation<"0.7">
+}
+
+/** `operationWith` on a devnet chain. */
 export const operationFor = (
   chain: Chain.Handle<string, any>,
   probes: Probes,
   scenario: Case,
   salt: bigint
-): Effect.Effect<UserOperation<"0.7">, unknown> =>
-  chain.use(async (client) => {
-    const factory = scenario.entity === "factory" && scenario.staked
-      ? probes.factories.staked
-      : probes.factories.unstaked
-    const sender = await readContract(client as never, {
-      address: factory,
-      abi: probeFactoryAbi,
-      functionName: "accountAddress",
-      args: [salt]
-    }) as Address
-    const action = toHex(scenario.action)
-    await client.request({ method: "anvil_setBalance" as never, params: [sender, toHex(parseEther("10"))] as never })
-    if (scenario.entity !== "factory") await call(client, factory, probeFactoryAbi, "createAccount", ["0x", salt])
-    if (scenario.entity === "account" && scenario.staked) {
-      await call(client, sender, probeAccountAbi, "addStake", [86_400], parseEther("1"))
-    }
-    const paymaster = scenario.entity === "paymaster"
-      ? {
-        paymaster: scenario.staked ? probes.paymasters.staked : probes.paymasters.unstaked,
-        paymasterVerificationGasLimit: BigInt(300_000),
-        paymasterPostOpGasLimit: BigInt(50_000),
-        paymasterData: action
-      }
-      : {}
-    return {
-      sender,
-      nonce: BigInt(0),
-      ...(scenario.entity === "factory"
-        ? {
-          factory,
-          factoryData: encodeFunctionData({ abi: probeFactoryAbi, functionName: "createAccount", args: [action, salt] })
-        }
-        : {}),
-      callData: encodeFunctionData({ abi: probeAccountAbi, functionName: "execute" }),
-      ...gas,
-      ...paymaster,
-      signature: scenario.entity === "account" ? action : "0x"
-    } as UserOperation<"0.7">
-  })
+): Effect.Effect<UserOperation<"0.7">, unknown> => chain.use((client) => operationWith(client, probes, scenario, salt))
 
 /** A short readable name of a case. */
 export const caseName = (scenario: Case) =>
