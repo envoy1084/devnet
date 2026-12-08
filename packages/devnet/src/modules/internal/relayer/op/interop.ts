@@ -47,7 +47,7 @@ const requiredMessageNotSuccessful = toFunctionSelector("error RequiredMessageNo
 /**
  * Where an interop log is, as `CrossL2Inbox` identifies it.
  *
- * @internal
+ * @since 0.0.1
  */
 export interface Identifier {
   readonly origin: Address
@@ -60,7 +60,7 @@ export interface Identifier {
 /**
  * An interop message: its identifier, the event's topics and data, and the messenger's message hash.
  *
- * @internal
+ * @since 0.0.1
  */
 export interface InteropMessage {
   readonly identifier: Identifier

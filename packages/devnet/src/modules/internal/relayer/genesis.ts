@@ -19,7 +19,7 @@ import * as Data from "./data/superchain.ts"
 /**
  * The L2 chain ids the bundled data has.
  *
- * @internal
+ * @since 0.0.1
  */
 export type SuperchainL2 = 901 | 902 | 903 | 904 | 905
 

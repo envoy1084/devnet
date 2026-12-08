@@ -48,7 +48,7 @@ const lockboxAbi = parseAbi(["function unlockETH(uint256 _value)"])
 /**
  * A withdrawal, as the L2 message passer emitted it.
  *
- * @internal
+ * @since 0.0.1
  */
 export interface Withdrawal {
   readonly nonce: bigint

@@ -33,7 +33,7 @@ const l2ToL1Tx = parseAbiItem(
 /**
  * A deposit or retryable ticket from the L1.
  *
- * @internal
+ * @since 0.0.1
  */
 export interface InboxMessage {
   readonly messageIndex: bigint
@@ -47,7 +47,7 @@ export interface InboxMessage {
 /**
  * An `ArbSys.sendTxToL1` message.
  *
- * @internal
+ * @since 0.0.1
  */
 export interface OutboxMessage {
   readonly caller: Address
