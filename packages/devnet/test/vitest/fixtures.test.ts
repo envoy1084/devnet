@@ -61,3 +61,15 @@ describe("aa under the plugin", () => {
     assert.isTrue(record("sponsored").success)
   })
 })
+
+describe("devnetTest and the test's signal", () => {
+  it("aborts a timed-out test's pending devnet call with the test's abort reason", async () => {
+    const { records, tests } = await runFixture("abort")
+    const record = (name: string) => records.find((entry) => entry.test === name)!
+
+    assert.deepStrictEqual(tests.map((test) => test.state), ["fail", "pass"])
+    assert.include(tests[0]!.errors[0], "timed out")
+    assert.include(record("aborted").outcome, "timed out")
+    assert.strictEqual(record("next").block, "0")
+  })
+})

@@ -1009,8 +1009,11 @@ main process (global setup)                  worker (VITEST_POOL_ID = n)
   core reserved (11 cores and one chain: 6 slots). `budget: { cores, reserve }` changes the inputs.
 - **Isolation.** Every test runs between a snapshot and a revert of the whole slot: chains, bundler
   mempools, paymaster policies, Tempo sponsors and modules. The process that owns the slot does it,
-  over a local control channel. `devnet.isolate()`, `snapshot()`, `revert()` and `reset()` work
-  inside a test the same way. `isolation: "none"` (plugin or `devnetTest`) turns it off.
+  over a local control channel. `devnet.isolate()`, `snapshot()`, `revert()` and `reset()` (and a
+  chain's `snapshot()` and `revert()`) work inside a test the same way. `isolation: "none"` (plugin or
+  `devnetTest`) turns it off.
+- **Aborted tests.** A test's handle calls end with it: when Vitest aborts the test (a timeout),
+  a pending call rejects with the test's abort reason instead of waiting on.
 - **One test at a time per slot.** Tests on a slot share its nodes, so `test.concurrent` fails at
   once with `Unsupported` instead of corrupting another test's state. Parallelism comes from slots.
 - **Accounts.** `account` is a fresh key per test, repeat and retry, funded without a transaction on
@@ -1046,7 +1049,8 @@ DevnetTest.layer(Local)("vault", (it) => {
 
 `DevnetTest.layer` attaches to the worker's slot (or starts a devnet in the worker) and sets
 `excludeTestServices: true`: under `TestClock`, waits on the nodes would never end. Chain time is the
-devnet's own (`ChainClock`). `isolated` snapshots and reverts around each test and provides
+devnet's own (`ChainClock`). `Snapshot.take`, `revert` and `reset` work on the slot, done by the main
+process. `isolated` snapshots and reverts around each test and provides
 `TestAccount`; `file` gives a block a devnet of its own; failing `it.effect` tests carry the same
 report (`annotateOnFailure` does it by hand).
 

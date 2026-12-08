@@ -157,6 +157,16 @@ const chainHandle = (
 }
 
 /**
+ * Binds `signal` to every later call of a Promise devnet handle (and its chains and modules), until another signal or
+ * `undefined` is bound: a test runner binds the running test's signal, so its calls end when the test is aborted.
+ *
+ * @internal
+ */
+export const bindSignal = (handle: object, signal: AbortSignal | undefined): void => {
+  of(handle).state.bound = signal
+}
+
+/**
  * Builds the Promise handle of a started devnet: one chain handle per chain, with its modules' Promise fields,
  * at the top level and in `chains`.
  *

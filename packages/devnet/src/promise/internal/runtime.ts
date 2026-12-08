@@ -31,6 +31,8 @@ export interface FacadeState {
   readonly onStopped: Array<() => void>
   phase: "running" | "stopping" | "stopped"
   stopPromise: Promise<void> | undefined
+  /** Aborts every call alongside the call's own signal, such as the running test's signal. */
+  bound?: AbortSignal | undefined
 }
 
 /** @internal */
@@ -68,7 +70,8 @@ export const settle = <A>(
 }
 
 /**
- * Runs an effect for a Promise member of a handle, under the rejection contract.
+ * Runs an effect for a Promise member of a handle, under the rejection contract. The call aborts with its own signal
+ * or the handle's bound one, whichever aborts first, and rejects with that signal's reason.
  *
  * @internal
  */
@@ -79,7 +82,8 @@ export const run = async <A, E>(
   options?: CallOptions
 ): Promise<A> => {
   if (state.phase !== "running") throw disposed(state, method)
-  const signal = options?.signal
+  const signals = [options?.signal, state.bound].filter((signal) => signal !== undefined)
+  const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0]
   if (signal?.aborted === true) throw signal.reason
   const combined = signal === undefined ? state.stopping.signal : AbortSignal.any([signal, state.stopping.signal])
   const exit = await state.runtime.runPromiseExit(effect, { signal: combined })

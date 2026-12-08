@@ -119,7 +119,8 @@ export interface DevnetTestOptions {
  * Every test runs between a snapshot and a revert of every chain and participant (bundler mempools, paymaster
  * policies, Tempo sponsors, modules), so tests never see each other's writes. Tests on one slot run one at a time: a
  * concurrent test fails at once with `Unsupported`. `account` is a fresh key per test (and per repeat and retry),
- * funded without a transaction on every chain.
+ * funded without a transaction on every chain. The handle's calls are bound to the test's `signal`: when Vitest
+ * aborts the test (a timeout), a pending call rejects with the test's abort reason.
  *
  * **Example** (A test file)
  *

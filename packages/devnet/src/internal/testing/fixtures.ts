@@ -17,6 +17,7 @@ import * as DevnetError from "../../effect/DevnetError.ts"
 import type { SnapshotValue } from "../../effect/internal/snapshotStore.ts"
 import type { DevnetHandle } from "../../effect/internal/surface.ts"
 import { createDevnet } from "../../promise/createDevnet.ts"
+import { bindSignal } from "../../promise/handle.ts"
 import { attachWithIsolation, isolatedDevnet } from "../../promise/internal/attach.ts"
 import { buildReport, type Cursor, cursorOf } from "./attachments.ts"
 import { decodeDescriptor, pickSlot } from "./descriptor.ts"
@@ -216,8 +217,9 @@ export const makeTest = (config: Devnet.Devnet.Any, options: FixtureOptions, mod
     ],
     devnetIsolation: [
       async (
-        { devnet, onTestFailed, onTestFinished, task }: {
+        { devnet, onTestFailed, onTestFinished, signal, task }: {
           readonly devnet: object
+          readonly signal: AbortSignal
           readonly onTestFailed: (handler: (context: { readonly task: TaskLike }) => Promise<void>) => void
           readonly onTestFinished: (handler: () => void) => void
           readonly task: TaskLike
@@ -240,12 +242,21 @@ export const makeTest = (config: Devnet.Devnet.Any, options: FixtureOptions, mod
               "with your own locking"
           )
         }
-        worker.leased = true
-        try {
-          if (isolation === "none") return await use(undefined)
-          const revert = await snapshot(worker)
+        // The test's calls end with the test (a timeout aborts `signal`); the revert after it must not.
+        const run = async () => {
+          bindSignal(worker.handle, signal)
           try {
             await use(undefined)
+          } finally {
+            bindSignal(worker.handle, undefined)
+          }
+        }
+        worker.leased = true
+        try {
+          if (isolation === "none") return await run()
+          const revert = await snapshot(worker)
+          try {
+            await run()
           } finally {
             await revert()
           }
