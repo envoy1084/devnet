@@ -30,7 +30,7 @@ const banned = [
 ] as const
 
 // What ERC-7562 allows each action in each entity. Storage and BALANCE rules depend on staking; the sender's own and
-// associated storage is always the sender's to use.
+// associated storage is always the sender's to use (STO-010, STO-021).
 const expectation = (action: string, entity: Entity, staked: boolean): Expectation => {
   if ((banned as ReadonlyArray<string>).includes(action)) return "OP-011"
   switch (action) {
@@ -43,10 +43,12 @@ const expectation = (action: string, entity: Entity, staked: boolean): Expectati
       return "OP-012"
     case "oog":
       return "OP-020"
+    // CREATE is blocked (OP-011) and CREATE2 is the factory's one deployment of the sender (OP-031), unless a staked
+    // factory uses them (EREP-060); the sender's own CREATE needs a factory in the operation (OP-032).
     case "CREATE":
-      return entity === "account" ? "OP-032" : "OP-031"
+      return entity === "factory" && staked ? "ok" : "OP-011"
     case "CREATE2":
-      return "OP-031"
+      return entity === "factory" && staked ? "ok" : "OP-031"
     case "BALANCE":
     case "SELFBALANCE":
       return staked ? "ok" : "OP-080"

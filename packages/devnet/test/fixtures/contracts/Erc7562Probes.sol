@@ -30,6 +30,10 @@ contract ProbeTarget {
     mapping(address => uint256) public byAccount;
     mapping(address => uint256[4]) public structByAccount;
 
+    function ping() external pure returns (uint256) {
+        return 1;
+    }
+
     function readPlain() external view returns (uint256) {
         return plain;
     }
@@ -56,6 +60,9 @@ abstract contract Actor {
     ProbeTarget public immutable target;
     uint256 internal ownSlot;
 
+    /// Every value an action reads is logged, so it is used without touching storage (logs are allowed).
+    event Seen(uint256 value);
+
     constructor(IEntryPointLike entryPoint_, ProbeTarget target_) {
         entryPoint = entryPoint_;
         target = target_;
@@ -65,27 +72,27 @@ abstract contract Actor {
         bytes32 name = keccak256(action);
         if (action.length == 0) return;
         // Opcodes ERC-7562 bans in validation (OP-011, OP-080 for BALANCE/SELFBALANCE when unstaked).
-        if (name == keccak256("TIMESTAMP")) { ownSlot = block.timestamp; return; }
-        if (name == keccak256("NUMBER")) { ownSlot = block.number; return; }
-        if (name == keccak256("COINBASE")) { ownSlot = uint160(address(block.coinbase)); return; }
-        if (name == keccak256("ORIGIN")) { ownSlot = uint160(tx.origin); return; }
-        if (name == keccak256("GASPRICE")) { ownSlot = tx.gasprice; return; }
-        if (name == keccak256("GASLIMIT")) { ownSlot = block.gaslimit; return; }
-        if (name == keccak256("BASEFEE")) { ownSlot = block.basefee; return; }
-        if (name == keccak256("PREVRANDAO")) { ownSlot = block.prevrandao; return; }
-        if (name == keccak256("BLOCKHASH")) { ownSlot = uint256(blockhash(0)); return; }
-        if (name == keccak256("BLOBBASEFEE")) { ownSlot = block.blobbasefee; return; }
-        if (name == keccak256("BLOBHASH")) { ownSlot = uint256(blobhash(0)); return; }
-        if (name == keccak256("BALANCE")) { ownSlot = address(target).balance; return; }
-        if (name == keccak256("SELFBALANCE")) { ownSlot = address(this).balance; return; }
-        // GAS is allowed only right before a call (OP-012).
-        if (name == keccak256("GAS")) { ownSlot = gasleft(); return; }
-        if (name == keccak256("GAS_CALL")) { target.readPlain{gas: gasleft() - 1000}(); return; }
+        if (name == keccak256("TIMESTAMP")) { emit Seen(block.timestamp); return; }
+        if (name == keccak256("NUMBER")) { emit Seen(block.number); return; }
+        if (name == keccak256("COINBASE")) { emit Seen(uint160(address(block.coinbase))); return; }
+        if (name == keccak256("ORIGIN")) { emit Seen(uint160(tx.origin)); return; }
+        if (name == keccak256("GASPRICE")) { emit Seen(tx.gasprice); return; }
+        if (name == keccak256("GASLIMIT")) { emit Seen(block.gaslimit); return; }
+        if (name == keccak256("BASEFEE")) { emit Seen(block.basefee); return; }
+        if (name == keccak256("PREVRANDAO")) { emit Seen(block.prevrandao); return; }
+        if (name == keccak256("BLOCKHASH")) { emit Seen(uint256(blockhash(0))); return; }
+        if (name == keccak256("BLOBBASEFEE")) { emit Seen(block.blobbasefee); return; }
+        if (name == keccak256("BLOBHASH")) { emit Seen(uint256(blobhash(0))); return; }
+        if (name == keccak256("BALANCE")) { emit Seen(address(target).balance); return; }
+        if (name == keccak256("SELFBALANCE")) { emit Seen(address(this).balance); return; }
+        // GAS is allowed only right before a call (OP-012): a call without a gas argument is compiled to `GAS *CALL`.
+        if (name == keccak256("GAS")) { emit Seen(gasleft()); return; }
+        if (name == keccak256("GAS_CALL")) { target.ping(); return; }
         // CREATE and CREATE2 (OP-031/032).
         if (name == keccak256("CREATE")) { new ProbeTarget(); return; }
         if (name == keccak256("CREATE2")) { new ProbeTarget{salt: bytes32(0)}(); return; }
         // Storage (STO-*).
-        if (name == keccak256("own_read")) { ownSlot; return; }
+        if (name == keccak256("own_read")) { emit Seen(ownSlot); return; }
         if (name == keccak256("own_write")) { ownSlot = 1; return; }
         if (name == keccak256("target_read")) { target.readPlain(); return; }
         if (name == keccak256("target_assoc_read")) { target.readOf(address(this)); return; }
@@ -94,7 +101,7 @@ abstract contract Actor {
         if (name == keccak256("target_other_read")) { target.readOf(address(0xdead)); return; }
         // Transient storage (OP-070: treated as storage).
         if (name == keccak256("TSTORE")) { assembly { tstore(0, 1) } return; }
-        if (name == keccak256("TLOAD")) { uint256 v; assembly { v := tload(0) } ownSlot = v; return; }
+        if (name == keccak256("TLOAD")) { uint256 v; assembly { v := tload(0) } emit Seen(v); return; }
         // Calls (OP-041/042, OP-061, OP-062).
         if (name == keccak256("call_codeless")) {
             (bool ok,) = address(0xc0de1e55).call("");
@@ -102,7 +109,7 @@ abstract contract Actor {
             return;
         }
         if (name == keccak256("extcodesize_codeless")) {
-            ownSlot = address(0xc0de1e55).code.length;
+            emit Seen(address(0xc0de1e55).code.length);
             return;
         }
         if (name == keccak256("value_call")) { payable(address(target)).transfer(1); return; }
@@ -118,11 +125,11 @@ abstract contract Actor {
             return;
         }
         // EntryPoint access (OP-051…054).
-        if (name == keccak256("ep_balanceOf")) { ownSlot = entryPoint.balanceOf(address(this)); return; }
+        if (name == keccak256("ep_balanceOf")) { emit Seen(entryPoint.balanceOf(address(this))); return; }
         if (name == keccak256("ep_depositTo")) { entryPoint.depositTo{value: 1}(address(this)); return; }
         // Out of gas (OP-020).
         if (name == keccak256("oog")) {
-            while (true) ownSlot++;
+            for (uint256 i = 0;; i++) emit Seen(i);
         }
         revert("probe: unknown action");
     }

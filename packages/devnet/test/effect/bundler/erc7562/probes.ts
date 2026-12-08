@@ -79,7 +79,8 @@ const gas = {
 
 /**
  * The user operation of a case: the action in the account's signature, the factory's `createAccount` or the
- * paymaster's data; the account is deployed beforehand unless the factory is the case. Each case gets its own salt.
+ * paymaster's data. The account is deployed beforehand unless the factory is the case, and staked when it is the
+ * staked entity. Each case gets its own salt, so its own account.
  */
 export const operationFor = (
   chain: Chain.Handle<string, any>,
@@ -98,11 +99,10 @@ export const operationFor = (
       args: [salt]
     }) as Address
     const action = toHex(scenario.action)
-    if (scenario.entity !== "factory") {
-      await call(client, factory, probeFactoryAbi, "createAccount", ["0x", salt])
-      await client.request({ method: "anvil_setBalance" as never, params: [sender, toHex(parseEther("10"))] as never })
-    } else {
-      await client.request({ method: "anvil_setBalance" as never, params: [sender, toHex(parseEther("10"))] as never })
+    await client.request({ method: "anvil_setBalance" as never, params: [sender, toHex(parseEther("10"))] as never })
+    if (scenario.entity !== "factory") await call(client, factory, probeFactoryAbi, "createAccount", ["0x", salt])
+    if (scenario.entity === "account" && scenario.staked) {
+      await call(client, sender, probeAccountAbi, "addStake", [86_400], parseEther("1"))
     }
     const paymaster = scenario.entity === "paymaster"
       ? {
