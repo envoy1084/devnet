@@ -16,15 +16,16 @@
  * @stability unstable
  * @since 0.0.1
  */
-import * as Effect from "effect/Effect"
+import * as Deferred from "effect/Deferred"
 import * as Exit from "effect/Exit"
+import * as Layer from "effect/Layer"
+import * as ManagedRuntime from "effect/ManagedRuntime"
 import * as Scope from "effect/Scope"
 import type { Address, Hash, Transport } from "viem"
 import type { RpcUserOperation } from "viem/account-abstraction"
 
 import * as DevBundler from "./effect/DevBundler.ts"
-import * as DevnetError from "./effect/DevnetError.ts"
-import { settle } from "./promise/internal/runtime.ts"
+import { type FacadeState, run, settle, stop } from "./promise/internal/runtime.ts"
 import type { CallOptions } from "./promise/types.ts"
 
 /**
@@ -62,11 +63,11 @@ export interface DevBundlerHandle extends AsyncDisposable {
   ) => Promise<unknown>
   /** Bundles every eligible queued op now; the bundle transaction hashes. */
   readonly flush: (options?: CallOptions) => Promise<ReadonlyArray<Hash>>
-  readonly setBundling: (mode: DevBundler.Bundling) => Promise<void>
+  readonly setBundling: (mode: DevBundler.Bundling, options?: CallOptions) => Promise<void>
   /** The queued ops in arrival order, for one EntryPoint or all. */
   readonly dumpMempool: (entryPoint?: Address, options?: CallOptions) => Promise<ReadonlyArray<RpcUserOperation>>
   /** Empties the mempool and forgets every op's status. */
-  readonly clear: () => Promise<void>
+  readonly clear: (options?: CallOptions) => Promise<void>
   readonly stop: () => Promise<void>
 }
 
@@ -86,46 +87,47 @@ export interface DevBundlerHandle extends AsyncDisposable {
 export const createDevBundler = async (options: CreateDevBundlerOptions): Promise<DevBundlerHandle> => {
   const { rpc, signal, ...rest } = options
   if (signal?.aborted === true) throw signal.reason
-  const scope = Effect.runSync(Scope.make())
-  const url = typeof rpc === "string" ? rpc : rpc.rpcUrl
-  const started = await Effect.runPromiseExit(
-    DevBundler.make({ ...rest, rpc: { url } }).pipe(Scope.provide(scope)),
+  const runtime = ManagedRuntime.make(Layer.empty)
+  const scope = await runtime.runPromise(Scope.make())
+  const started = await runtime.runPromiseExit(
+    DevBundler.make({ ...rest, rpc: { url: typeof rpc === "string" ? rpc : rpc.rpcUrl } }).pipe(Scope.provide(scope)),
     { signal }
   )
-  const context = { id: "bundler", method: "createDevBundler", signal, stopped: false }
   if (Exit.isFailure(started)) {
-    await Effect.runPromise(Scope.close(scope, Exit.void))
+    await runtime.runPromise(Scope.close(scope, Exit.void))
+    await runtime.dispose()
     // A failed exit always throws.
-    return settle(started as Exit.Exit<never, unknown>, context)
+    return settle(started as Exit.Exit<never, unknown>, {
+      id: "dev bundler",
+      method: "createDevBundler",
+      signal,
+      stopped: false
+    })
   }
   const bundler = started.value
-  let stopping: Promise<void> | undefined
-  const stop = () => stopping ??= Effect.runPromise(Scope.close(scope, Exit.void))
-  const run = async <A>(method: string, effect: Effect.Effect<A, unknown>, call?: CallOptions) => {
-    if (stopping !== undefined) {
-      throw new DevnetError.DevnetError({
-        module: "DevBundler",
-        method,
-        reason: new DevnetError.Disposed({ devnet: "dev bundler" })
-      })
-    }
-    return settle(await Effect.runPromiseExit(effect, { signal: call?.signal }), {
-      ...context,
-      method,
-      signal: call?.signal
-    })
+  const state: FacadeState = {
+    id: "dev bundler",
+    // The facade helpers take any runtime; this one provides nothing and never fails to build.
+    runtime: runtime as unknown as FacadeState["runtime"],
+    closed: Deferred.makeUnsafe<void>(),
+    scope,
+    transports: [],
+    stopping: new AbortController(),
+    onStopped: [],
+    phase: "running",
+    stopPromise: undefined
   }
   return {
     url: bundler.url,
     chainId: bundler.chainId,
     entryPoints: bundler.entryPoints,
     transport: bundler.transport,
-    request: (request, call) => run(request.method, bundler.request(request), call),
-    flush: (call) => run("flush", bundler.flush, call),
-    setBundling: (mode) => run("setBundling", bundler.setBundling(mode)),
-    dumpMempool: (entryPoint, call) => run("dumpMempool", bundler.dumpMempool(entryPoint), call),
-    clear: () => run("clear", bundler.clear),
-    stop,
-    [Symbol.asyncDispose]: stop
+    request: (request, call) => run(state, request.method, bundler.request(request), call),
+    flush: (call) => run(state, "flush", bundler.flush, call),
+    setBundling: (mode, call) => run(state, "setBundling", bundler.setBundling(mode), call),
+    dumpMempool: (entryPoint, call) => run(state, "dumpMempool", bundler.dumpMempool(entryPoint), call),
+    clear: (call) => run(state, "clear", bundler.clear, call),
+    stop: () => stop(state),
+    [Symbol.asyncDispose]: () => stop(state)
   }
 }

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { createDevnet, defineDevnet, ethereum } from "devnet"
-import { createDevBundler } from "devnet/bundler"
+import { createDevBundler, type DevBundlerHandle } from "devnet/bundler"
 import { http, parseEther } from "viem"
 import { createBundlerClient } from "viem/account-abstraction"
 import { privateKeyToAccount } from "viem/accounts"
@@ -11,14 +11,16 @@ import { isRefused } from "./promise.test-utils.ts"
 const recipient = "0x00000000000000000000000000000000000000ef"
 
 describe("createDevBundler", () => {
-  it("bundles over HTTP for a devnet chain, and stops its server when disposed", async () => {
+  it("bundles over HTTP for a devnet chain, and stops when disposed", async () => {
     await using devnet = await createDevnet(
       defineDevnet({ id: "promise-bundler", chains: { l1: ethereum() }, modules: [aaContracts(["l1"])] }),
       { handleSignals: false }
     )
+    let stopped: DevBundlerHandle
     let url: string
     {
       await using bundler = await createDevBundler({ rpc: devnet.l1 })
+      stopped = bundler
       url = bundler.url!
       const account = await simpleAccount(devnet.l1.client, "0.7", privateKeyToAccount(`0x${"f1".padStart(64, "0")}`))
       await devnet.l1.setBalance({ address: account.address, value: parseEther("10") })
@@ -31,6 +33,8 @@ describe("createDevBundler", () => {
     }
 
     assert.isTrue(await isRefused(url))
+    const late = await stopped.flush().then(() => undefined, (cause: unknown) => cause)
+    assert.strictEqual((late as { readonly reason?: { readonly _tag: string } }).reason?._tag, "Disposed")
   })
 
   it("rejects with a DevnetError when nothing answers at the URL", async () => {
