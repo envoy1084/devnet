@@ -401,6 +401,61 @@ Effect: `DevBundler.make({ rpc: l1 })` (scoped) or `DevBundler.layer`; `DevBundl
   at once. devnet's default mining mode coalesces transactions for 20 ms before mining a block,
   which each bundle waits for; give a chain `anvil: { mining: { mode: "auto" } }` where that matters.
 
+### Alto and Rundler
+
+`aa({ bundler })` takes a real bundler instead of the dev bundler, when a test should see what a
+production bundler accepts (ERC-7562 rules, reputation, its own estimation):
+
+```ts
+import { aa, alto, rundler } from "devnet/modules/aa"
+
+aa({ chains: ["l1"], bundler: alto() }) // pnpm add -D @pimlico/alto@0.0.21
+aa({ chains: ["l1"], bundler: rundler() }) // downloaded on first use
+```
+
+|                  | dev                 | `alto()`                        | `rundler()`                                      |
+| ---------------- | ------------------- | ------------------------------- | ------------------------------------------------ |
+| What runs        | in process          | `@pimlico/alto` 0.0.21 (yours)  | Rundler 0.11.0 (sha256-pinned download)          |
+| Startup          | instant             | about 1 s                       | about 0.3 s, after mining the chain to block 100 |
+| ERC-7562         | not checked         | safe mode (default)             | safe mode (default)                              |
+| Validity windows | chain time          | chain time (patched)            | wall clock                                       |
+| After a revert   | its mempool reverts | full reset (default) or restart | restart (default) or clear                       |
+
+- **One process per EntryPoint**, behind one URL: Alto validates factories correctly only when it
+  serves one EntryPoint, and Rundler bundles on demand only with one builder. `bundling` is
+  manual: `flush()` (or `sendUserOperation`) bundles and waits for the receipts.
+- **Alto is patched in memory.** devnet starts it with `node --import <devnet's hooks> alto.js`,
+  which changes a few of its files as they load; nothing in `node_modules` is written. The patches:
+  - `safe-mode-anvil`: the safe-mode fixes for anvil's JS tracer (from the Namera and bluechip
+    projects);
+  - `chain-time`: validation reads the latest block's time (`timeSource: "wall"` turns it off);
+  - `full-reset`: `debug_bundler_clearState` also frees tracked bundles and executors and forgets
+    receipts;
+  - `bind-localhost`: the RPC server binds `127.0.0.1`, on a free port it reports.
+
+  Every patched file is checked against a pinned sha256 before Alto starts; another version or an
+  edited file fails with `PatchFailed`. The patch data is GPL-3.0-or-later (it comes from Alto),
+  shipped as data in `src/internal/alto/patches.ts`; see `THIRD_PARTY_NOTICES.md`.
+- **Keys** are derived per chain and EntryPoint and funded without a transaction. Alto reads them
+  from a config file only you can read, Rundler from its environment; neither is on a command
+  line. RPC and metrics bind `127.0.0.1`.
+- **Staking**: `aa` stakes its paymasters and Kernel's factory with 1 ether for a day, as safe-mode
+  bundlers require (Rundler refuses less than 1 ether).
+- **Reverts**: a bundler a test used is reset or restarted before its next use after the devnet
+  reverts (the chain has reverted by then), so the same operation lands again and no receipt
+  outlives its operation. A bundler nobody used is left alone.
+- **Conformance**: `pnpm test:bundlers` runs the same scenarios on the three backends. Where they
+  differ:
+  - Alto 0.0.21 validates EntryPoint 0.6 operations without safe mode (its v0.6 simulation does not
+    run on anvil), with a warning;
+  - Alto refuses a second sponsored account creation while another is queued (it validates it
+    with the paymaster's pending operations); one at a time, as `sendUserOperation` sends, works;
+  - Rundler refuses Simple7702 operations (viem's `0x7702` factory marker) and Kernel 3.3
+    (it counts the factory staker's `CREATE2` against the account);
+  - Rundler checks validity windows against the wall clock, so a window on devnet's chain time
+    can be refused.
+- Tempo and Monad chains are not supported by either in this release.
+
 ## Isolation
 
 A devnet takes a **baseline** snapshot once it is ready (after its modules and `Isolation.OnReady`
