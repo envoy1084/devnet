@@ -67,7 +67,10 @@ export const bench = Command.make("bench", {
     }
     const table = formatTable(summaries, budgets)
     yield* Console.log(table)
-    if (Option.isSome(report)) yield* fs.writeFileString(report.value, JSON.stringify(summaries, null, 2))
+    if (Option.isSome(report)) {
+      yield* fs.makeDirectory(path.dirname(report.value), { recursive: true })
+      yield* fs.writeFileString(report.value, JSON.stringify(summaries, null, 2))
+    }
     const summaryFile = process.env.GITHUB_STEP_SUMMARY
     if (summaryFile !== undefined) yield* fs.writeFileString(summaryFile, `## Benchmarks\n\n${table}\n`, { flag: "a" })
     if (!check) return
