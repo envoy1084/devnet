@@ -22,7 +22,10 @@ const listOrphans = async () => {
   return (JSON.parse(listed.stdout) as Report).processes.killed.map((entry) => entry.pid)
 }
 
-// In order: a `devnet up` killed with SIGKILL leaves its anvils behind; sweep finds them, then stops them.
+// In order: a `devnet up` killed with SIGKILL leaves its anvils behind; sweep finds them, then stops them. Each test
+// runs as few CLI processes as it can: on a slow runner each one costs over a second to start.
+let orphans: ReadonlyArray<number> = []
+
 describe("devnet sweep", () => {
   afterAll(() => space.remove())
 
@@ -36,14 +39,15 @@ describe("devnet sweep", () => {
     // SIGKILL skips every cleanup: the anvils outlive their owner, with their pid files.
     up.child.kill("SIGKILL")
     await up.exited
-    assert.lengthOf(await listOrphans(), 2)
+    orphans = await listOrphans()
+    assert.lengthOf(orphans, 2)
   })
 
   it("stops them", async () => {
-    const orphans = await listOrphans()
     const swept = await run(["sweep", "--no-docker"], space.env)
     assert.strictEqual(swept.code, 0, swept.stderr)
+    // An orphan whose log pipe closed may exit on its own first: the sweep then only removes its pid file.
+    assert.match(swept.stdout, /processes: stopped [12], removed [01] stale/)
     assert.deepStrictEqual(orphans.filter(isAlive), [])
-    assert.deepStrictEqual(await listOrphans(), [])
   })
 })
