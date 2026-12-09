@@ -48,7 +48,9 @@ const announce = Effect.fnUntraced(function*(
     readonly entryPoints: ReadonlyArray<{ readonly version: string; readonly address: string }>
   }
 ) {
-  if (options.json) return yield* Console.log(json({ backend: options.backend, ...started }))
+  if (options.json) {
+    return yield* Console.log(json({ backend: options.backend, url: started.url, entryPoints: started.entryPoints }))
+  }
   yield* Console.log(`${options.backend} bundler  ${started.url ?? "(no HTTP server)"}`)
   for (const entryPoint of started.entryPoints) {
     yield* Console.log(`  EntryPoint ${entryPoint.version}  ${entryPoint.address}`)
@@ -64,7 +66,7 @@ const runDev = Effect.fnUntraced(function*(options: BundlerOptions, rpc: string)
     validation: options.validation,
     http: { host: options.host, port: options.port }
   })
-  yield* announce(options, bundler)
+  yield* announce(options, { url: bundler.url, entryPoints: bundler.entryPoints })
 })
 
 // Alto and Rundler need a devnet chain: the devnet `devnet up` described in its manifest, attached.
