@@ -21,6 +21,7 @@ import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
 import type * as Redacted from "effect/Redacted"
 import * as Result from "effect/Result"
+import * as Schedule from "effect/Schedule"
 import type * as Scope from "effect/Scope"
 import * as zlib from "node:zlib"
 import type { Address, Hex } from "viem"
@@ -472,17 +473,20 @@ export const start: (config: Config, options?: { readonly binary?: string | unde
   )
   const fs = yield* FileSystem.FileSystem
   const configOut = config.options.server?.configOut ?? `${config.directory.replace(/\/+$/, "")}/anvil.json`
-  const contents = yield* Effect.mapError(fs.readFileString(configOut), (cause) =>
+  // anvil writes the config file after it starts answering RPC, so the first read can come before the file exists
+  // or while it is half written: read it again for up to two seconds.
+  const accounts = yield* Effect.mapError(fs.readFileString(configOut), (cause) =>
     new DevnetError.DevnetError({
       module: "Anvil",
       method: "start",
       chain: config.chain,
       reason: new DevnetError.ReadinessFailed({ process: "anvil", check: "config-out", description: cause.message })
-    }))
-  const accounts = yield* Result.match(AnvilNode.accounts(config.chain, contents), {
-    onFailure: Effect.fail,
-    onSuccess: Effect.succeed
-  })
+    })).pipe(
+      Effect.flatMap((contents) =>
+        Result.match(AnvilNode.accounts(config.chain, contents), { onFailure: Effect.fail, onSuccess: Effect.succeed })
+      ),
+      Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 100 })
+    )
 
   // A family's caveats are known to everyone using it: logged once per process. A preset's own warn once per chain.
   const caveats = config.caveats ?? config.family.caveats
