@@ -206,7 +206,7 @@ export default defineDevnet({
 })
 ```
 
-```ts nocheck
+```ts
 // indexing.ts
 import { createDevnet } from "devnet"
 import config from "./devnet.indexing.ts"
