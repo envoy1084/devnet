@@ -336,12 +336,22 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
   const auto = (mode: Relayer.Mode) => mode === "auto" || (typeof mode !== "string" && mode.delayed.auto === true)
   const sources = [...new Set(input.routes.map((route) => route.source))]
   const unwatch: Array<() => void> = []
-  yield* Effect.addFinalizer(() => Effect.sync(() => unwatch.forEach((stop) => stop())))
+  const sockets: Array<() => Promise<unknown>> = []
+  // Unsubscribe, then close each socket: without reconnect the socket ends here, so nothing outlives the devnet.
+  yield* Effect.addFinalizer(() =>
+    Effect.andThen(
+      Effect.sync(() => unwatch.forEach((stop) => stop())),
+      Effect.promise(() => Promise.allSettled(sockets.map((close) => close())))
+    )
+  )
   for (const name of sources) {
     const handle = input.endpoint(name).handle
     // anvil serves WebSocket subscriptions on its HTTP port; other engines are relayed on flush only.
     if (handle.transport.engine !== undefined) continue
-    const client = createPublicClient({ transport: webSocket(handle.wsUrl, { retryCount: 0 }) })
+    const client = createPublicClient({
+      transport: webSocket(handle.wsUrl, { retryCount: 0, reconnect: false, keepAlive: false })
+    })
+    sockets.push(() => client.transport.getRpcClient().then((socket) => socket.close()))
     unwatch.push(client.watchBlockNumber({
       emitOnBegin: false,
       onBlockNumber: () => void Queue.offerUnsafe(ticks, undefined),
