@@ -90,11 +90,11 @@
     "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps"
   },
   "dependencies": {
-    "@effect/platform-node": "^4.2.0",
-    "effect": "^4.2.0"
+    "@effect/platform-node": "^4.2.1",
+    "effect": "^4.2.1"
   },
   "peerDependencies": {
-    "@effect/vitest": "^4.2.0",
+    "@effect/vitest": "^4.2.1",
     "@playwright/test": ">=1.50.0 <2.0.0",
     "permissionless": "^0.5.2",
     "viem": ">=2.58.4 <3.0.0",

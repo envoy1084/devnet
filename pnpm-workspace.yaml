@@ -9,7 +9,7 @@ packages:
 # in that package.json instead.
 catalog:
   "@types/node": 26.6.11
-  effect: 4.2.0
+  effect: 4.2.1
   viem: 2.58.10
 
 engineStrict: true
