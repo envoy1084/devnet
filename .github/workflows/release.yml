@@ -68,9 +68,13 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           ignore-scripts: "true"
-      # Commits through the GitHub API with the workflow token (signed by GitHub).
+      # Pushes with git rather than the GitHub API: the API creates the new branch as a ref to main's
+      # commit, and GitHub refuses that to a token without the `workflows` permission (which the
+      # workflow token cannot have) whenever main has workflow changes. A git push only adds the version
+      # commit, which changes no workflow.
       - uses: changesets/action/version@v2.1.2
         with:
+          push-with-git-cli: true
           script: pnpm release:version
           commit-message: "chore(release): version packages"
           pr-title: "chore(release): version packages"
