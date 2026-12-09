@@ -1,0 +1,39 @@
+# Deletes failed, cancelled and startup-failure workflow runs once a week, so the Actions list shows
+# what is current. Successful runs are kept. Run it by hand with `gh workflow run prune-runs.yml`.
+name: Prune runs
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: prune-runs
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Delete failed and cancelled runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - name: Delete runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CURRENT: ${{ github.run_id }}
+        run: |
+          deleted=0
+          for status in failure cancelled startup_failure timed_out; do
+            for id in $(gh api --paginate "repos/$REPOSITORY/actions/runs?status=$status&per_page=100" \
+              --jq '.workflow_runs[].id'); do
+              [ "$id" = "$CURRENT" ] && continue
+              gh api -X DELETE "repos/$REPOSITORY/actions/runs/$id"
+              deleted=$((deleted + 1))
+            done
+          done
+          echo "Deleted $deleted runs" >> "$GITHUB_STEP_SUMMARY"
