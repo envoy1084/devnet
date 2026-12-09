@@ -353,8 +353,9 @@ Containers devnet starts map `host.docker.internal` to the host. Where that name
   listening there.
 
 [`Docker.fromContainers(url)`](../../reference/effect/Docker.md#fromcontainers) handles both: it rewrites a host URL
-for containers and, on a Linux engine, relays a gateway port to the loopback for as long as its scope lives. A stack's
-`env` receives chain URLs through it already.
+for containers and, on a Linux engine, relays a gateway port to the loopback for as long as its scope lives. The relay
+answers only containers on Docker's bridge network or on networks this devnet created; other containers on the host
+are refused. A stack's `env` receives chain URLs through it already.
 
 ```ts
 // src/rpc-for-containers.ts

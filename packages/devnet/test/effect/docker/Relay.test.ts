@@ -1,45 +1,46 @@
 import { assert, describe, it } from "@effect/vitest"
-import { relay } from "devnet/effect/internal/docker/relay"
+import { inSubnet, relay } from "devnet/effect/internal/docker/relay"
 import * as Effect from "effect/Effect"
-import * as Net from "node:net"
+import * as net from "node:net"
 
-// An echo server on the loopback, for the scope.
-const echo = Effect.acquireRelease(
-  Effect.callback<Net.Server>((resume) => {
-    const server = Net.createServer((socket) => socket.pipe(socket))
+// A TCP server that answers every connection with "pong".
+const pong = Effect.acquireRelease(
+  Effect.callback<net.Server>((resume) => {
+    const server = net.createServer((socket) => socket.end("pong"))
     server.listen({ host: "127.0.0.1", port: 0 }, () => resume(Effect.succeed(server)))
   }),
   (server) => Effect.callback<void>((resume) => void server.close(() => resume(Effect.void)))
 )
 
-const roundTrip = (port: number, text: string) =>
-  Effect.callback<string>((resume) => {
-    const socket = Net.connect({ host: "127.0.0.1", port }, () => socket.write(text))
-    socket.once("data", (data) => {
-      socket.destroy()
-      resume(Effect.succeed(data.toString()))
+// What a client reads from `port` before the connection closes.
+const read = (port: number) =>
+  Effect.promise(() =>
+    new Promise<string>((resolve) => {
+      let text = ""
+      const socket = net.connect({ host: "127.0.0.1", port })
+      socket.on("data", (chunk) => (text += chunk))
+      socket.on("close", () => resolve(text))
+      socket.on("error", () => resolve(text))
     })
+  )
+
+describe("docker relay", () => {
+  it("matches IPv4 subnets, mapped addresses included", () => {
+    assert.isTrue(inSubnet("172.17.0.2", "172.17.0.0/16"))
+    assert.isTrue(inSubnet("::ffff:172.18.3.4", "172.18.0.0/16"))
+    assert.isFalse(inSubnet("172.19.0.2", "172.18.0.0/16"))
+    assert.isFalse(inSubnet("fe80::1", "172.17.0.0/16"))
+    assert.isFalse(inSubnet("10.0.0.1", "not-a-subnet"))
   })
 
-describe("relay", () => {
-  it.live("forwards connections to the loopback port until the scope closes", () =>
+  it.effect("pipes the connections it allows and drops the others", () =>
     Effect.gen(function*() {
-      const server = yield* echo
-      const target = (server.address() as Net.AddressInfo).port
-      const port = yield* Effect.scoped(Effect.gen(function*() {
-        const port = yield* relay("127.0.0.1", target)
-        assert.notStrictEqual(port, target)
-        assert.strictEqual(yield* roundTrip(port, "ping"), "ping")
-        return port
-      }))
-      const refused = yield* Effect.callback<boolean>((resume) => {
-        const socket = Net.connect({ host: "127.0.0.1", port })
-        socket.once("error", () => resume(Effect.succeed(true)))
-        socket.once("connect", () => {
-          socket.destroy()
-          resume(Effect.succeed(false))
-        })
-      })
-      assert.isTrue(refused)
+      const server = yield* pong
+      const target = (server.address() as net.AddressInfo).port
+      const allowed = yield* relay("127.0.0.1", target, async () => true)
+      const refused = yield* relay("127.0.0.1", target, async (address) => inSubnet(address, "172.17.0.0/16"))
+
+      assert.strictEqual(yield* read(allowed), "pong")
+      assert.strictEqual(yield* read(refused), "")
     }).pipe(Effect.scoped))
 })

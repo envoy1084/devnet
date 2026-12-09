@@ -30,10 +30,11 @@ import { lines } from "./internal/docker/demux.ts"
 import { makeEngine } from "./internal/docker/engine.ts"
 import * as Images from "./internal/docker/images.ts"
 import { labelsFor } from "./internal/docker/labels.ts"
-import { relay } from "./internal/docker/relay.ts"
+import { inSubnet, relay } from "./internal/docker/relay.ts"
 import { candidates, contextHost, runtimeOf } from "./internal/docker/socket.ts"
 import { sweep as sweepStale } from "./internal/docker/sweep.ts"
 import { negotiate } from "./internal/docker/version.ts"
+import * as Session from "./internal/session.ts"
 import * as Logs from "./Logs.ts"
 
 /**
@@ -575,7 +576,8 @@ export const hostAddress: Effect.Effect<string, DevnetError.DevnetError, Docker>
  *
  * On Docker Desktop, OrbStack, Colima and Rancher Desktop the host becomes `host.docker.internal`. On a Linux
  * engine, where that name reaches the bridge gateway and a loopback server is not listening, devnet relays a free
- * port of the gateway address to the server's port for as long as the scope lives.
+ * port of the gateway address to the server's port for as long as the scope lives, for containers on the bridge network
+ * or on a network this devnet created only.
  *
  * **Example** (A container calling a chain on the host)
  *
@@ -599,7 +601,24 @@ export const fromContainers = (url: string): Effect.Effect<string, DevnetError.D
     const original = new URL(url)
     const address = yield* hostAddress
     const port = Number(original.port || (original.protocol === "https:" ? 443 : 80))
-    const reached = address === "host.docker.internal" ? port : yield* relay(address, port)
+    if (address === "host.docker.internal") return url.replace(original.host, `${address}:${port}`)
+    // Containers of this host reach the relay from the bridge or from networks this run created; others are refused.
+    const docker = yield* Docker
+    const subnets = Effect.gen(function*() {
+      const own = yield* docker.listNetworks({ "devnet.session": Session.session().id })
+      const networks = yield* Effect.forEach(
+        ["bridge", ...own.map((network) => network.Id)],
+        (id) => Effect.orElseSucceed(docker.inspectNetwork(id), () => undefined)
+      )
+      return networks.flatMap((network) => network?.IPAM?.Config?.flatMap((config) => config.Subnet ?? []) ?? [])
+    })
+    let known: ReadonlyArray<string> = yield* Effect.orElseSucceed(subnets, () => [])
+    const allow = async (remote: string) => {
+      if (known.some((subnet) => inSubnet(remote, subnet))) return true
+      known = await Effect.runPromise(Effect.orElseSucceed(subnets, () => known))
+      return known.some((subnet) => inSubnet(remote, subnet))
+    }
+    const reached = yield* relay(address, port, allow)
     return url.replace(original.host, `${address}:${reached}`)
   })
 
