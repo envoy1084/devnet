@@ -52,8 +52,13 @@ const serialize = (params: unknown) => {
   } catch {
     json = "<unserializable>"
   }
-  const redacted = redactText([], json)
-  return redacted.length > maxParamsLength ? `${redacted.slice(0, maxParamsLength)}…` : redacted
+  // Redaction only shortens URLs, so the head of a large payload (anvil_loadState, anvil_setCode) is enough; the
+  // margin keeps a URL cut at the edge from changing what survives truncation.
+  const head = json.slice(0, maxParamsLength + 256)
+  const redacted = redactText([], head)
+  return redacted.length > maxParamsLength || head.length < json.length
+    ? `${redacted.slice(0, maxParamsLength)}…`
+    : redacted
 }
 
 /**

@@ -123,4 +123,19 @@ describe("devnetTransport", () => {
       ])
       assert.deepStrictEqual(handle.rpcLog.tail(1).map((entry) => entry.id), [5])
     }).pipe(Effect.scoped, Effect.provide(anvilServices)))
+
+  it.live("the log truncates large parameters to 2048 characters", () =>
+    Effect.gen(function*() {
+      const anvil = yield* startAnvil()
+      const handle = makeTransportHandle({ rpcUrl: anvil.rpcUrl, chain: "l1", chainId: 31337 })
+      const client = clientOf(handle)
+      const code = `0x${"ab".repeat(20_000)}` as const
+
+      yield* use(client, (c) => c.setCode({ address: "0x00000000000000000000000000000000000000aa", bytecode: code }))
+      const params = handle.rpcLog.entries()[0]!.params
+
+      assert.strictEqual(params.length, 2049)
+      assert.isTrue(params.startsWith(`["0x00000000000000000000000000000000000000aa","0xabab`))
+      assert.isTrue(params.endsWith("…"))
+    }).pipe(Effect.scoped, Effect.provide(anvilServices)))
 })
