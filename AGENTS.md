@@ -20,25 +20,25 @@ Dependencies point inward: apps depend on packages, packages never depend on app
 
 ## Commands
 
-| Command              | What it does                                                         |
-| -------------------- | -------------------------------------------------------------------- |
-| `pnpm check`         | Everything CI runs, in order. Run it before every push.              |
-| `pnpm typecheck`     | Type-check everything with tsrs (TypeScript 7 + Effect diagnostics)  |
-| `pnpm lint`          | oxlint with Effect's rules (`lint:fix` applies fixes)                |
-| `pnpm format`        | Format with dprint (`format:check` only checks)                      |
-| `pnpm test`          | Run the Vitest suites once (`test:watch` for watch mode)             |
-| `pnpm test:vitest`   | The devnet/vitest tests, which run whole Vitest projects, one by one |
-| `pnpm test:bundlers` | Alto and Rundler backends and the bundler conformance suite          |
-| `pnpm build`         | `tsc -b`, then each package's build                                  |
-| `pnpm circular`      | Fail on import cycles between modules                                |
-| `pnpm test:types`    | Type tests (`packages/*/typetest/*.tst.ts`) with tstyche             |
-| `pnpm test:docs`     | Run the `ts import.meta.vitest` examples in TSDoc                    |
-| `pnpm docs:check`    | Check TSDoc against the documentation rules                          |
-| `pnpm codegen`       | Regenerate the `@barrel` sections of `index.ts`                      |
-| `pnpm check:dist`    | Type-check the built declarations like a consumer                    |
-| `pnpm pack:check`    | Pack each package and check it with publint and attw                 |
-| `pnpm changeset`     | Record a change to a published package                               |
-| `pnpm stress`        | The Vitest fixture suite twice at once, `--repeats 20`, shuffled     |
+| Command               | What it does                                                                     |
+| --------------------- | -------------------------------------------------------------------------------- |
+| `pnpm check`          | Everything CI runs, in order. Run it before every push.                          |
+| `pnpm typecheck`      | Type-check everything with tsrs (TypeScript 7 + Effect diagnostics)              |
+| `pnpm lint`           | oxlint with Effect's rules (`lint:fix` applies fixes)                            |
+| `pnpm format`         | Format with dprint (`format:check` only checks)                                  |
+| `pnpm test`           | Run the Vitest suites once (`test:watch` for watch mode)                         |
+| `pnpm test:processes` | The devnet/vitest and CLI tests, which spawn whole processes, one file at a time |
+| `pnpm test:bundlers`  | Alto and Rundler backends and the bundler conformance suite                      |
+| `pnpm build`          | `tsc -b`, then each package's build                                              |
+| `pnpm circular`       | Fail on import cycles between modules                                            |
+| `pnpm test:types`     | Type tests (`packages/*/typetest/*.tst.ts`) with tstyche                         |
+| `pnpm test:docs`      | Run the `ts import.meta.vitest` examples in TSDoc                                |
+| `pnpm docs:check`     | Check TSDoc against the documentation rules                                      |
+| `pnpm codegen`        | Regenerate the `@barrel` sections of `index.ts`                                  |
+| `pnpm check:dist`     | Type-check the built declarations like a consumer                                |
+| `pnpm pack:check`     | Pack each package and check it with publint and attw                             |
+| `pnpm changeset`      | Record a change to a published package                                           |
+| `pnpm stress`         | The Vitest fixture suite twice at once, `--repeats 20`, shuffled                 |
 
 `pnpm typecheck:tsc` runs the official `tsc` and is for CI. Agents use `pnpm typecheck`.
 
@@ -53,7 +53,7 @@ Use the narrowest validation that covers the change, then `pnpm check` before pu
 | Type-level behaviour           | `pnpm test:types <file>`, `pnpm typecheck`                                   |
 | TSDoc examples                 | `pnpm test:docs <file>`, `pnpm docs:check`                                   |
 | Exports, `package.json`, build | `pnpm build`, `pnpm check:dist`, `pnpm pack:check`                           |
-| `devnet/vitest` or slots       | Also `pnpm test:vitest`, then `pnpm stress`                                  |
+| `devnet/vitest` or slots       | Also `pnpm test:processes`, then `pnpm stress`                               |
 | Docs only                      | `pnpm format`                                                                |
 
 Report every command you could not run.

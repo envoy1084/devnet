@@ -12,12 +12,18 @@ export const exclude = [
   "**/vitest.*"
 ]
 
+// GitHub's hosted runners are several times slower than a development machine, so CI waits longer before calling
+// a test hung. Locally Vitest's defaults (5 s a test, 10 s a hook) apply.
+const ci = process.env["CI"] === "true"
+const timeouts = (test: number) => (ci ? { testTimeout: test, hookTimeout: test } : {})
+
 const shared: ViteUserConfig = {
   server: { watch: { ignored: exclude } },
   resolve: { tsconfigPaths: true },
   test: {
     exclude,
     passWithNoTests: true,
+    ...timeouts(20_000),
     setupFiles: [path.join(import.meta.dirname, "vitest.setup.ts")],
     include: ["test/**/*.test.{ts,tsx}"]
   }
@@ -48,6 +54,7 @@ export default defineConfig({
           exclude: [
             ...exclude,
             "test/vitest/**",
+            "test/cli/**",
             "test/alto/**",
             "test/rundler/**",
             "test/conformance/**",
@@ -55,13 +62,19 @@ export default defineConfig({
           ]
         }
       }),
-      // Tests that run whole Vitest projects (each with its own workers and anvils): one file at a time, in a stage
-      // of their own (`pnpm test:vitest`), so they never compete with the rest of the suite for cores.
+      // Tests that spawn whole processes: Vitest projects (each with its own workers and anvils) and the CLI (a Node
+      // process per command). One file at a time, in a stage of their own (`pnpm test:processes`), so they never
+      // compete with the rest of the suite for cores: on a 4-core CI runner that contention cost them their timeouts.
       only(
-        project("devnet-vitest", "packages/devnet", {
-          test: { globalSetup: ["test/setup/strayProcesses.ts"], env: { DEVNET_CACHE: "off" }, fileParallelism: false }
+        project("devnet-processes", "packages/devnet", {
+          test: {
+            globalSetup: ["test/setup/strayProcesses.ts"],
+            env: { DEVNET_CACHE: "off" },
+            fileParallelism: false,
+            ...timeouts(60_000)
+          }
         }),
-        ["test/vitest/**/*.test.ts"]
+        ["test/vitest/**/*.test.ts", "test/cli/**/*.test.ts"]
       ),
       // Alto and Rundler: real bundler processes, CPU-heavy in safe mode. Rundler is downloaded once before the tests.
       only(
