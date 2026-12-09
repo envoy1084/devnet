@@ -23,6 +23,7 @@ Dependencies point inward: apps depend on packages, packages never depend on app
 | Command               | What it does                                                                     |
 | --------------------- | -------------------------------------------------------------------------------- |
 | `pnpm check`          | Everything CI runs, in order. Run it before every push.                          |
+| `pnpm check:core`     | `pnpm check` without the Alto and Rundler suites; the release runs it            |
 | `pnpm typecheck`      | Type-check everything with tsrs (TypeScript 7 + Effect diagnostics)              |
 | `pnpm lint`           | oxlint with Effect's rules (`lint:fix` applies fixes)                            |
 | `pnpm format`         | Format with dprint (`format:check` only checks)                                  |

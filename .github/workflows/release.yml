@@ -116,13 +116,13 @@ jobs:
           pnpm release:version
           git diff --stat
 
-      # `pnpm check` runs every test stage, which starts real anvil (and Alto and Rundler, which it
-      # downloads and verifies itself).
+      # Every check but the Alto and Rundler suites, whose CPU-heavy safe-mode tracing times out on a
+      # shared runner: they run in Extended (Bundlers), which is dispatched before a release.
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.10.1
           cache: false
-      - run: pnpm check
+      - run: pnpm check:core
       # Effect's publish build: stripInternal on, pure-call annotations, built declarations re-checked.
       - run: pnpm release:build
 
