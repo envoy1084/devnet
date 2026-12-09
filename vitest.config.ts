@@ -42,6 +42,9 @@ export default defineConfig({
         test: {
           globalSetup: ["test/setup/strayProcesses.ts"],
           env: { DEVNET_CACHE: "off" },
+          // Files share a worker's module graph (about 20% faster): no test mocks modules or stubs globals, and
+          // module state in src is keyed by handle; a devnet a file leaks is still caught by the stray-process check.
+          isolate: false,
           exclude: [
             ...exclude,
             "test/vitest/**",
