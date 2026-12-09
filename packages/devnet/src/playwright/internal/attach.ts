@@ -10,9 +10,9 @@ import * as Fs from "node:fs"
 import type * as Devnet from "../../effect/Devnet.ts"
 import * as DevnetError from "../../effect/DevnetError.ts"
 import { decodeDescriptor } from "../../internal/testing/descriptor.ts"
-import { type SlotControl, slotHandle } from "../../internal/testing/slotHandle.ts"
+import { type SlotControl, slotIsolation } from "../../internal/testing/slotHandle.ts"
 import { createDevnet } from "../../promise/createDevnet.ts"
-import { attachDevnet } from "../../promise/internal/attach.ts"
+import { attachWithIsolation } from "../../promise/internal/attach.ts"
 import { descriptorVariable } from "./host.ts"
 
 /**
@@ -57,7 +57,10 @@ export const attachWorker = async <H extends { readonly reset: () => Promise<voi
     })
   }
   const control = { ...descriptor.control, slot: slot.poolId }
-  const handle = slotHandle(await attachDevnet(config, slot.manifest), control) as unknown as H
+  // Snapshots, reverts and resets (devnet-wide and per chain) go to the process that owns the slot.
+  const handle = await attachWithIsolation(config, slot.manifest, {
+    isolation: slotIsolation(control, config.identifier)
+  }) as unknown as H
   await handle.reset()
   return { handle, session: descriptor.session, control, logFile: slot.logFile }
 }
