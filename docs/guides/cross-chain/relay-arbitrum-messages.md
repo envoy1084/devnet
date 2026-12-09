@@ -205,11 +205,12 @@ with `Unsupported`, naming the engine.
 
 ## With Effect
 
-Provide `Container.layerBackend` over `Backend.layerProcess` for the Nitro chain:
+[`Platform.layerFor(Local)`](../../reference/effect/Platform.md#layerfor) provides what `createDevnet` provides:
+Node's processes, files and HTTP, the binary resolver, ports, and Docker, which the Nitro chain needs:
 
 ```ts
 // relay.effect.ts
-import { Backend, Chain, Container, Devnet } from "devnet/effect"
+import { Chain, Container, Devnet, Platform } from "devnet/effect"
 import { arbitrumMessaging, relayer } from "devnet/modules/relayer"
 import { Effect, Layer } from "effect"
 
@@ -218,10 +219,7 @@ class Local extends Devnet.make("local")
   .enable(relayer({ routes: [arbitrumMessaging({ l1: "l1", l2: "arb" })] }))
 {}
 
-export const LocalLive = Devnet.layer(Local).pipe(
-  Layer.provide(Container.layerBackend),
-  Layer.provide(Backend.layerProcess)
-)
+export const LocalLive = Devnet.layer(Local).pipe(Layer.provide(Platform.layerFor(Local)))
 
 export const relayDeposits = Effect.gen(function*() {
   const devnet = yield* Devnet.tag(Local)

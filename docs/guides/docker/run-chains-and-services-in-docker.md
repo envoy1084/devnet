@@ -325,17 +325,23 @@ program.pipe(Effect.scoped, Effect.provide(DockerLive), NodeRuntime.runMain)
 http://127.0.0.1:32896 hello from a container
 ```
 
-For chains on container backends, provide [`Container.layerBackend`](../../reference/effect/Container.md#layerbackend)
-on top of `Backend.layerProcess`. It runs the chains that ask for a container in Docker and hands the others to the
-process backend:
+For chains on container backends, provide
+[`Platform.layerNodeDocker`](../../reference/effect/Platform.md#layernodedocker). It provides what `createDevnet`
+provides for a declaration that runs containers: Node's processes, files and HTTP, the binary resolver, ports, and
+Docker. Chains that ask for a container run in Docker, and the others run as local processes:
 
 ```ts
-// src/backends.ts
-import { Backend, Container } from "devnet/effect"
+// src/devnet.ts
+import { Chain, Container, Devnet, Platform } from "devnet/effect"
 import { Layer } from "effect"
 
-export const Backends = Container.layerBackend.pipe(Layer.provide(Backend.layerProcess))
+class Local extends Devnet.make("local").add({ l1: Chain.ethereum({ backend: Container.anvil() }) }) {}
+
+export const LocalLive = Devnet.layer(Local).pipe(Layer.provide(Platform.layerNodeDocker))
 ```
+
+[`Platform.layerFor(Local)`](../../reference/effect/Platform.md#layerfor) picks `layerNodeDocker` for a declaration
+that needs Docker and the Node platform without Docker otherwise.
 
 ## Reach the host from a container
 

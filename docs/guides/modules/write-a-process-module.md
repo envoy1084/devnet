@@ -181,15 +181,16 @@ module. In a private copy of a devnet (`Devnet.layerIsolated`), `start` runs aga
 
 ## With Effect
 
-`createDevnet` provides the `Sidecar` service. With `Devnet.layer`, provide it yourself:
+`createDevnet` provides the `Sidecar` service. With `Devnet.layer`,
+[`Platform.layerFor(Local)`](../../reference/effect/Platform.md#layerfor) provides it, with the rest of what
+`createDevnet` provides: Node's processes, files and HTTP, the binary resolver, ports, and Docker when the declaration
+needs it:
 
 ```ts
 // src/main.ts
-import { NodeRuntime, NodeServices } from "@effect/platform-node"
-import { Backend, Binary, Chain, Devnet, Ports, Sidecar } from "devnet/effect"
+import { NodeRuntime } from "@effect/platform-node"
+import { Chain, Devnet, Platform } from "devnet/effect"
 import { Effect, Layer } from "effect"
-import { Digest } from "effect/crypto"
-import { FetchHttpClient } from "effect/http"
 import { indexer } from "./indexer.ts"
 
 class Local extends Devnet.make("local")
@@ -197,14 +198,7 @@ class Local extends Devnet.make("local")
   .enable(indexer({ chains: ["app"], script: "indexer/server.mjs" }))
 {}
 
-const Platform = Layer.mergeAll(Binary.layer, Ports.layer).pipe(
-  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer, Digest.layerWebCrypto))
-)
-
-const LocalLive = Devnet.layer(Local).pipe(
-  Layer.provide(Layer.mergeAll(Sidecar.layerProcess, Backend.layerProcess)),
-  Layer.provide(Platform)
-)
+const LocalLive = Devnet.layer(Local).pipe(Layer.provide(Platform.layerFor(Local)))
 
 const program = Effect.gen(function*() {
   const app = yield* Devnet.chain(Local, "app")

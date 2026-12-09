@@ -51,18 +51,12 @@ reads the chain from its service. Effect comes with devnet; install `effect` and
 
 ```ts
 // main-effect.ts
-import { NodeRuntime, NodeServices } from "@effect/platform-node"
-import { Backend, Binary, ChainClock, Devnet, Ports, Snapshot } from "devnet/effect"
+import { NodeRuntime } from "@effect/platform-node"
+import { ChainClock, Devnet, Platform, Snapshot } from "devnet/effect"
 import { Console, Effect, Layer } from "effect"
-import { Digest } from "effect/crypto"
-import { FetchHttpClient } from "effect/http"
 import Local from "./devnet.config.ts"
 
-const LocalLive = Devnet.layer(Local).pipe(
-  Layer.provide(Backend.layerProcess),
-  Layer.provide(Layer.mergeAll(Binary.layer, Ports.layer)),
-  Layer.provide(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer, Digest.layerWebCrypto))
-)
+const LocalLive = Devnet.layer(Local).pipe(Layer.provide(Platform.layerFor(Local)))
 
 const program = Effect.gen(function*() {
   const l1 = yield* Devnet.chain(Local, "l1")
@@ -75,8 +69,9 @@ const program = Effect.gen(function*() {
 program.pipe(Effect.provide(LocalLive), NodeRuntime.runMain)
 ```
 
-`Devnet.layer` needs a process backend, the binary resolver, ports, files and HTTP. `createDevnet` provides the same
-services for you. Bind the layer to a constant and reuse it: each layer value builds its own devnet.
+[`Platform.layerFor(Local)`](../reference/effect/Platform.md#layerfor) provides what `createDevnet` provides: Node's
+processes, files and HTTP, the binary resolver, ports, and Docker when the declaration needs it. Bind the layer to a
+constant and reuse it: each layer value builds its own devnet.
 
 ## How names correspond
 

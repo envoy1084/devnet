@@ -321,11 +321,13 @@ and cursors back with the chains, so no message is delivered twice. See
 
 ## With Effect
 
-The same relayer is `devnet.relayer` on the Effect handle, with effects instead of Promises:
+The same relayer is `devnet.relayer` on the Effect handle, with effects instead of Promises.
+[`Platform.layerFor(Local)`](../../reference/effect/Platform.md#layerfor) provides what `createDevnet` provides:
+Node's processes, files and HTTP, the binary resolver, ports, and Docker when the declaration needs it.
 
 ```ts
 // relay.effect.ts
-import { Backend, Chain, Devnet } from "devnet/effect"
+import { Chain, Devnet, Platform } from "devnet/effect"
 import { opDeposits, opWithdrawals, relayer, superchain } from "devnet/modules/relayer"
 import { Effect, Layer } from "effect"
 
@@ -336,7 +338,7 @@ class Local extends Devnet.make("local")
   .enable(relayer({ routes: [opDeposits({ from: "l1", to: "op" }), opWithdrawals({ from: "op", to: "l1" })] }))
 {}
 
-export const LocalLive = Devnet.layer(Local).pipe(Layer.provide(Backend.layerProcess))
+export const LocalLive = Devnet.layer(Local).pipe(Layer.provide(Platform.layerFor(Local)))
 
 export const relayAll = Effect.gen(function*() {
   const devnet = yield* Devnet.tag(Local)

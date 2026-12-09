@@ -33,6 +33,7 @@ Since 0.0.1. Stability: unstable.
 - [`Isolation`](effect/Isolation.md): Isolation: everything a devnet snapshots and reverts together.
 - [`Logs`](effect/Logs.md): Line logs of the processes a devnet runs.
 - [`Module`](effect/Module.md): Process modules: processes that run next to a devnet's chains, such as a bundler, a relayer or an indexer.
+- [`Platform`](effect/Platform.md): The services a devnet needs from the machine it runs on, as layers: Node's processes, files and HTTP, the binary resolver, ports, the process backend and sidecars, and Docker for declarations that run containers.
 - [`Ports`](effect/Ports.md): Ports of the processes a devnet runs.
 - [`Readiness`](effect/Readiness.md): Checks that decide when a started process is ready.
 - [`Redaction`](effect/Redaction.md): Secrets to keep out of logs, errors and test output.
