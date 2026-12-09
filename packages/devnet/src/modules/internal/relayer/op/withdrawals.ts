@@ -62,10 +62,8 @@ export interface Withdrawal {
 
 /**
  * The storage slot of `finalizedWithdrawals[hash]` in the portal.
- *
- * @internal
  */
-export const finalizedWithdrawalSlot = (hash: Hex): Hex =>
+const finalizedWithdrawalSlot = (hash: Hex): Hex =>
   keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [hash, finalizedSlot]))
 
 const plan = Effect.fnUntraced(function*(withdrawal: Withdrawal, context: Route.Context) {

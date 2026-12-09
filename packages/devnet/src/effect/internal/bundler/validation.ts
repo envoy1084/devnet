@@ -36,10 +36,8 @@ export type Validation = "entrypoint" | "off" | "full"
 
 /**
  * The time range an op is valid in, as validation found it (`validUntil` 0 means no end).
- *
- * @internal
  */
-export interface Validity {
+interface Validity {
   readonly validAfter: bigint
   readonly validUntil: bigint
 }

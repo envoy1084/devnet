@@ -59,10 +59,8 @@ const l2Genesis = (id: SuperchainL2) => {
 
 /**
  * The path of a chain's genesis file, written on first use.
- *
- * @internal
  */
-export const genesisFile = (chain: 900 | SuperchainL2): string => {
+const genesisFile = (chain: 900 | SuperchainL2): string => {
   const root = directory()
   return chain === 900
     ? ensure(Path.join(root, "l1-900.json"), () => unpack(Data.l1))

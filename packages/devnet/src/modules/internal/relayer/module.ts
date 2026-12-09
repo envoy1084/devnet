@@ -19,10 +19,8 @@ import { makeEngine } from "./engine.ts"
 
 /**
  * The relayer's key: deterministic, funded on every destination chain at start.
- *
- * @internal
  */
-export const relayerAccount = privateKeyToAccount(keccak256(toHex("devnet/relayer")))
+const relayerAccount = privateKeyToAccount(keccak256(toHex("devnet/relayer")))
 
 /**
  * What the module takes, after `relayer()` flattened its routes.
@@ -38,10 +36,8 @@ export interface ModuleOptions {
 
 /**
  * The Promise relayer over a running engine.
- *
- * @internal
  */
-export const promiseRelayer = (service: Relayer.Service, run: ModuleRunner) => ({
+const promiseRelayer = (service: Relayer.Service, run: ModuleRunner) => ({
   routes: service.routes,
   flush: (
     options?: { readonly route?: string | ReadonlyArray<string> | undefined; readonly signal?: AbortSignal | undefined }

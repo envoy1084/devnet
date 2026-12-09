@@ -14,17 +14,13 @@
 
 /**
  * What a hunk changes, so a test or a log can name it.
- *
- * @internal
  */
-export type PatchId = "safe-mode-anvil" | "chain-time" | "full-reset" | "bind-localhost"
+type PatchId = "safe-mode-anvil" | "chain-time" | "full-reset" | "bind-localhost"
 
 /**
  * One file's hunks: each `find` occurs exactly once in the text so far and becomes `replace`.
- *
- * @internal
  */
-export interface FilePatch {
+interface FilePatch {
   /** Relative to the package root. */
   readonly file: string
   readonly before: string

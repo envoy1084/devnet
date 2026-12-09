@@ -96,10 +96,8 @@ export const canonicalAccounts = (accounts: Readonly<Record<string, Account>>): 
 
 /**
  * A slim dump: what anvil's `--load-state` needs to restore every account and the head, without the history.
- *
- * @internal
  */
-export interface Slim {
+interface Slim {
   /** The canonical JSON bytes. */
   readonly json: Uint8Array
   /** The head block's environment, as anvil dumps it. */

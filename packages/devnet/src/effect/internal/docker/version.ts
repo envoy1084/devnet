@@ -8,17 +8,13 @@ import * as Result from "effect/Result"
 
 /**
  * The newest API version devnet uses.
- *
- * @internal
  */
-export const clientMax = "1.47"
+const clientMax = "1.47"
 
 /**
  * The oldest API version devnet supports.
- *
- * @internal
  */
-export const clientMin = "1.41"
+const clientMin = "1.41"
 
 const parts = (version: string) => version.split(".").map((part) => Number.parseInt(part, 10))
 

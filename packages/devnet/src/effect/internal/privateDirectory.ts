@@ -10,10 +10,8 @@ import * as Path from "node:path"
 
 /**
  * The current user, for directory names: the uid where there is one, else the user name.
- *
- * @internal
  */
-export const userTag = (): string => String(globalThis.process.getuid?.() ?? Os.userInfo().username)
+const userTag = (): string => String(globalThis.process.getuid?.() ?? Os.userInfo().username)
 
 /**
  * A directory of this user's own under the temp directory: `<tmpdir>/<name>-<user>`.

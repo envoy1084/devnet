@@ -2,11 +2,9 @@ import type { Account, Address, Chain, PublicActions, TestClient, Transport, Wal
 import type { PublicActionsL1, PublicActionsL2, WalletActionsL1, WalletActionsL2 } from "viem/op-stack"
 import type { TempoActions } from "viem/tempo"
 
-/** @internal */
-export type ClientFamily = "ethereum" | "opStack" | "base" | "tempo" | "monad" | "celo" | "custom"
+type ClientFamily = "ethereum" | "opStack" | "base" | "tempo" | "monad" | "celo" | "custom"
 
-/** @internal */
-export interface DevnetTransportHandle {
+interface DevnetTransportHandle {
   readonly chain: string
   readonly rpcUrl: string
 }

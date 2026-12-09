@@ -10,10 +10,8 @@ const hooks = new Set(["beforeEach", "afterEach", "beforeAll", "afterAll", "arou
 
 /**
  * The part of Vitest's test context a report needs.
- *
- * @internal
  */
-export interface ContextLike {
+interface ContextLike {
   readonly task: { readonly id: string }
   readonly annotate: (message: string, type?: string) => Promise<unknown>
 }

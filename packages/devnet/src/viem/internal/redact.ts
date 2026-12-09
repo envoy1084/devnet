@@ -8,10 +8,8 @@
 /**
  * A path segment, query value or header part this long is treated as a credential; shorter parts (`v2`, `rpc`,
  * `1`) would redact ordinary words everywhere else.
- *
- * @internal
  */
-export const minimumPartLength = 8
+const minimumPartLength = 8
 
 /** @internal */
 export const placeholder = "<redacted>"

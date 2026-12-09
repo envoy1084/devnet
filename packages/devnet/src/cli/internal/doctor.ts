@@ -215,10 +215,8 @@ const requirementsOf = (declaration: Devnet.Devnet.Any | undefined) => {
 
 /**
  * Runs every check.
- *
- * @internal
  */
-export const runChecks = Effect.fnUntraced(function*(declaration: Devnet.Devnet.Any | undefined, cwd: string) {
+const runChecks = Effect.fnUntraced(function*(declaration: Devnet.Devnet.Any | undefined, cwd: string) {
   const needs = requirementsOf(declaration)
   const required = new Set(needs.alto ? ["@pimlico/alto"] : [])
   const checks: Array<Check> = [
@@ -237,10 +235,8 @@ export const runChecks = Effect.fnUntraced(function*(declaration: Devnet.Devnet.
 
 /**
  * The options of `devnet doctor`.
- *
- * @internal
  */
-export interface DoctorOptions {
+interface DoctorOptions {
   readonly config: string | undefined
   readonly exportName: string
   readonly json: boolean

@@ -21,10 +21,8 @@ const icon = "data:image/svg+xml;base64," + Buffer.from(
 
 /**
  * The wallet's identity in EIP-6963 announcements.
- *
- * @internal
  */
-export interface WalletInfo {
+interface WalletInfo {
   readonly name?: string | undefined
   readonly rdns?: string | undefined
   readonly icon?: string | undefined

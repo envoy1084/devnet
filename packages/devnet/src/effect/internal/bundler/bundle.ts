@@ -16,10 +16,8 @@ import { delegationOverride } from "./validation.ts"
 
 /**
  * What left the bundle, and why; `failedOp` marks an op the EntryPoint refused in the bundle (GREP-040).
- *
- * @internal
  */
-export interface Rejected {
+interface Rejected {
   readonly entry: Entry
   readonly reason: string
   readonly failedOp: boolean

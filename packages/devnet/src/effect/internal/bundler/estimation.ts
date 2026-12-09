@@ -39,10 +39,8 @@ export interface Estimate {
 
 /**
  * Estimation settings: the margin added to measured values (0.1 is 10 %) and the binary search's iteration bound.
- *
- * @internal
  */
-export interface EstimationOptions {
+interface EstimationOptions {
   readonly margin: number
   readonly maxIterations: number
   /** Whether the chain charges EIP-7623's calldata floor (Prague and later). */

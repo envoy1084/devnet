@@ -40,10 +40,8 @@ export interface State {
 
 /**
  * JSON-RPC error code of a denied sponsorship, with the policy's id as `data.policy`.
- *
- * @internal
  */
-export const deniedCode = -32000
+const deniedCode = -32000
 
 const denied = (policy: string, why: string) =>
   new BundlerRpcError({ code: deniedCode, message: `paymaster: policy "${policy}" ${why}`, data: { policy } })

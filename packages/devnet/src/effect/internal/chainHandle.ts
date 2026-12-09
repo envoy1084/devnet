@@ -38,10 +38,8 @@ import { RpcTracing, tracingHook } from "./rpcTracing.ts"
 
 /**
  * What a chain node needs to start one chain of a devnet.
- *
- * @internal
  */
-export interface ChainPlan {
+interface ChainPlan {
   readonly devnet: string
   readonly name: string
   readonly declaration: ChainConfig
@@ -117,10 +115,8 @@ const crashedStatus = (error: DevnetError.DevnetError): Status => {
 
 /**
  * The viem side of a chain: its transport (with request spans when `RpcTracing` is on), client, accounts and chain.
- *
- * @internal
  */
-export interface ViemSide {
+interface ViemSide {
   readonly transport: TransportHandle
   readonly client: DevnetClient
   readonly accounts: ReadonlyArray<PrivateKeyAccount>

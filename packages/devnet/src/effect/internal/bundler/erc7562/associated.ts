@@ -9,10 +9,8 @@ import { type Hex, keccak256 } from "viem"
 
 /**
  * The keccak bases per address (lowercase), from the inputs whose first word is an address.
- *
- * @internal
  */
-export type AssociatedBases = ReadonlyMap<string, ReadonlyArray<bigint>>
+type AssociatedBases = ReadonlyMap<string, ReadonlyArray<bigint>>
 
 const addressLimit = BigInt(1) << BigInt(160)
 const maxOffset = BigInt(128)

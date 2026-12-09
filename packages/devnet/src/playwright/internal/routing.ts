@@ -10,10 +10,8 @@ import type { BrowserContext, Route } from "@playwright/test"
 
 /**
  * The sentinel host.
- *
- * @internal
  */
-export const sentinelHost = "devnet.invalid"
+const sentinelHost = "devnet.invalid"
 
 /**
  * The sentinel URLs of a chain.

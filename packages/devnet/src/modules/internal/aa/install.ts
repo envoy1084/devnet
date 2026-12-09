@@ -27,10 +27,8 @@ export type InstallStatus = "installed" | "existing"
 /**
  * What ERC-7562 bundlers ask of a staked entity, and what `aa` stakes: Rundler refuses less than 1 ether, and both
  * Alto and Rundler a delay under one day.
- *
- * @internal
  */
-export const entityStake = parseEther("1")
+const entityStake = parseEther("1")
 
 const unstakeDelay = 86_400
 

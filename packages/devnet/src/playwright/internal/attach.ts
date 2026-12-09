@@ -17,10 +17,8 @@ import { descriptorVariable } from "./host.ts"
 
 /**
  * A worker's devnet, the run's session id, and (for a slot) its control channel and log file.
- *
- * @internal
  */
-export interface AttachedWorker<H> {
+interface AttachedWorker<H> {
   readonly handle: H
   readonly session: string
   readonly control: SlotControl | undefined

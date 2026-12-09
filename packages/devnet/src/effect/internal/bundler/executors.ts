@@ -74,10 +74,8 @@ export const topUp = (client: Client, executor: PrivateKeyAccount): Effect.Effec
  * The gas a bundle gets: the sum of its ops' limits (v0.6 counts verification twice), 10 % and 100,000 more, at least EIP-7623's floor for its
  * calldata, at most the block's gas limit. Computed, not estimated: `eth_estimateGas` falls short for code whose path
  * depends on the gas left.
- *
- * @internal
  */
-export const bundleGas = (
+const bundleGas = (
   ops: ReadonlyArray<Operation>,
   calldata: Hex,
   blockGasLimit: bigint,

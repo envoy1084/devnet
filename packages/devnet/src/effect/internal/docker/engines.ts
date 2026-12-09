@@ -102,10 +102,8 @@ export const nitroArgs: ReadonlyArray<string> = [
 
 /**
  * Nitro's dev key, funded with 1000 ETH at genesis (published in the Arbitrum docs and `nitro-devnode`).
- *
- * @internal
  */
-export const nitroDevKey: Hex = "0xb6b15c8cb491557369f3c7d2c287b053eb229daa9c22138887752191c9520659"
+const nitroDevKey: Hex = "0xb6b15c8cb491557369f3c7d2c287b053eb229daa9c22138887752191c9520659"
 
 /**
  * The engines by name.

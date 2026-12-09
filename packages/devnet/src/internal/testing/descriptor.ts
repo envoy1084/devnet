@@ -47,10 +47,8 @@ export type Descriptor = typeof Descriptor.Type
 
 /**
  * A descriptor's slot.
- *
- * @internal
  */
-export type DescriptorSlot = Descriptor["slots"][number]
+type DescriptorSlot = Descriptor["slots"][number]
 
 /**
  * Decodes a descriptor that crossed a process boundary.
@@ -87,10 +85,8 @@ export const pickSlot = (
 /**
  * What the global setup provides (`devnet:attached`) when the run uses a devnet another process runs (`devnet up`):
  * its manifest, with the run's session id and where reports go.
- *
- * @internal
  */
-export interface AttachedRun {
+interface AttachedRun {
   readonly session: string
   readonly manifest: Devnet.Manifest
   readonly reportsDir: string
@@ -99,10 +95,8 @@ export interface AttachedRun {
 /**
  * The devnet a worker uses: a slot (with its control channel and log file), or a devnet another process runs (no
  * control channel: the worker isolates the chains itself).
- *
- * @internal
  */
-export interface WorkerDevnet {
+interface WorkerDevnet {
   readonly manifest: Devnet.Manifest
   readonly session: string
   readonly reportsDir: string

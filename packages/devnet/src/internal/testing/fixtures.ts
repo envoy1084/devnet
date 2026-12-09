@@ -35,10 +35,8 @@ export interface FixtureOptions {
 
 /**
  * The keys of Vitest's test context (and devnet's own fixtures), which a chain fixture may not take.
- *
- * @internal
  */
-export const contextKeys: ReadonlySet<string> = new Set([
+const contextKeys: ReadonlySet<string> = new Set([
   "task",
   "signal",
   "onTestFailed",

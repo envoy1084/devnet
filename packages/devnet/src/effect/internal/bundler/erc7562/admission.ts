@@ -22,10 +22,8 @@ import { blamed, codeHashesOf, type Dropped, revalidate } from "./revalidation.t
 
 /**
  * What the engine calls in full mode.
- *
- * @internal
  */
-export interface ComplianceHooks {
+interface ComplianceHooks {
   /** The current settings (`debug_bundler_setConfiguration` changes the staking thresholds). */
   readonly settings: Effect.Effect<Compliance>
   /** Checks the mempool rules for a validated op; what to record with it. */

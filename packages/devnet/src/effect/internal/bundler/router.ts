@@ -13,10 +13,8 @@ import { listen } from "../httpListen.ts"
 
 /**
  * One bundler process behind the router.
- *
- * @internal
  */
-export interface RoutedBundler {
+interface RoutedBundler {
   readonly entryPoint: string
   /** Read on every request: a restarted process may listen elsewhere. */
   readonly url: () => string

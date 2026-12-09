@@ -12,10 +12,8 @@ import type * as DevnetError from "../../DevnetError.ts"
 
 /**
  * Tracks whether a bundler was used since the last revert and runs its resync once before the next use.
- *
- * @internal
  */
-export interface ResyncGate {
+interface ResyncGate {
   /** Marks the bundler as used. */
   readonly touch: () => void
   /** The participant's revert: a bundler used since the last revert is due a resync. */

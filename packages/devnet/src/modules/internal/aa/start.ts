@@ -38,10 +38,8 @@ const invalidBundler = (value: unknown) =>
 
 /**
  * The bundler declaration of an options value: `undefined` for `"none"`.
- *
- * @internal
  */
-export const bundlerDeclaration = (
+const bundlerDeclaration = (
   value: unknown
 ): Effect.Effect<Bundler.Declaration | undefined, DevnetError.DevnetError> => {
   if (value === undefined || value === "dev") return Effect.succeed(Bundler.dev())

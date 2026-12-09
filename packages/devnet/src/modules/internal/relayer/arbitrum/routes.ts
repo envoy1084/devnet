@@ -18,10 +18,8 @@ import { devnetArbBridge } from "../bytecode.ts"
 
 /**
  * Where devnet installs `DevnetArbBridge` on the L1.
- *
- * @internal
  */
-export const arbBridgeAddress: Address = "0x00000000000000000000000000000000000a4b17"
+const arbBridgeAddress: Address = "0x00000000000000000000000000000000000a4b17"
 
 const messageDelivered = parseAbiItem(
   "event MessageDelivered(uint256 indexed messageIndex, uint8 kind, address indexed from, address indexed to, uint256 value, bytes data)"

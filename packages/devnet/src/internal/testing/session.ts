@@ -19,10 +19,8 @@ import { type Slot, startSlots } from "./slots.ts"
 /**
  * The options of a session: the slot count (the worker budget by default), how the budget is sized, and where log
  * files go.
- *
- * @internal
  */
-export interface SessionOptions {
+interface SessionOptions {
   readonly slots?: number | undefined
   readonly budget?: BudgetOptions | undefined
   readonly logsDir: string

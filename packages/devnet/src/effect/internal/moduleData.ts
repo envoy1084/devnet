@@ -13,10 +13,8 @@ import { canonicalValue } from "./fingerprint.ts"
 /**
  * A module's data in its stored form: JSON, with bigints as `{ $bigint }`, references as `{ $contract }` and each
  * ABI once, by hash.
- *
- * @internal
  */
-export interface Encoded {
+interface Encoded {
   readonly data: unknown
   readonly abis: Readonly<Record<string, Abi>>
 }
@@ -69,11 +67,8 @@ export const invalidPath = (value: unknown, path = "data"): string | undefined =
 
 /**
  * The SHA-256 of an ABI's canonical JSON: its key in an `Encoded` table.
- *
- * @internal
  */
-export const abiHash = (abi: Abi): string =>
-  createHash("sha256").update(JSON.stringify(canonicalValue(abi))).digest("hex")
+const abiHash = (abi: Abi): string => createHash("sha256").update(JSON.stringify(canonicalValue(abi))).digest("hex")
 
 /**
  * Encodes checked data (see `invalidPath`): object fields that are `undefined` are dropped, as JSON drops them.

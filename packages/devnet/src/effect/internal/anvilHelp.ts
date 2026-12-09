@@ -6,10 +6,8 @@
 
 /**
  * One flag as `anvil --markdown-help` lists it.
- *
- * @internal
  */
-export interface HelpFlag {
+interface HelpFlag {
   readonly flag: `--${string}`
   readonly short: `-${string}` | undefined
   readonly aliases: ReadonlyArray<`--${string}`>

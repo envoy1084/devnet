@@ -22,10 +22,8 @@ export const accountIds: ReadonlyArray<AccountId> = ["simple", "simple7702", "ke
 
 /**
  * The EntryPoint versions each account works with.
- *
- * @internal
  */
-export const compatibility: { readonly [A in AccountId]: ReadonlyArray<EntryPointVersion> } = {
+const compatibility: { readonly [A in AccountId]: ReadonlyArray<EntryPointVersion> } = {
   simple: entryPointVersions,
   simple7702: ["0.8", "0.9"],
   "kernel@3.3": ["0.7"],

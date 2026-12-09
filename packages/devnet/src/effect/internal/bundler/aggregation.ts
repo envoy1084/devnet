@@ -179,10 +179,8 @@ const stakeOf = Effect.fnUntraced(function*(client: Client, entryPoint: EntryPoi
  * validates it, then refuses it with `AA24` because it expects no aggregator: rebuilt from what the deployed account
  * and the paymaster answer the EntryPoint, and the EntryPoint's stakes. `undefined` when the op is not aggregated (the
  * `AA24` stands) or its account is not deployed yet.
- *
- * @internal
  */
-export const aggregatedValidation = Effect.fnUntraced(function*(
+const aggregatedValidation = Effect.fnUntraced(function*(
   client: Client,
   entryPoint: EntryPoint,
   op: Operation,

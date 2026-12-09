@@ -21,10 +21,8 @@ import * as ResourceBudget from "../ResourceBudget.ts"
 
 /**
  * A process the supervisor started and watches.
- *
- * @internal
  */
-export interface Supervised {
+interface Supervised {
   readonly logs: Logs.Logs
   readonly pid: number | undefined
   readonly startedAt: number

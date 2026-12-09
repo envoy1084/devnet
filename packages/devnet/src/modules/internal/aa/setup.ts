@@ -32,8 +32,7 @@ export const entryPointAbis = {
   "0.9": entryPoint09Abi
 } as const
 
-/** @internal */
-export const entryPointLabels = {
+const entryPointLabels = {
   "0.6": "entryPoint06",
   "0.7": "entryPoint07",
   "0.8": "entryPoint08",

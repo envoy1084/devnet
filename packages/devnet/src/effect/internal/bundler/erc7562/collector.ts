@@ -177,10 +177,8 @@ const ordered = (trace: RawTrace): RawTrace => ({ ...trace, delegated: [...trace
 
 /**
  * What a trace runs with: the simulation's state override, and a later block time (a queued op's window).
- *
- * @internal
  */
-export interface TraceOptions {
+interface TraceOptions {
   readonly stateOverride: StateOverride
   readonly time?: Hex | undefined
 }

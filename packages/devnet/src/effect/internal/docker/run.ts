@@ -20,10 +20,8 @@ import { lastOutput, launch } from "./launch.ts"
 
 /**
  * How a stack runs one of its services.
- *
- * @internal
  */
-export interface RunOptions {
+interface RunOptions {
   readonly network?: { readonly name: string; readonly alias: string } | undefined
   /** Added to the declaration's environment. */
   readonly env?: Readonly<Record<string, string>> | undefined

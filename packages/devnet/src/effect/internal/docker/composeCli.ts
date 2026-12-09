@@ -14,10 +14,8 @@ import * as DevnetError from "../../DevnetError.ts"
 
 /**
  * What devnet reads of `docker compose config --format json`.
- *
- * @internal
  */
-export interface ComposeConfig {
+interface ComposeConfig {
   readonly services: Readonly<Record<string, { readonly networkMode: string | undefined }>>
   /** Networks and volumes the project creates (not `external` ones). */
   readonly networks: ReadonlyArray<string>
@@ -95,10 +93,8 @@ export const parsePort = (output: string): { readonly host: string; readonly por
 
 /**
  * What a CLI invocation printed and how it ended.
- *
- * @internal
  */
-export interface CliResult {
+interface CliResult {
   readonly exitCode: number
   readonly stdout: string
   readonly stderr: string

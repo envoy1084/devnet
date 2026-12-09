@@ -52,10 +52,8 @@ export const split = (
 
 /**
  * What a stream left unfinished when it ended: the payload of a cut frame, as it is.
- *
- * @internal
  */
-export const remainder = (pending: Uint8Array): ReadonlyArray<Frame> =>
+const remainder = (pending: Uint8Array): ReadonlyArray<Frame> =>
   pending.length <= 8 ? [] : [{ stream: pending[0] === 2 ? "stderr" : "stdout", bytes: pending.slice(8) }]
 
 /**

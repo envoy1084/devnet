@@ -15,10 +15,8 @@ import { invalidConfig } from "./errors.ts"
 
 /**
  * The config files tried, in order, when none is given.
- *
- * @internal
  */
-export const defaultConfigs: ReadonlyArray<string> = ["devnet.config.ts", "devnet.config.js", "devnet.config.mjs"]
+const defaultConfigs: ReadonlyArray<string> = ["devnet.config.ts", "devnet.config.js", "devnet.config.mjs"]
 
 const syntaxHint =
   "Node strips TypeScript types but cannot run TypeScript-only syntax (enums, namespaces, parameter properties): " +
@@ -33,10 +31,8 @@ const describeImportError = (error: unknown): string => {
 
 /**
  * Resolves the config path: `config` against `cwd`, else the first default config that exists.
- *
- * @internal
  */
-export const resolveConfigPath = (
+const resolveConfigPath = (
   command: string,
   config: string | undefined,
   cwd: string

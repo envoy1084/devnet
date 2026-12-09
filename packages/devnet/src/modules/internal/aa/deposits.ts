@@ -34,10 +34,8 @@ export const depositOf = (version: EntryPointVersion, word: bigint): bigint =>
 
 /**
  * A first word of `DepositInfo` with its deposit replaced and its other fields kept.
- *
- * @internal
  */
-export const withDeposit = (version: EntryPointVersion, word: bigint, deposit: bigint): bigint =>
+const withDeposit = (version: EntryPointVersion, word: bigint, deposit: bigint): bigint =>
   version === "0.6" ? (word & ~depositMask) | (deposit & depositMask) : deposit
 
 /**

@@ -33,10 +33,8 @@ import type { ExposeContext, Input, ModuleContext, SetupContext } from "./setupC
 
 /**
  * What the pipeline needs from a setup module besides its public fields.
- *
- * @internal
  */
-export interface SetupRuntime {
+interface SetupRuntime {
   /** Which context `setup` takes: `ModuleContext` (Promises) or `SetupContext` (effects). */
   readonly flavor: "promise" | "effect"
   readonly setup: (ctx: unknown, options: unknown) => unknown

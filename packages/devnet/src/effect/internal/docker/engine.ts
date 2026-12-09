@@ -25,10 +25,8 @@ export interface Operation {
 
 /**
  * The Engine answered with an error status.
- *
- * @internal
  */
-export const statusFailure = (operation: Operation, status: number, detail: string): DevnetError.DevnetError =>
+const statusFailure = (operation: Operation, status: number, detail: string): DevnetError.DevnetError =>
   new DevnetError.DevnetError({
     module: "Docker",
     method: operation.method,

@@ -75,7 +75,7 @@ const stateOptions = (
 }
 
 /** The options a source implies, the files to write and the states to decompress before the start. */
-export const sourceOptions = (
+const sourceOptions = (
   source: Source.Source,
   directory: string
 ): Result.Result<FromSource, DevnetError.DevnetError> => {

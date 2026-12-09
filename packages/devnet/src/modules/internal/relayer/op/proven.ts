@@ -20,10 +20,8 @@ import { messagePassed, messagePasser, type Withdrawal } from "./withdrawals.ts"
 
 /**
  * The game type of devnet proposals: not a super-root type, so the portal reads the game's own root claim.
- *
- * @internal
  */
-export const devnetGameType = 4242
+const devnetGameType = 4242
 
 const factoryAbi = parseAbi([
   "function owner() view returns (address)",
@@ -124,10 +122,8 @@ const setup = (route: string) =>
 
 /**
  * The output root of an L2 block: version 0, its state root, the message passer's storage root and its hash.
- *
- * @internal
  */
-export const outputRoot = Effect.fnUntraced(function*(route: string, l2: Route.Endpoint, blockNumber: bigint) {
+const outputRoot = Effect.fnUntraced(function*(route: string, l2: Route.Endpoint, blockNumber: bigint) {
   const read = <A>(f: (client: typeof l2.handle.client) => Promise<A>) =>
     l2.handle.use(f).pipe(Effect.mapError((cause) => failure(route, `reading the L2 failed: ${cause.message}`, cause)))
   const block = yield* read((client) => client.getBlock({ blockNumber }))

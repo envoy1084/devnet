@@ -11,17 +11,13 @@ import type { FieldPath } from "../AnvilOptions.ts"
 /**
  * How a flag takes its value: `flag` is a bare switch, `value` takes one value, `optional-value` may take one,
  * `repeat` is given once per value, `count` is repeated (`-vvv`), `multi` takes several values after one flag.
- *
- * @internal
  */
-export type Arity = "flag" | "value" | "optional-value" | "repeat" | "count" | "multi"
+type Arity = "flag" | "value" | "optional-value" | "repeat" | "count" | "multi"
 
 /**
  * The help section a visible flag is listed under.
- *
- * @internal
  */
-export type Heading =
+type Heading =
   | "Display options"
   | "EVM options"
   | "Environment config"

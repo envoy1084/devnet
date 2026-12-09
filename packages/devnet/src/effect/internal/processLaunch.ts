@@ -24,10 +24,8 @@ export const ForceKillAfter: Context.Reference<Duration.Input> = Context.Referen
 /**
  * Resident set size of a process in bytes, read with `ps` on macOS and Linux; none elsewhere or when the process is
  * gone.
- *
- * @internal
  */
-export const residentMemory = (
+const residentMemory = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
   pid: number
 ): Effect.Effect<Option.Option<number>> => {

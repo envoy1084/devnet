@@ -63,10 +63,8 @@ export interface WalletRequestLogEntry {
 
 /**
  * An EIP-1193 provider error: what the page's `request` rejects with.
- *
- * @internal
  */
-export interface ProviderError {
+interface ProviderError {
   readonly code: number
   readonly message: string
   readonly data?: unknown

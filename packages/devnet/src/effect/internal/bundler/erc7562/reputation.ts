@@ -134,10 +134,8 @@ export const update = (
 
 /**
  * One entity's reputation as `debug_bundler_dumpReputation` lists it.
- *
- * @internal
  */
-export interface DumpedEntry {
+interface DumpedEntry {
   readonly address: Hex
   readonly opsSeen: number
   readonly opsIncluded: number

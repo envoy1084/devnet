@@ -48,10 +48,8 @@ const overrides = new WeakMap<object, Map<string, StateOverride>>()
 /**
  * Where the v0.8+ simulation contract's code is put for a call: the real EntryPoint delegate-calls into it
  * (`delegateAndRevert`), so it runs on the EntryPoint's storage and resolves the real SenderCreator.
- *
- * @internal
  */
-export const simulationAddress = (entryPoint: EntryPoint): Address =>
+const simulationAddress = (entryPoint: EntryPoint): Address =>
   getContractAddress({
     opcode: "CREATE2",
     from: simulator,
@@ -130,10 +128,8 @@ export const simulationCall = (entryPoint: EntryPoint, functionName: string, arg
 /**
  * A simulation's outcome from what the call returned or reverted with: through `delegateAndRevert`, always a revert
  * `DelegateAndRevert(success, data)`, unwrapped here.
- *
- * @internal
  */
-export const unwrapSimulation = (
+const unwrapSimulation = (
   entryPoint: EntryPoint,
   outcome: { readonly status: "success" | "reverted"; readonly data: Hex }
 ): { readonly status: "success" | "reverted"; readonly data: Hex } => {
@@ -382,10 +378,8 @@ export const simulateValidation = (
 
 /**
  * One call in a `callTracer` trace.
- *
- * @internal
  */
-export interface TraceFrame {
+interface TraceFrame {
   readonly to?: string | undefined
   readonly input: Hex
   readonly output?: Hex | undefined
