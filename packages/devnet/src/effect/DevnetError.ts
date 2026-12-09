@@ -701,7 +701,7 @@ export class SnapshotNotFound extends Data.TaggedError("SnapshotNotFound")<{
    * @since 0.0.1
    */
   override get message(): string {
-    return `snapshot ${this.id} on chain ${this.chain} does not exist (snapshots are single-use)`
+    return `snapshot ${this.id} of ${this.chain} does not exist: it was released, or a revert to an earlier snapshot or a reset dropped it`
   }
 }
 

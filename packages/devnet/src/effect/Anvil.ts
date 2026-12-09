@@ -154,15 +154,27 @@ export interface Args {
  * @since 0.0.1
  */
 export const toArgs = (config: Config, capabilities: Capabilities): Result.Result<Args, DevnetError.DevnetError> =>
-  Result.map(AnvilArgs.build(config, capabilities), (built) => ({
-    args: built.args,
-    env: built.env,
-    redaction: built.redaction,
-    files: built.files,
-    decompress: built.decompress,
-    port: built.port,
-    hardfork: built.hardfork
-  }))
+  Result.map(
+    // A configuration error names the chain whose options it is about.
+    Result.mapError(AnvilArgs.build(config, capabilities), (error) =>
+      error.chain === undefined
+        ? new DevnetError.DevnetError({
+          module: error.module,
+          method: error.method,
+          chain: config.chain,
+          reason: error.reason
+        })
+        : error),
+    (built) => ({
+      args: built.args,
+      env: built.env,
+      redaction: built.redaction,
+      files: built.files,
+      decompress: built.decompress,
+      port: built.port,
+      hardfork: built.hardfork
+    })
+  )
 
 /**
  * What `anvil_nodeInfo` reports about a running node.

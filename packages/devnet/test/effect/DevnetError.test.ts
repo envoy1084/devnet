@@ -149,7 +149,7 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
   ],
   [
     new DevnetError.SnapshotNotFound({ chain: "l1", id: "0x3" }),
-    "snapshot 0x3 on chain l1 does not exist (snapshots are single-use)"
+    "snapshot 0x3 of l1 does not exist: it was released, or a revert to an earlier snapshot or a reset dropped it"
   ],
   [
     new DevnetError.IsolationFailed({ participant: "bundler/app", operation: "Revert" }),

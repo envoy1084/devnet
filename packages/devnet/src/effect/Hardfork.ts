@@ -303,7 +303,9 @@ export const resolve = (options: {
         method: "resolve",
         reason: new DevnetError.InvalidConfig({
           path: "hardfork",
-          description: `"${input}" is not a ${namespace} hardfork in anvil ${table.anvil}; ${hint}`
+          description: `"${input}" is not ${
+            /^[aeiou]/i.test(namespace) ? "an" : "a"
+          } ${namespace} hardfork in anvil ${table.anvil}; ${hint}`
         })
       })
     )

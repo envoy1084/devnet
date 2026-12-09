@@ -64,7 +64,7 @@ describe("Hardfork", () => {
 
     it("rejects latest, bogota and names of other families, pointing at mainnet", () => {
       assert.include(failure("ethereum", "latest"), `anvil rejects "latest"; use "mainnet" (bpo2 in anvil 1.10)`)
-      assert.include(failure("ethereum", "bogota"), `"bogota" is not a ethereum hardfork`)
+      assert.include(failure("ethereum", "bogota"), `"bogota" is not an ethereum hardfork`)
       assert.include(failure("optimism", "prague"), `use one of bedrock, regolith`)
       assert.include(failure("tempo", "karst"), `or "mainnet"`)
     })
