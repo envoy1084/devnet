@@ -7,12 +7,13 @@
  */
 import * as Crypto from "node:crypto"
 import * as Fs from "node:fs"
-import * as Os from "node:os"
 import * as Path from "node:path"
 import * as Zlib from "node:zlib"
 import type { Address } from "viem"
 
 import type { OpL1Contracts } from "../../../effect/internal/chainConfig.ts"
+import { defaultDataDir } from "../../../effect/internal/dataDir.ts"
+import { ensurePrivateDirectory } from "../../../effect/internal/privateDirectory.ts"
 import * as Source from "../../../effect/Source.ts"
 import * as Data from "./data/superchain.ts"
 
@@ -27,10 +28,10 @@ type Alloc = Record<string, unknown>
 
 const unpack = <A>(base64: string): A => JSON.parse(Zlib.gunzipSync(Buffer.from(base64, "base64")).toString("utf8"))
 
+// Inside the user's private data directory: a genesis file another user planted would boot a chain with its state.
 const directory = () => {
   const digest = Crypto.createHash("sha256").update(Data.l1).update(Data.l2Base).digest("hex").slice(0, 16)
-  const uid = globalThis.process.getuid?.() ?? "user"
-  return Path.join(Os.tmpdir(), `devnet-${uid}`, `superchain-${Data.opDeployerVersion}-${digest}`)
+  return Path.join(ensurePrivateDirectory(defaultDataDir()), `superchain-${Data.opDeployerVersion}-${digest}`)
 }
 
 // Written to a temporary name and renamed, so a concurrent writer never leaves a half-written file.

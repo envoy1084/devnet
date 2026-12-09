@@ -3,8 +3,9 @@
  */
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
+import * as Option from "effect/Option"
 import * as Path from "effect/Path"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import * as zlib from "node:zlib"
 
 import { DataDir } from "./dataDir.ts"
@@ -57,7 +58,9 @@ export const prepare = Effect.fnUntraced(function*(gzipPath: string, hash: strin
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const target = path.join(yield* DataDir, "state", `${hash}.json`)
-  if (yield* fs.exists(target).pipe(Effect.orDie)) return target
+  // A file already there is trusted only when its bytes still have the hash its name claims.
+  const existing = yield* Effect.option(fs.readFile(target))
+  if (Option.isSome(existing) && createHash("sha256").update(existing.value).digest("hex") === hash) return target
   const gzipped = yield* fs.readFile(gzipPath).pipe(Effect.orDie)
   yield* writeAtomic(target, zlib.gunzipSync(gzipped))
   return target

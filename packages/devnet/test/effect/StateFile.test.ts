@@ -166,5 +166,22 @@ describe("StateFile", () => {
         )
         assert.strictEqual(loadedCode, code(3))
       }).pipe(Effect.scoped))
+
+    it.effect("prepare replaces a file under its hash whose contents do not have that hash", () =>
+      Effect.gen(function*() {
+        const l1 = yield* Devnet.chain(Origin, "l1")
+        const fs = yield* FileSystem.FileSystem
+        const directory = yield* fs.makeTempDirectoryScoped()
+        const file = yield* Effect.flatMap(
+          StateFile.dump(l1),
+          (d) => StateFile.write(d, { directory, name: "planted" })
+        )
+        // Another user (or a crashed write) left a file at the path the hash names.
+        yield* fs.makeDirectory(`${directory}/state`, { recursive: true })
+        yield* fs.writeFileString(`${directory}/state/${file.manifest.sha256}.json`, "{\"planted\":true}")
+        const prepared = yield* StateFile.prepare(file).pipe(Effect.provideService(Devnet.DataDir, directory))
+
+        assert.strictEqual((yield* fs.readFileString(prepared.loadStatePath)).length, file.manifest.bytes)
+      }).pipe(Effect.scoped))
   })
 })

@@ -21,7 +21,7 @@ import { attachChain } from "./chainAttach.ts"
 import { makeClock } from "./chainClock.ts"
 import { type RunningChain, startChain } from "./chainHandle.ts"
 import { chainParticipant, feePayerParticipant } from "./chainParticipant.ts"
-import { DataDir } from "./dataDir.ts"
+import { DataDir, defaultDataDir } from "./dataDir.ts"
 import { type AnyDevnet, chainKey, devnetKey, isolationKey, moduleKey } from "./declaration.ts"
 import { canonicalChain, fingerprint } from "./fingerprint.ts"
 import { describe, type Manifest } from "./manifest.ts"
@@ -34,6 +34,7 @@ import type {
   ModuleRuntimeContext
 } from "./moduleTypes.ts"
 import { resolveChainIds } from "./names.ts"
+import { ensurePrivateDirectory } from "./privateDirectory.ts"
 import { runtimeOf } from "./setupModule.ts"
 import { contractsOf, effectSurface, loadChain, type LoadedModule, type SetupEntry } from "./setupPipeline.ts"
 import { makeStore, type SnapshotValue, type Store, type StoreChain } from "./snapshotStore.ts"
@@ -260,7 +261,9 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const dataDir = yield* DataDir
-  yield* fs.makeDirectory(dataDir, { recursive: true }).pipe(Effect.orDie)
+  // The default lives in the shared temp directory, so it must be this user's alone; a chosen one is the caller's.
+  if (dataDir === defaultDataDir()) yield* Effect.sync(() => ensurePrivateDirectory(dataDir))
+  else yield* fs.makeDirectory(dataDir, { recursive: true }).pipe(Effect.orDie)
   const directory = yield* fs.makeTempDirectoryScoped({ directory: dataDir, prefix: `${identifier}-` }).pipe(
     Effect.orDie
   )
