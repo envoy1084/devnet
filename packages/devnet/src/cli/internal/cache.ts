@@ -78,7 +78,8 @@ const sizeOf = (directory: string) =>
 export const listLayers = (directory: string): ReadonlyArray<CachedLayer> => {
   if (!Fs.existsSync(directory)) return []
   return Fs.readdirSync(directory, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
+    // A dot directory is a refresh's set-aside captures, not a layer.
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
     .map((entry) => {
       const path = Path.join(directory, entry.name)
       return { key: entry.name, directory: path, ...layerInfo(path), bytes: sizeOf(path), writtenAt: writtenAt(path) }

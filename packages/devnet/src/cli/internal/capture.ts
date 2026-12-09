@@ -7,6 +7,7 @@
 import * as Console from "effect/Console"
 import * as Effect from "effect/Effect"
 import * as Fs from "node:fs"
+import * as Path from "node:path"
 
 import { cacheDirectoryOf, isFrozenMiss, listLayers, runSetups, writeTimes } from "./cache.ts"
 import { loadDeclaration } from "./declaration.ts"
@@ -61,16 +62,26 @@ export const capture = Effect.fnUntraced(function*(options: CaptureOptions) {
     )
     return yield* Console.log(`capture --verify-only: ${names.join(", ")} cached and valid`)
   }
-  // A refresh drops the cached captures (and so every layer built on them), so the next run captures again.
-  if (options.refresh) {
-    for (const layer of listLayers(directory)) {
-      if (layer.module !== undefined && names.includes(layer.module)) {
-        Fs.rmSync(layer.directory, { recursive: true, force: true })
-      }
-    }
+  // A refresh sets the cached captures aside, so the run captures again; they come back if it fails.
+  const asideRoot = Path.join(directory, `.refresh-${process.pid}`)
+  const aside = options.refresh
+    ? listLayers(directory).filter((layer) => layer.module !== undefined && names.includes(layer.module))
+    : []
+  if (aside.length > 0) {
+    Fs.mkdirSync(asideRoot, { recursive: true })
+    for (const layer of aside) Fs.renameSync(layer.directory, Path.join(asideRoot, layer.key))
   }
+  const restore = Effect.sync(() => {
+    for (const layer of aside) {
+      if (!Fs.existsSync(layer.directory)) Fs.renameSync(Path.join(asideRoot, layer.key), layer.directory)
+    }
+    Fs.rmSync(asideRoot, { recursive: true, force: true })
+  })
   const before = writeTimes(listLayers(directory))
-  yield* runSetups(declaration, "use", directory)
+  yield* runSetups(declaration, "use", directory).pipe(
+    Effect.onError(() => restore),
+    Effect.andThen(Effect.sync(() => Fs.rmSync(asideRoot, { recursive: true, force: true })))
+  )
   const captured = listLayers(directory).filter((layer) => layer.module !== undefined && names.includes(layer.module))
   const rows = captured.map((layer) => ({
     module: layer.module!,

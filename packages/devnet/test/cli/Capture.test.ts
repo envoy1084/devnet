@@ -42,6 +42,14 @@ describe("devnet capture", () => {
     assert.strictEqual(verified.code, 0, verified.stderr)
   })
 
+  it("keeps the cached capture when a refresh cannot reach the fork", async () => {
+    // The source devnet is stopped, so the refresh fails; the capture set aside comes back.
+    const refreshed = await capture("--refresh")
+    assert.strictEqual(refreshed.code, 1)
+    const verified = await capture("--verify-only")
+    assert.strictEqual(verified.code, 0, verified.stderr)
+  })
+
   it("fails verification when nothing was captured", async () => {
     const missing = await run(["capture", config("capture"), "--out", space.file("empty"), "--verify-only"], space.env)
     assert.strictEqual(missing.code, 1)
