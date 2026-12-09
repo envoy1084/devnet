@@ -1,4 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
+import { spawnSync } from "node:child_process"
+import * as fs from "node:fs"
+import * as os from "node:os"
+import * as path from "node:path"
+
 import { binNames, entriesModule, publicEntries } from "../release/consumer.ts"
 
 describe("publicEntries", () => {
@@ -48,5 +53,21 @@ describe("entriesModule", () => {
     const module = entriesModule(["pkg/Main", "pkg/Glob"])
     assert.include(module, `import * as entry0 from "pkg/Main";`)
     assert.include(module, `import * as entry1 from "pkg/Glob";`)
+  })
+
+  it("lets a type-only entry through and fails any other entry that exports nothing", async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "consumer-"))
+    fs.writeFileSync(path.join(directory, "types.mjs"), "export {};\n//# sourceMappingURL=types.js.map\n")
+    fs.writeFileSync(path.join(directory, "broken.mjs"), "const x = 1;\n")
+    const run = (files: ReadonlyArray<string>) => {
+      const file = path.join(directory, `run-${files.join("-")}.mjs`)
+      fs.writeFileSync(file, entriesModule(files.map((name) => `./${name}`)))
+      return spawnSync(process.execPath, [file], { encoding: "utf8" })
+    }
+    assert.strictEqual(run(["types.mjs"]).status, 0)
+    const broken = run(["types.mjs", "broken.mjs"])
+    assert.notStrictEqual(broken.status, 0)
+    assert.include(broken.stderr, "no exports: ./broken.mjs")
+    fs.rmSync(directory, { recursive: true })
   })
 })
