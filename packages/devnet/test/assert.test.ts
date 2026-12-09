@@ -170,7 +170,7 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
           const sender = client.account.address
           const send = () => use(client, (c) => c.sendTransaction({ to: other, value: parseEther("1") }))
           const hash = yield* send()
-          const receipt = yield* use(client, (c) => c.getTransactionReceipt({ hash }))
+          const receipt = yield* use(client, (c) => c.waitForTransactionReceipt({ hash }))
           const fee = receipt.gasUsed * receipt.effectiveGasPrice
 
           yield* Effect.promise(async () => {

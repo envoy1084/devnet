@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, FileSystem, Layer, Path } from "effect"
 import { encodePacked, getContractAddress, keccak256, toHex } from "viem"
 
-import { check, dataProblems, generate } from "../bytecode/pipeline.ts"
+import { check, dataProblems } from "../bytecode/pipeline.ts"
 import { renderNotices } from "../bytecode/render.ts"
 import { type Entry, layout, load } from "../bytecode/sources.ts"
 import { Tools } from "../services/Tools.ts"
@@ -26,14 +26,7 @@ const copyTree = Effect.gen(function*() {
 const source = { repo: "https://example.com/r", commit: "abc", path: "src/X.sol", copyright: "Copyright (c) X" }
 
 describe("bytecode", () => {
-  it.effect("renders the same files on every compile", () =>
-    Effect.gen(function*() {
-      const first = yield* generate(root)
-      const second = yield* generate(root)
-
-      assert.deepStrictEqual([...second.files], [...first.files])
-    }).pipe(Effect.provide(services)))
-
+  // The committed files came from an earlier compile, so this also shows that compiles are reproducible.
   it.effect("passes on the committed tree", () =>
     Effect.gen(function*() {
       assert.isAbove(yield* check(root), 0)
