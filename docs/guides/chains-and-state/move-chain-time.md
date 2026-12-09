@@ -1,0 +1,192 @@
+# Move chain time
+
+This guide moves every chain of a devnet forward together, so a test can pass a deadline, a vesting cliff or a
+withdrawal delay in one call.
+
+## Prerequisites
+
+- devnet and anvil 1.10.1 installed. See [Installation](../../getting-started/installation.md).
+- A declaration with at least one chain. See [Declare chains](./declare-chains.md).
+
+## Know where time starts
+
+Chain time moves only with blocks. Every fresh chain starts at 2026-01-01T00:00:00Z (timestamp `1767225600`) and each
+block adds the chain's interval, whatever the wall clock says. Block `n` is at the start plus `n` intervals.
+
+| Family                   | Seconds per block |
+| ------------------------ | ----------------- |
+| `ethereum`               | 12                |
+| `opStack`, `base`        | 2                 |
+| `tempo`, `monad`, `celo` | 1                 |
+
+`timestampInterval` on a chain sets another interval, such as `ethereum({ timestampInterval: 2 })`, and
+`"wall-clock"` lets anvil stamp blocks with the real time. See [The devnet clock](../../concepts/the-devnet-clock.md)
+for why time works this way.
+
+## Advance every chain
+
+`devnet.clock.advance` mines one block on every chain at one shared timestamp, and returns it:
+
+```ts
+// advance.ts
+import { createDevnet, defineDevnet, ethereum, opStack } from "devnet"
+
+await using devnet = await createDevnet(
+  defineDevnet({ chains: { l1: ethereum(), op: opStack({ parent: "l1" }) } })
+)
+
+await devnet.op.mine({ blocks: 5 })
+console.log(await devnet.clock.now(), await devnet.clock.now({ chain: "op" }))
+
+const later = await devnet.clock.advance("1 day")
+console.log(later, await devnet.clock.now(), await devnet.clock.now({ chain: "op" }))
+```
+
+```text
+1767225600n 1767225610n
+1767312010n 1767312010n 1767312010n
+```
+
+`advance` starts from the latest timestamp of all chains, here `op`'s, and adds the duration. After it, every chain is
+at the same timestamp.
+
+Between moves, each chain advances by its own interval per block, so chains drift apart again as they mine. The next
+`advance` or `warp` aligns them.
+
+The duration is a whole number of seconds, as a string (`"1 day"`, `"90 minutes"`) or any Effect `Duration` input.
+
+## Warp to a date
+
+`devnet.clock.warp` mines one block on every chain at an exact time, a `Date` or a timestamp in seconds:
+
+```ts
+// warp.ts
+import { createDevnet, defineDevnet, ethereum } from "devnet"
+
+await using devnet = await createDevnet(defineDevnet({ chains: { l1: ethereum() } }))
+
+await devnet.clock.warp(new Date("2027-01-01T00:00:00Z"))
+console.log(await devnet.clock.now())
+```
+
+```text
+1798761600n
+```
+
+A chain that is already at the target or past it fails the call with `ClockBackwards`. Chain time never goes back,
+except through a snapshot.
+
+## Set the next block's time without mining
+
+`{ mine: false }` sets the timestamp of each chain's next block and mines nothing:
+
+```ts
+// next-block.ts
+import { createDevnet, defineDevnet, ethereum } from "devnet"
+
+await using devnet = await createDevnet(defineDevnet({ chains: { l1: ethereum() } }))
+
+await devnet.clock.advance("1 hour", { mine: false })
+console.log(await devnet.clock.now(), await devnet.clock.now({ at: "pending" }))
+```
+
+```text
+1767225600n 1767229200n
+```
+
+Use it when the transaction under test must land in the first block after the deadline. `devnet.clock.now` reads the
+latest block by default, the first declared chain unless `chain` names another, and the pending block with
+`at: "pending"`.
+
+## Check a future time without moving the clock
+
+`devnet.op.simulateAt({ advance, calls })` runs calls as if in the next block at a chosen time, without mining or
+changing state. `advance` is seconds after the latest block, and `at` an exact timestamp. Use it to ask what a claim
+returns after a deadline without moving every chain and reverting. See
+[`simulateAt`](../../reference/viem/actions/simulateAt.md).
+
+## Rewind time with snapshots
+
+A revert rewinds time with the rest of the state:
+
+```ts
+// rewind.ts
+import { createDevnet, defineDevnet, ethereum } from "devnet"
+
+await using devnet = await createDevnet(defineDevnet({ chains: { l1: ethereum() } }))
+
+const snapshot = await devnet.snapshot()
+await devnet.clock.advance("30 days")
+await devnet.revert(snapshot)
+console.log(await devnet.clock.now())
+
+await devnet.clock.advance("8 days")
+await devnet.reset()
+console.log(await devnet.clock.now())
+```
+
+```text
+1767225600n
+1767225600n
+```
+
+`revert` and `reset` also restore each chain's block interval, which anvil itself does not. A test isolated by a
+snapshot can move time as far as it needs, and the next test starts at the baseline's time. See
+[Isolation and snapshots](../../concepts/isolation-and-snapshots.md).
+
+## With Effect
+
+[`ChainClock`](../../reference/effect/ChainClock.md) has the same moves, with the declaration first:
+
+```ts
+// clock.ts
+import { Chain, ChainClock, Devnet } from "devnet/effect"
+import { DateTime, Effect } from "effect"
+
+class Local extends Devnet.make("local").add({ l1: Chain.ethereum(), op: Chain.opStack({ parent: "l1" }) }) {}
+
+export const program = Effect.gen(function*() {
+  const later = yield* ChainClock.advance(Local, "1 day")
+  yield* ChainClock.warp(Local, later + 3600n)
+  return yield* ChainClock.now(Local, { chain: "op" })
+})
+
+export const ChainTime = ChainClock.layerFollowChain(Local)
+
+export const today = DateTime.now.pipe(Effect.provide(ChainTime))
+```
+
+`ChainClock.layerFollowChain(Local)` provides an Effect `Clock` that reads chain time, so `DateTime.now` in the code
+under test agrees with `block.timestamp`. Sleeps stay real, and it replaces `TestClock`, so tests that use it run with
+`it.live`. `ChainClock.sync(Local)` reads every chain's timestamp again for that clock's synchronous reads.
+
+## Troubleshooting
+
+### `ClockBackwards`
+
+`warp` targeted a time a chain has already reached. The error names the chain, its latest timestamp and the target.
+Warp to a later time, or revert to a snapshot first.
+
+### `InvalidConfig` at `by`
+
+`advance` was given a duration that is not a whole number of seconds, or not positive, such as `"1500 millis"`. Round
+it to whole seconds.
+
+### `Unsupported` from `devnet.clock`
+
+A chain runs on an engine without clock control, such as the real Tempo node or Nitro in Docker. Keep clock moves to
+anvil-backed chains. See [Use Tempo chains](./use-tempo.md#run-the-real-tempo-node-in-docker).
+
+### Chains show different timestamps
+
+Each chain adds its own interval per block, so `op` (2 seconds) and `l1` (12 seconds) drift apart as they mine. Call
+`devnet.clock.advance` or `warp` before a check that compares times across chains. devnet's error union also has a
+`ClockDiverged` reason for a chain that is not at the time devnet set; this release does not raise it.
+
+## Next steps
+
+- [The devnet clock](../../concepts/the-devnet-clock.md)
+- [Isolation and snapshots](../../concepts/isolation-and-snapshots.md)
+- [Relay OP Stack deposits and withdrawals](../cross-chain/relay-op-stack-deposits-and-withdrawals.md): proven
+  withdrawals wait out the 7-day delay with `devnet.clock.advance("8 days")`.
+- [`ChainClock` reference](../../reference/effect/ChainClock.md)
