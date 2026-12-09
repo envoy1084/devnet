@@ -1,4 +1,3 @@
-import type * as Duration from "effect/Duration"
 import type * as Effect from "effect/Effect"
 import type * as Scope from "effect/Scope"
 import type * as Stream from "effect/Stream"
@@ -17,6 +16,7 @@ import type { DevnetError } from "../DevnetError.ts"
 import type * as Logs from "../Logs.ts"
 import type * as Tempo from "../Tempo.ts"
 import type { DeriveOptions } from "./accounts.ts"
+import type { Span } from "./chainClock.ts"
 import type { ChainConfig, FamilyName, OpFamily } from "./chainConfig.ts"
 import type { Devnet } from "./declaration.ts"
 import type { Manifest } from "./manifest.ts"
@@ -194,7 +194,7 @@ export interface PromiseClock<D> {
   ) => Promise<bigint>
   /** Mines one block on every chain at the latest timestamp plus `by` (whole seconds), and returns it. */
   readonly advance: (
-    by: Duration.Input,
+    by: Span,
     options?: PromiseTypes.CallOptions & { readonly mine?: boolean | undefined }
   ) => Promise<bigint>
   /** Mines one block on every chain at exactly `to`; rejects with `ClockBackwards` if a chain is past it. */

@@ -3,7 +3,6 @@
  *
  * @since 0.0.1
  */
-import type * as Duration from "effect/Duration"
 import type * as Effect from "effect/Effect"
 import type { Abi, Address, ContractConstructorArgs, ContractFunctionArgs, ContractFunctionName, Hex } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
@@ -12,6 +11,7 @@ import type { SendParameters, SendReturnType } from "../../viem/actions/send.ts"
 import type { DevnetClient } from "../../viem/client.ts"
 import type { ContractRef } from "../ContractRef.ts"
 import type { DevnetError } from "../DevnetError.ts"
+import type { Span } from "./chainClock.ts"
 import type { FamilyName } from "./chainConfig.ts"
 
 /**
@@ -124,7 +124,7 @@ export interface ModuleContext<Modules> {
   /** This chain's time; `advance` mines one block that much later. */
   readonly clock: {
     readonly now: () => Promise<bigint>
-    readonly advance: (by: Duration.Input) => Promise<void>
+    readonly advance: (by: Span) => Promise<void>
   }
   /** Loads compiled contracts; the files read become part of the module's cache key. */
   readonly artifact: {
@@ -184,7 +184,7 @@ export interface SetupContext<Modules> {
   readonly mine: (params?: { readonly blocks?: number | undefined }) => Effect.Effect<void, DevnetError>
   readonly clock: {
     readonly now: Effect.Effect<bigint, DevnetError>
-    readonly advance: (by: Duration.Input) => Effect.Effect<void, DevnetError>
+    readonly advance: (by: Span) => Effect.Effect<void, DevnetError>
   }
   readonly artifact: {
     readonly foundry: <const abi extends Abi = Abi>(params: {

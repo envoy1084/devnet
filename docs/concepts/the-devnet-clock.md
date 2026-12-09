@@ -53,8 +53,10 @@ is ahead at 12 seconds, so both chains land at 72 seconds.
 timestamps that synchronous reads return, such as the Effect `Clock` of
 [`ChainClock.layerFollowChain`](../reference/effect/ChainClock.md#layerfollowchain).
 
-`by` is a duration of whole seconds: `"1 day"`, `"90 minutes"`. A plain number is read as milliseconds, so
-`advance(60)` fails with `InvalidConfig`; write `advance("1 minute")`.
+`by` is a **span** of whole seconds ([`ChainClock.Span`](../reference/effect/ChainClock.md)): a string such as
+`"1 day"` or `"90 minutes"`, an Effect `Duration` such as `Duration.hours(2)`, or an object such as `{ minutes: 5 }`. A
+bare number is a type error, because Effect would read `60` as 60 milliseconds; from plain JavaScript it fails with
+`InvalidConfig` and the form to write instead.
 
 ## The clock never goes back
 

@@ -5,6 +5,7 @@ import * as Devnet from "devnet/effect/Devnet"
 import * as Snapshot from "devnet/effect/Snapshot"
 import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 
@@ -63,6 +64,20 @@ describe("ChainClock", () => {
           assert.strictEqual(fraction.reason._tag, "InvalidConfig")
           assert.strictEqual(unmined.timestamp, now)
           assert.strictEqual((yield* latest(l1)).timestamp, now + BigInt(1000))
+        }).pipe(Snapshot.isolated(Local)))
+
+      it.effect("refuses a bare number and accepts every unambiguous span", () =>
+        Effect.gen(function*() {
+          const start = yield* ChainClock.now(Local)
+          // What a JavaScript caller (no type check) can pass: Effect would read it as milliseconds.
+          const bare = yield* Effect.flip(ChainClock.advance(Local, 60 as never))
+          yield* ChainClock.advance(Local, { minutes: 1 })
+          yield* ChainClock.advance(Local, Duration.seconds(30))
+          yield* ChainClock.advance(Local, [30, 0])
+
+          assert.strictEqual(bare.reason._tag, "InvalidConfig")
+          assert.include(bare.message, `write "60 seconds"`)
+          assert.strictEqual(yield* ChainClock.now(Local), start + BigInt(120))
         }).pipe(Snapshot.isolated(Local)))
 
       it.effect("reset takes time back to the baseline", () =>

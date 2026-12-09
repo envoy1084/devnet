@@ -10,6 +10,17 @@ import * as DevnetError from "../DevnetError.ts"
 import { request } from "./chainUse.ts"
 
 /**
+ * A span of chain time: an Effect `Duration`, a string such as `"1 day"` or `"90 seconds"`, an object such as
+ * `{ hours: 2 }`, or a `[seconds, nanos]` pair. A bare number or bigint is not one: Effect reads them as milliseconds
+ * and nanoseconds, which for chain time (counted in seconds) is almost always a mistake.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type Span = Exclude<Duration.Input, number | bigint | "Infinity" | "-Infinity">
+
+/**
  * One clock for every chain of a devnet.
  *
  * @since 0.0.1
@@ -21,7 +32,7 @@ export interface DevnetClock {
   ) => Effect.Effect<bigint, DevnetError.DevnetError>
   /** Moves every chain to one block at the latest timestamp of all chains plus `by`, and returns it. */
   readonly advance: (
-    by: Duration.Input,
+    by: Span,
     options?: { readonly mine?: boolean | undefined }
   ) => Effect.Effect<bigint, DevnetError.DevnetError>
   /** Moves every chain to one block at exactly `to` (seconds, or a `DateTime`). */
@@ -90,10 +101,24 @@ export const makeClock = (
     Effect.withSpan("ChainClock.warp")
   )
 
-  const advance = Effect.fnUntraced(function*(by: Duration.Input, options?: { readonly mine?: boolean | undefined }) {
-    const millis = Duration.toMillis(Duration.fromInputUnsafe(by))
+  const advance = Effect.fnUntraced(function*(by: Span, options?: { readonly mine?: boolean | undefined }) {
+    // The type refuses bare numbers; JavaScript callers get the same answer at run time.
+    const given: unknown = by
+    if (typeof given === "number" || typeof given === "bigint") {
+      return yield* invalid(
+        `a bare ${typeof given} is ambiguous (Effect reads it as ${
+          typeof given === "number" ? "milliseconds" : "nanoseconds"
+        }); ` +
+          `write "${given} seconds", "1 day" or Duration.seconds(${given})`
+      )
+    }
+    const span = Duration.fromInput(by)
+    if (span._tag === "None") {
+      return yield* invalid(`${JSON.stringify(by)} is not a duration; write one such as "1 day"`)
+    }
+    const millis = Duration.toMillis(span.value)
     if (!(millis > 0) || millis % 1000 !== 0) {
-      return yield* invalid(`a clock moves by whole seconds; ${Duration.format(Duration.fromInputUnsafe(by))} is not`)
+      return yield* invalid(`a clock moves by whole seconds; ${Duration.format(span.value)} is not`)
     }
     const heads = yield* Effect.forEach(chains, (chain) => latest(chain), { concurrency: "unbounded" })
     const target = heads.reduce((max, head) => (head > max ? head : max), BigInt(0)) + BigInt(millis / 1000)

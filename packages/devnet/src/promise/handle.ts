@@ -4,12 +4,12 @@
  * @stability unstable
  * @since 0.0.1
  */
-import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 
 import type * as Chain from "../effect/Chain.ts"
 import type * as Devnet from "../effect/Devnet.ts"
 import { derive, type DeriveOptions } from "../effect/internal/accounts.ts"
+import type { Span } from "../effect/internal/chainClock.ts"
 import { promiseSurface } from "../effect/internal/setupPipeline.ts"
 import type { SnapshotValue } from "../effect/internal/snapshotStore.ts"
 import { modulesOf } from "../effect/internal/startup.ts"
@@ -85,7 +85,7 @@ const DevnetProto = {
       now: (
         options?: CallOptions & { readonly chain?: string | undefined; readonly at?: "latest" | "pending" | undefined }
       ) => run(state, "clock.now", clock.now(options), options),
-      advance: (by: Duration.Input, options?: CallOptions & { readonly mine?: boolean | undefined }) =>
+      advance: (by: Span, options?: CallOptions & { readonly mine?: boolean | undefined }) =>
         run(state, "clock.advance", clock.advance(by, options), options),
       warp: (to: bigint | Date, options?: CallOptions & { readonly mine?: boolean | undefined }) =>
         run(

@@ -11,17 +11,27 @@
  */
 import * as Clock from "effect/Clock"
 import type * as DateTime from "effect/DateTime"
-import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 
 import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simulateAt.ts"
 import * as Devnet from "./Devnet.ts"
 import type * as DevnetError from "./DevnetError.ts"
+import type { Span } from "./internal/chainClock.ts"
 import type { ChainServiceId, DevnetServiceId } from "./internal/surface.ts"
 
 type Service<D extends Devnet.Devnet.Any> = DevnetServiceId<Devnet.Devnet.Identifier<D>>
 
+export type {
+  /**
+   * A span of chain time: a `Duration`, `"1 day"`, `{ hours: 2 }` or `[seconds, nanos]`, never a bare number.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  Span
+}
 /**
  * The latest (or pending) block timestamp of a chain, the first declared one by default, in seconds.
  *
@@ -41,7 +51,8 @@ export const now = <D extends Devnet.Devnet.Any>(
  *
  * **Details**
  *
- * `by` is a whole number of seconds (`InvalidConfig` otherwise). After it, every chain is at the same timestamp;
+ * `by` is a `Span` of whole seconds (`InvalidConfig` otherwise): `"1 day"`, `Duration.hours(2)`, `{ minutes: 5 }`. A
+ * bare number is refused, because Effect reads it as milliseconds. After it, every chain is at the same timestamp;
  * between moves each chain advances by its own interval per block.
  *
  * **Example** (A day later on every chain)
@@ -56,7 +67,7 @@ export const now = <D extends Devnet.Devnet.Any>(
  */
 export const advance = <D extends Devnet.Devnet.Any>(
   devnet: D,
-  by: Duration.Input,
+  by: Span,
   options?: { readonly mine?: boolean | undefined }
 ): Effect.Effect<bigint, DevnetError.DevnetError, Service<D>> =>
   Effect.flatMap(Devnet.tag(devnet), (handle) => handle.clock.advance(by, options))
