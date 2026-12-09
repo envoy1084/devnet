@@ -4,7 +4,7 @@
  * @since 0.0.1
  */
 import * as Effect from "effect/Effect"
-import { type Address, custom, type Transport } from "viem"
+import { type Address, custom, type Hex, hexToNumber, toHex, type Transport } from "viem"
 import {
   createBundlerClient,
   createPaymasterClient,
@@ -15,7 +15,7 @@ import {
 
 import type * as Bundler from "../../../effect/Bundler.ts"
 import type * as Chain from "../../../effect/Chain.ts"
-import type { ValidationReport } from "../../../effect/DevBundler.ts"
+import type { Bundling, ReputationEntry, ValidationReport } from "../../../effect/DevBundler.ts"
 import * as DevnetError from "../../../effect/DevnetError.ts"
 import { reportFromJson } from "../../../effect/internal/bundler/erc7562/report.ts"
 import type { ModuleRunner } from "../../../effect/internal/moduleTypes.ts"
@@ -138,10 +138,75 @@ const validateWith = (state: ChainState, started: Bundler.Started) =>
       }
     }).pipe(Effect.map(reportFromJson))
 
+// The ERC-4337 debug methods every bundler devnet runs answers (the dev bundler, and Alto and Rundler in debug mode).
+const debugWith =
+  (state: ChainState, started: Bundler.Started) =>
+  <A>(method: string, params: ReadonlyArray<unknown> = []): Effect.Effect<A, DevnetError.DevnetError> =>
+    Effect.tryPromise({
+      try: () => started.transport({}).request({ method: method as never, params: params as never }) as Promise<A>,
+      catch: (cause) =>
+        new DevnetError.DevnetError({
+          module: "aa",
+          method,
+          chain: state.chain.name,
+          reason: new DevnetError.BundlerFailed({
+            bundler: state.kind,
+            operation: method,
+            description: cause instanceof Error ? cause.message : String(cause),
+            cause
+          })
+        })
+    })
+
+type RpcReputation = {
+  readonly address: Address
+  readonly opsSeen: Hex
+  readonly opsIncluded: Hex
+  readonly status: Hex
+}
+
+// The bundler spec's status codes, in order.
+const statuses: ReadonlyArray<ReputationEntry["status"]> = ["ok", "throttled", "banned"]
+
+const controlsWith = (state: ChainState, started: Bundler.Started) => {
+  const debug = debugWith(state, started)
+  const firstEntryPoint = () => started.entryPoints[0]!.address
+  return {
+    setBundling: (mode: Bundling) => Effect.asVoid(debug("debug_bundler_setBundlingMode", [mode])),
+    clear: Effect.asVoid(debug("debug_bundler_clearState")),
+    dumpMempool: (entryPoint?: Address) =>
+      debug<ReadonlyArray<unknown>>("debug_bundler_dumpMempool", [entryPoint ?? firstEntryPoint()]),
+    reputation: {
+      dump: (entryPoint?: Address) =>
+        Effect.map(
+          debug<ReadonlyArray<RpcReputation>>("debug_bundler_dumpReputation", [entryPoint ?? firstEntryPoint()]),
+          (entries): ReadonlyArray<ReputationEntry> =>
+            entries.map((entry) => ({
+              address: entry.address,
+              opsSeen: hexToNumber(entry.opsSeen),
+              opsIncluded: hexToNumber(entry.opsIncluded),
+              status: statuses[hexToNumber(entry.status)] ?? "banned"
+            }))
+        ),
+      set: (entries: ReadonlyArray<Omit<ReputationEntry, "status">>, entryPoint?: Address) =>
+        Effect.asVoid(debug("debug_bundler_setReputation", [
+          entries.map((entry) => ({
+            address: entry.address,
+            opsSeen: toHex(entry.opsSeen),
+            opsIncluded: toHex(entry.opsIncluded)
+          })),
+          entryPoint ?? firstEntryPoint()
+        ]))
+    }
+  }
+}
+
 const bundlerFields = (state: ChainState, run: ModuleRunner | undefined) => {
   const started = state.started
   if (started === undefined) return undefined
   const validate = validateWith(state, started)
+  const controls = controlsWith(state, started)
+  const promised = run === undefined ? undefined : run
   return {
     kind: state.kind,
     url: state.url,
@@ -152,6 +217,18 @@ const bundlerFields = (state: ChainState, run: ModuleRunner | undefined) => {
       ? validate
       : (userOperation: UserOperation, options: { readonly entryPoint: Address } & CallOptions) =>
         run(validate(userOperation, options), options),
+    setBundling: promised === undefined
+      ? controls.setBundling
+      : (mode: Bundling, options?: CallOptions) => promised(controls.setBundling(mode), options),
+    clear: promised === undefined ? controls.clear : (options?: CallOptions) => promised(controls.clear, options),
+    dumpMempool: promised === undefined
+      ? controls.dumpMempool
+      : (entryPoint?: Address, options?: CallOptions) => promised(controls.dumpMempool(entryPoint), options),
+    reputation: promised === undefined ? controls.reputation : {
+      dump: (entryPoint?: Address, options?: CallOptions) => promised(controls.reputation.dump(entryPoint), options),
+      set: (entries: ReadonlyArray<Omit<ReputationEntry, "status">>, entryPoint?: Address, options?: CallOptions) =>
+        promised(controls.reputation.set(entries, entryPoint), options)
+    },
     client: clientOf(state, started)
   }
 }
