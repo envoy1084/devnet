@@ -124,8 +124,13 @@ export const makeStore = Effect.fnUntraced(function*(params: {
     const participants = (yield* registry.participants).filter((p) =>
       filter === undefined || filter.includes(p.identifier)
     )
-    const tokens = new Map<string, unknown>()
-    for (const participant of participants) tokens.set(participant.identifier, yield* participant.snapshot)
+    const tokens = new Map<string, unknown>(
+      yield* Effect.forEach(
+        participants,
+        (participant) => Effect.map(participant.snapshot, (token) => [participant.identifier, token] as const),
+        { concurrency: "unbounded" }
+      )
+    )
     const snapshot: SnapshotValue = {
       _tag: "Snapshot",
       id: `${devnet}/${generation}/${next++}`,
@@ -186,7 +191,7 @@ export const makeStore = Effect.fnUntraced(function*(params: {
   const dumpBaseline = Effect.forEach(chains, (chain) =>
     request(chain.handle.client, "anvil_dumpState").pipe(
       Effect.map((gzipHex) => baselineDumps.set(chain.name, gzipHex as Hex))
-    ), { discard: true })
+    ), { concurrency: "unbounded", discard: true })
 
   const establishUnlocked = Effect.gen(function*() {
     yield* dumpBaseline
