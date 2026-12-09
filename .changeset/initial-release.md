@@ -1,5 +1,0 @@
----
-"devnet": patch
----
-
-Initial release.
