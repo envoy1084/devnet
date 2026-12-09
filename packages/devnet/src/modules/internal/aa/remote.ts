@@ -12,6 +12,7 @@ import { http } from "viem"
 import type * as Bundler from "../../../effect/Bundler.ts"
 import * as DevnetError from "../../../effect/DevnetError.ts"
 import { jsonRpcApp } from "../../../effect/internal/httpListen.ts"
+import * as jsonRpc from "../../../effect/internal/jsonRpc.ts"
 import type { EntryPointVersion } from "./catalogue.ts"
 import type { PaymasterState } from "./outputs.ts"
 import type * as Policies from "./paymaster/policies.ts"
@@ -37,22 +38,7 @@ const failed = (method: string, cause: unknown) =>
   })
 
 const call = (url: string, method: string, params: ReadonlyArray<unknown>) =>
-  Effect.tryPromise({
-    try: async () => {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
-      })
-      const reply = (await response.json()) as {
-        readonly error?: { readonly message: string }
-        readonly result?: unknown
-      }
-      if (reply.error !== undefined) throw new Error(reply.error.message)
-      return reply.result
-    },
-    catch: (cause) => failed(method, cause)
-  })
+  jsonRpc.call(url, method, params, (_, cause) => failed(method, cause))
 
 /**
  * The `/aa` route of the main process's server: `aa_flush` runs the bundler's flush there.

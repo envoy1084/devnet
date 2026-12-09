@@ -44,3 +44,32 @@ export const request = (
       return { _tag: "Error", code: -32700, message: "the response is not a JSON-RPC response" }
     })
   )
+
+/**
+ * Sends one JSON-RPC request with `fetch` and returns its `result`, for callers without an `HttpClient`. A transport
+ * failure, a body that is not JSON and the server's `error` all fail with `onFailure(description, cause)`.
+ *
+ * @internal
+ */
+export const call = <E>(
+  url: string,
+  method: string,
+  params: ReadonlyArray<unknown>,
+  onFailure: (description: string, cause: unknown) => E
+): Effect.Effect<unknown, E> =>
+  Effect.tryPromise({
+    try: async () => {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
+      })
+      const reply = (await response.json()) as {
+        readonly result?: unknown
+        readonly error?: { readonly message: string }
+      }
+      if (reply.error !== undefined) throw new Error(reply.error.message)
+      return reply.result
+    },
+    catch: (cause) => onFailure(cause instanceof Error ? cause.message : String(cause), cause)
+  })

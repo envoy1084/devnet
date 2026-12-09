@@ -24,42 +24,17 @@ import type * as Isolation from "../../Isolation.ts"
 import * as Readiness from "../../Readiness.ts"
 import * as Rundler from "../../Rundler.ts"
 import * as Sidecar from "../../Sidecar.ts"
+import { backendErrors } from "../bundler/backendErrors.ts"
 import { makeResyncGate } from "../bundler/resyncGate.ts"
 import { serveRouter } from "../bundler/router.ts"
 import * as Images from "../docker/images.ts"
 import { parseReference } from "../docker/reference.ts"
+import * as jsonRpc from "../jsonRpc.ts"
 
-const failed = (operation: string, description: string, cause?: unknown) =>
-  new DevnetError.DevnetError({
-    module: "Rundler",
-    method: operation,
-    reason: new DevnetError.BundlerFailed({ bundler: "rundler", operation, description, cause })
-  })
-
-const unsupported = (capability: string, engine: string) =>
-  new DevnetError.DevnetError({
-    module: "Rundler",
-    method: "start",
-    reason: new DevnetError.Unsupported({ capability, engine })
-  })
+const { failed, unsupported } = backendErrors("Rundler")
 
 const call = (url: string, method: string, params: ReadonlyArray<unknown> = []) =>
-  Effect.tryPromise({
-    try: async () => {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
-      })
-      const reply = (await response.json()) as {
-        readonly result?: unknown
-        readonly error?: { readonly message: string }
-      }
-      if (reply.error !== undefined) throw new Error(reply.error.message)
-      return reply.result
-    },
-    catch: (cause) => failed(method, (cause as Error).message, cause)
-  })
+  jsonRpc.call(url, method, params, (description, cause) => failed(method, description, cause))
 
 // Rundler's pool keeps 64 blocks of history; on a shorter chain it walks past genesis and never syncs.
 const minimumHead = 100
