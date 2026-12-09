@@ -53,7 +53,8 @@ const python = Effect.fn("bundlerSpec.python")(function*(directory: string) {
     requirements,
     `${requirementsFromLock(yield* fs.readFileString(path.join(directory, "pdm.lock"))).join("\n")}\n`
   )
-  yield* tools.run("uv", ["venv", "--quiet", "--python", "3.10", path.join(directory, ".venv")])
+  // A cached environment whose interpreter is gone (CI caches the suite, not uv's Python) is replaced.
+  yield* tools.run("uv", ["venv", "--quiet", "--clear", "--python", "3.10", path.join(directory, ".venv")])
   yield* tools.run("uv", ["pip", "install", "--quiet", "--python", interpreter, "--no-deps", "-r", requirements])
   return interpreter
 })
