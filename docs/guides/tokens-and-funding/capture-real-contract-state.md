@@ -1,0 +1,282 @@
+# Capture real contract state
+
+This guide copies real contracts from a live chain into a devnet chain once, so tests run against their real code
+and storage without forking at test time.
+
+## Prerequisites
+
+- An RPC URL for the source chain that serves state at the block you pin. Blocks older than about 128 need an archive
+  node.
+- anvil 1.10.1. The capture forks the source with it during setup.
+- The URL in an environment variable, such as `ETH_RPC`. Never write it in the config.
+
+## Declare a capture
+
+Add the [`capture`](../../reference/modules/capture.md#capture) module with a fork at a pinned block, the **samples**
+(calls whose reads define what gets copied) and the contracts that must exist afterwards:
+
+```ts
+// devnet.config.ts
+import { defineDevnet, ethereum } from "devnet"
+import { capture } from "devnet/modules/capture"
+import { encodeFunctionData, erc20Abi } from "viem"
+
+const usdc = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+const holder = "0x000000000000000000000000000000000000dEaD"
+
+export default defineDevnet({
+  chains: { l1: ethereum({ chainId: 1 }) },
+  modules: [
+    capture({
+      chains: ["l1"],
+      fork: { url: process.env.ETH_RPC!, blockNumber: 21_000_000n },
+      samples: [
+        { label: "supply", to: usdc, data: encodeFunctionData({ abi: erc20Abi, functionName: "totalSupply" }) },
+        {
+          label: "holder balance",
+          to: usdc,
+          data: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [holder] })
+        }
+      ],
+      contracts: { USDC: { address: usdc, abi: erc20Abi } }
+    })
+  ]
+})
+```
+
+The target chain uses the source's chain id, 1. Contracts that cache an EIP-712 domain bound to the chain id then
+behave as on the source; with another id, devnet logs a warning.
+
+## Run the capture
+
+Start the devnet as usual. The first start captures; later starts load the result from the cache:
+
+```ts
+// test/usdc.ts
+import { createDevnet } from "devnet"
+
+import Local from "../devnet.config.ts"
+
+await using devnet = await createDevnet(Local)
+
+devnet.l1.capture.source // => { chainId: 1, blockNumber: 21000000n }
+await devnet.l1.capture.USDC.read.totalSupply() // => USDC's supply at block 21,000,000
+await devnet.l1.contracts.USDC.read.balanceOf(["0x000000000000000000000000000000000000dEaD"])
+```
+
+During setup, devnet:
+
+1. Forks the source at the pinned block, in a separate anvil.
+2. Traces each sample with `prestateTracer`.
+3. Copies the code, storage and nonces the samples read to the same addresses on the target chain. Balances are
+   copied only with `copy: { balances: true }`.
+4. Runs `install`, when you give one.
+5. Checks the copy: each listed contract has the source's code hash, and each call sample returns the same result as
+   on the source.
+6. Stops the fork.
+
+USDC is a proxy, and both the proxy and the implementation it delegates to are copied, because the samples read
+both.
+
+The copy holds only what the samples read. Another call can read a slot the samples never touched, and that slot is
+zero on the copy: `symbol()` returns an empty string here, because no sample read it. Add a sample for every path
+your tests use.
+
+## Find samples on the fork
+
+`samples` can be a function. It gets a viem client of the fork, to look up what to sample:
+
+```ts
+// test/dynamic.ts
+import { defineDevnet, ethereum } from "devnet"
+import { capture } from "devnet/modules/capture"
+import { encodeFunctionData, erc20Abi } from "viem"
+
+const usdc = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+
+export const Dynamic = defineDevnet({
+  chains: { l1: ethereum({ chainId: 1 }) },
+  modules: [
+    capture({
+      chains: ["l1"],
+      fork: { url: process.env.ETH_RPC!, blockNumber: 21_000_000n },
+      samples: async ({ client }) => {
+        const block = await client.request({ method: "eth_getBlockByNumber", params: ["latest", false] })
+        return [
+          { label: "supply", to: usdc, data: encodeFunctionData({ abi: erc20Abi, functionName: "totalSupply" }) },
+          {
+            label: "miner balance",
+            to: usdc,
+            data: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [block!.miner] })
+          }
+        ]
+      }
+    })
+  ]
+})
+```
+
+A sample can also be a past transaction, `{ label, transaction: hash }`, whose prestate is copied. A transaction
+sample is not re-run during verification.
+
+## Change the copy with install
+
+`install` runs after the copy and before verification, with the setup context, to add mocks, fund accounts or
+overlay feeds. It returns an Effect:
+
+```ts
+// test/installed.ts
+import { defineDevnet, ethereum } from "devnet"
+import { capture } from "devnet/modules/capture"
+import { Effect } from "effect"
+import { encodeFunctionData, erc20Abi, parseEther } from "viem"
+
+const usdc = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+const treasury = "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af"
+
+export const Installed = defineDevnet({
+  chains: { l1: ethereum({ chainId: 1 }) },
+  modules: [
+    capture({
+      chains: ["l1"],
+      fork: { url: process.env.ETH_RPC!, blockNumber: 21_000_000n },
+      samples: [{
+        label: "supply",
+        to: usdc,
+        data: encodeFunctionData({ abi: erc20Abi, functionName: "totalSupply" })
+      }],
+      install: (ctx) => Effect.asVoid(ctx.send({ to: treasury, value: parseEther("10") }))
+    })
+  ]
+})
+```
+
+The text of `install` is part of the cache key, so editing it captures again.
+
+## Reuse the cache
+
+A capture is a cached [layer](../../concepts/modules.md) of the chain's state. Its key holds the pinned block, the
+samples, the contracts, the exclusions and the text of `install` and of a samples function. It never holds the URL or
+the headers.
+
+So a later start loads the cached layer and never forks. Changing the block or a sample captures again. Changing the
+URL, for example rotating the key, does not.
+
+Two captures in one devnet need distinct `name`s: `capture({ name: "lending", chains: ["l1"], … })`.
+
+## Capture from the command line
+
+`devnet capture` runs every capture module of a config file and caches the result:
+
+```sh
+pnpm exec devnet capture --load-env .env.capture
+```
+
+```text
+module   chain  key           status
+capture  l1     3908c28122bf  captured
+```
+
+`--load-env` loads an env file before the config is read, so `process.env.ETH_RPC` is set. A second run prints
+`cached` and makes no RPC call.
+
+| Flag            | Effect                                                                         |
+| --------------- | ------------------------------------------------------------------------------ |
+| `--load-env`    | An env file to load before the config, for fork RPC URLs                       |
+| `--verify-only` | Checks the cached captures without any RPC; fails when one is missing or stale |
+| `--refresh`     | Captures again even when a valid capture is cached                             |
+| `--out`         | The cache directory: `$DEVNET_CACHE_DIR/modules`, else `.devnet/cache`         |
+| `--export`      | The config file's export holding the declaration, `default` by default         |
+| `--json`        | Prints JSON instead of the table                                               |
+
+`--verify-only` needs no URL, since the cache key never includes it:
+
+```text
+capture --verify-only: capture cached and valid
+```
+
+## Refresh captures in CI
+
+Capture in a job that has the RPC secret, and save the cache. Jobs without the secret, such as pull requests from
+forks, restore the cache and verify it:
+
+```yaml
+# .github/workflows/test.yml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: foundry-rs/foundry-toolchain@v1
+        with: { version: v1.10.1 }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: .devnet/cache
+          key: devnet-${{ hashFiles('devnet.config.ts', 'pnpm-lock.yaml') }}
+      - if: github.event_name == 'push'
+        run: pnpm exec devnet capture
+        env:
+          ETH_RPC: ${{ secrets.ETH_RPC }}
+      - run: pnpm exec devnet capture --verify-only
+      - run: pnpm test
+        env:
+          DEVNET_CACHE: frozen
+```
+
+`DEVNET_CACHE=frozen` makes a missing or stale layer fail instead of capturing during the tests. See
+[Check and build state in CI](../command-line/check-and-build-state-in-ci.md) for caching every module's state.
+
+> [!CAUTION]
+> **Treat the fork URL as a secret, because it usually contains an API key.** devnet keeps the URL and headers
+> redacted: errors show only the host (`fork RPC at eth-mainnet.g.alchemy.com is unreachable`), and logs and cache keys
+> never contain them. anvil takes the URL on its command line, though, so while a capture runs, other users of the
+> machine can read it in the process list. Keep `.env` files out of Git and pass the URL from CI secrets.
+
+## Options
+
+| Option      | Default     | Effect                                                                    |
+| ----------- | ----------- | ------------------------------------------------------------------------- |
+| `fork`      | required    | `{ url, blockNumber, headers }`; the URL and headers stay redacted        |
+| `samples`   | required    | Calls or transactions whose prestate is copied, or a function of the fork |
+| `contracts` | none        | Contracts that must exist with the source's code; labelled outputs        |
+| `exclude`   | none        | Accounts, or some of their slots, to leave out of the copy                |
+| `copy`      | nonces only | `{ balances: true }` copies balances; `{ nonces: false }` skips nonces    |
+| `verify`    | `"samples"` | `"code"` checks the contracts' code only                                  |
+| `install`   | none        | An Effect run after the copy, with the setup context                      |
+| `name`      | `"capture"` | The module's name, distinct for each capture                              |
+
+From Effect, [`runCapture`](../../reference/modules/capture.md#runcapture) captures into a running chain without a
+module, for tools that write the result as a state file.
+
+## Troubleshooting
+
+### `CaptureMismatch`
+
+Startup fails with `ModuleFailed`, caused by `CaptureMismatch`: `sample "supply" gives … on the capture, … on its
+source`. The sample read state the copy lacks, or its result depends on time, such as a staleness check or a TWAP.
+Exclude the time-dependent sample, or pass `verify: "code"`.
+
+### `CodeMismatch`
+
+A listed contract's code on the copy differs from the source's. `install` or another module wrote other code at that
+address.
+
+### `DeployFailed` naming a contract
+
+A listed contract has no code after copying: no sample touched it. Add a sample that calls it.
+
+### `fork RPC at … is unreachable`
+
+The capture could not start its fork: the variable is unset, the key is wrong, or the provider has no state at the
+block. A capture already cached never needs the URL; run `devnet capture --verify-only` to check.
+
+## Next steps
+
+- [Use canonical contracts](use-canonical-contracts.md)
+- [Add tokens and price feeds](add-tokens-and-price-feeds.md)
+- [Check and build state in CI](../command-line/check-and-build-state-in-ci.md)
+- [Modules](../../concepts/modules.md)

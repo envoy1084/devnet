@@ -1,0 +1,185 @@
+# Use Alto or Rundler
+
+This guide runs Pimlico's Alto or Alchemy's Rundler as a chain's bundler instead of the dev bundler, so a test sees
+what a production bundler accepts: its ERC-7562 rules, its reputation and its own gas estimation.
+
+## Prerequisites
+
+- A chain with the `aa` module. See [Send user operations](send-user-operations.md).
+- For Alto: `@pimlico/alto` 0.0.21 in your project, `pnpm add -D @pimlico/alto@0.0.21`. devnet does not install it,
+  and supports this version only.
+- For Rundler: nothing to install on macOS (arm64, x64) or Linux with glibc (arm64, x64). devnet downloads the Rundler
+  0.11.0 release on first use, checks its sha256 against a pinned digest, and keeps it in `DEVNET_CACHE_DIR`. On
+  another system, build Rundler 0.11 and set `DEVNET_RUNDLER_BINARY`, or run it in Docker.
+
+## Choose the bundler
+
+Pass [`alto()`](../../reference/modules/aa.md#alto) or [`rundler()`](../../reference/modules/aa.md#rundler) as the
+module's `bundler`:
+
+```ts
+// test/devnet.ts
+import { defineDevnet, ethereum } from "devnet"
+import { aa, alto, rundler } from "devnet/modules/aa"
+
+export const WithAlto = defineDevnet({
+  id: "with-alto",
+  chains: { l1: ethereum() },
+  modules: [aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"], bundler: alto() })]
+})
+
+export const WithRundler = defineDevnet({
+  id: "with-rundler",
+  chains: { l1: ethereum() },
+  modules: [aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"], bundler: rundler() })]
+})
+```
+
+Both start one bundler process per EntryPoint, behind one URL at `devnet.l1.aa.bundler.url`: Alto validates factories
+correctly only when it serves one EntryPoint, and Rundler bundles on demand only with one builder.
+
+## Send a user operation
+
+Every `aa` member works as with the dev bundler:
+
+```ts
+// test/alto.ts
+import { createDevnet } from "devnet"
+
+import { WithAlto } from "./devnet.ts"
+
+await using devnet = await createDevnet(WithAlto)
+
+const owner = await devnet.accounts.derive("alto: owner", { fund: false })
+const account = await devnet.l1.aa.accounts.simple({ owner })
+
+const { receipt } = await devnet.l1.aa.sendUserOperation({
+  account,
+  calls: [{ to: "0x000000000000000000000000000000000000dEaD" }],
+  sponsor: true
+})
+
+devnet.l1.aa.bundler!.kind // => "alto"
+receipt.success // => true
+```
+
+Alto started in about 1.5 s and Rundler in about 0.6 s on an M-series Mac, against an instant dev bundler; each user
+operation took about 0.4 s.
+
+Both bundle in `manual` mode: operations wait until `flush()`. `sendUserOperation` flushes and waits for the receipt.
+With viem's client, pass `bundleOnReceipt: true` to `devnet.l1.aa.bundler.client` so that waiting for the receipt
+flushes first.
+
+## Know what devnet sets up
+
+- **Safe mode is on.** Both apply ERC-7562 with their own tracer on anvil 1.10's JS tracer. `alto({ safeMode: false })`
+  and `rundler({ safeMode: false })` turn it off.
+- **Staking.** `aa` stakes its paymasters and Kernel's factory with 1 ether for one day, as safe-mode bundlers
+  require; Rundler refuses less than 1 ether.
+- **Keys.** Executor and signer keys are derived per chain and EntryPoint and funded without a transaction. Alto reads
+  them from a config file only your user can read, Rundler from its environment. Neither key is on a command line,
+  and RPC and metrics bind `127.0.0.1`.
+- **Alto is patched as it loads.** devnet starts Alto with Node's `--import` hooks, which patch a few of its files in
+  memory: safe mode on anvil's tracer, validity windows on chain time, a `debug_bundler_clearState` that also forgets
+  receipts, and a server on `127.0.0.1`. Nothing in `node_modules` is written. Every patched file is checked against
+  a pinned sha256 first. The patches are GPL-3.0-or-later, as Alto is; `THIRD_PARTY_NOTICES.md` lists them.
+- **Rundler needs history.** Rundler keeps 64 blocks of history, so a chain below block 100 is mined up to block 100
+  before Rundler starts.
+
+## Know what happens on a revert
+
+A real bundler keeps its own state, which a devnet revert does not rewind. devnet resyncs a bundler a test used before
+its next use, after the chains have reverted, so the same operation lands again and no receipt outlives its
+operation. A bundler nobody used is left alone.
+
+| Bundler     | `onRevert` default | Other choice                       |
+| ----------- | ------------------ | ---------------------------------- |
+| `alto()`    | `"reset"`          | `"restart"` starts a new Alto      |
+| `rundler()` | `"restart"`        | `"clear"` clears the mempools only |
+
+## Compare the bundlers
+
+|                  | dev bundler                         | `alto()`                      | `rundler()`                              |
+| ---------------- | ----------------------------------- | ----------------------------- | ---------------------------------------- |
+| What runs        | In process                          | `@pimlico/alto` 0.0.21, yours | Rundler 0.11.0, a sha256-pinned download |
+| Startup          | Instant                             | About 1.5 s                   | About 0.6 s, after mining to block 100   |
+| ERC-7562         | With `validation: "full"`           | Safe mode, on by default      | Safe mode, on by default                 |
+| Validity windows | Chain time                          | Chain time (patched)          | Wall clock                               |
+| After a revert   | Its mempool reverts with the chains | Reset (default) or restart    | Restart (default) or clear               |
+| `validate`       | Yes                                 | `Unsupported`                 | `Unsupported`                            |
+
+On a corpus of 224 ERC-7562 rule cases, Alto 0.0.21 in safe mode agrees with the dev bundler's full validation except
+in eight documented cases, each on Alto's side or its error code. For example, Alto exempts staked entities from the
+opcode bans, and its banned opcodes predate `BLOBHASH` and `BLOBBASEFEE`.
+
+## Known limits
+
+- Alto 0.0.21 validates EntryPoint v0.6 operations without safe mode, because its v0.6 simulation does not run on
+  anvil. devnet logs a warning when that happens.
+- Alto refuses a second sponsored account creation while another is queued, because it validates it with the
+  paymaster's pending operations. Sending one at a time, as `sendUserOperation` does, works.
+- Rundler refuses Simple7702 operations, because viem writes their factory as the `0x7702` marker.
+- Rundler refuses Kernel 3.3: it counts the factory staker's `CREATE2` against the account.
+- Rundler checks validity windows against the wall clock, so a window set on devnet's chain time can be refused.
+  Alto checks them on chain time.
+- Neither runs on Tempo or Monad chains in this release: starting one fails with `Unsupported`.
+
+## Options
+
+| `alto()` option | Default    | Meaning                                            |
+| --------------- | ---------- | -------------------------------------------------- |
+| `safeMode`      | `true`     | ERC-7562 validation with Alto's tracer             |
+| `bundling`      | `"manual"` | `"auto"` bundles on Alto's own interval            |
+| `executors`     | 3          | Executor keys; at least 3                          |
+| `timeSource`    | `"chain"`  | `"wall"` checks validity windows on the wall clock |
+| `onRevert`      | `"reset"`  | `"restart"` starts a new Alto after a revert       |
+| `extraConfig`   | none       | Alto options by CLI name, merged last              |
+
+| `rundler()` option   | Default     | Meaning                                                         |
+| -------------------- | ----------- | --------------------------------------------------------------- |
+| `safeMode`           | `true`      | `false` passes `--unsafe`                                       |
+| `binary`             | none        | `{ path }` of a Rundler 0.11 binary                             |
+| `runtime`            | `"binary"`  | `"docker"` runs the pinned image next to the chain              |
+| `onRevert`           | `"restart"` | `"clear"` clears the mempools only                              |
+| `maxVerificationGas` | 10,000,000  | The verification gas Rundler allows                             |
+| `extraArgs`          | none        | Extra arguments; one that repeats a flag devnet sets is refused |
+
+Both take `logLevel`. See [`Alto.Options`](../../reference/effect/Alto.md#options) and
+[`Rundler.Options`](../../reference/effect/Rundler.md#options).
+
+## Troubleshooting
+
+### `BinaryNotFound` for `@pimlico/alto`
+
+Alto is not installed where devnet looks: your project, then devnet's own location. Run
+`pnpm add -D @pimlico/alto@0.0.21`.
+
+### `VersionUnsupported` for `@pimlico/alto`
+
+Another Alto version is installed. devnet patches 0.0.21 only; install that version.
+
+### `PatchFailed`
+
+A file devnet patches does not have the pinned hash: the package was edited or is not the published 0.0.21. Reinstall
+it with `pnpm add -D @pimlico/alto@0.0.21`.
+
+### `BinaryDownloadFailed`
+
+Rundler could not be downloaded or its sha256 did not match. Check the network, or set `DEVNET_RUNDLER_BINARY` to a
+Rundler 0.11 binary.
+
+### `BundlerResyncFailed`
+
+Resetting or restarting the bundler after a revert failed. The error names the bundler, the mode and the bundler's
+answer. Try the other `onRevert` mode.
+
+### `Unsupported` from `validate`
+
+`bundler.validate` runs the dev bundler's full validation, which Alto and Rundler do not have. Validate with a
+[standalone dev bundler](run-a-standalone-bundler.md) on the same chain.
+
+## Next steps
+
+- [Validate user operations with ERC-7562](validate-user-operations-with-erc-7562.md)
+- [Run a standalone bundler](run-a-standalone-bundler.md)
+- [Run chains and services in Docker](../docker/run-chains-and-services-in-docker.md)
