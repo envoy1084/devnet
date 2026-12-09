@@ -63,6 +63,14 @@ const claimManifest = Effect.fnUntraced(function*(file: string) {
   Fs.rmSync(file, { force: true })
 })
 
+// An env file a killed `devnet up` left behind (it starts with the header `envFile` writes) is replaced; any other
+// file at that path is the user's, and is never touched.
+const claimEnvFile = Effect.fnUntraced(function*(file: string) {
+  if (!Fs.existsSync(file)) return
+  if (Fs.readFileSync(file, "utf8").startsWith("# Written by `devnet up`")) return Fs.rmSync(file, { force: true })
+  return yield* invalidConfig("up", file, "already exists and was not written by devnet up; pass another --env-path")
+})
+
 // Written under a temporary name, then linked into place: readers never see a partial file, and a second `up` that
 // raced past the check fails on the link instead of overwriting.
 const publish = (file: string, contents: string, exclusive: boolean) =>
@@ -103,6 +111,7 @@ export const up = Effect.fnUntraced(function*(options: UpOptions) {
   const manifestFile = Path.resolve(options.manifest)
   const envPath = Path.resolve(options.envFile)
   yield* claimManifest(manifestFile)
+  yield* claimEnvFile(envPath)
   yield* Console.error(`devnet: starting "${declaration.identifier}" from ${path}`)
   const handle = yield* startDeclaration(declaration)
   const relayer = (handle as { readonly relayer?: Relayer.Service }).relayer
@@ -115,7 +124,8 @@ export const up = Effect.fnUntraced(function*(options: UpOptions) {
     })
   )
   yield* publish(manifestFile, json(manifest) + "\n", true)
-  yield* publish(envPath, envFile(manifest, options.envPrefix), false)
+  // Exclusive too: `--env-path .env` must never replace (and then delete) a file of the user's.
+  yield* publish(envPath, envFile(manifest, options.envPrefix), true)
   if (options.json) yield* Console.log(json(manifest))
   else {
     yield* Console.log(summary(manifest))

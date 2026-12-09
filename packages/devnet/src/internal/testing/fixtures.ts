@@ -7,7 +7,6 @@
 import * as Result from "effect/Result"
 import * as Crypto from "node:crypto"
 import * as Fs from "node:fs"
-import * as Os from "node:os"
 import * as Path from "node:path"
 import type { PrivateKeyAccount } from "viem/accounts"
 import { inject, test as base } from "vitest"
@@ -88,7 +87,7 @@ const startWorker = async (config: Devnet.Devnet.Any, mode: "slot" | "file"): Pr
       session: Crypto.randomUUID(),
       control: undefined,
       logFile: undefined,
-      reportsDir: Path.join(Os.tmpdir(), "devnet-vitest-reports"),
+      reportsDir: Path.resolve(".devnet", "vitest", "reports"),
       leased: false
     }
   }
@@ -149,7 +148,10 @@ const writeReport = async (
     `${(task.fullName ?? task.name).replace(/[^\w.-]+/g, "_")}.log`
   )
   Fs.mkdirSync(Path.dirname(file), { recursive: true })
-  Fs.writeFileSync(file, await reportOf(test, task.result?.errors?.[0]))
+  // Written aside and renamed into place: a rename replaces a symlink at `file` instead of writing through it.
+  const temporary = `${file}.${process.pid}.${Crypto.randomUUID()}.tmp`
+  Fs.writeFileSync(temporary, await reportOf(test, task.result?.errors?.[0]), { flag: "wx" })
+  Fs.renameSync(temporary, file)
   process.stderr.write(`devnet: the report of "${task.fullName ?? task.name}" is in ${file}\n`)
 }
 

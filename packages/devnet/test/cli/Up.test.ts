@@ -40,6 +40,19 @@ describe("devnet up", () => {
     space.remove()
   })
 
+  it("never replaces an env file it did not write", async () => {
+    const space = workspace()
+    fs.writeFileSync(space.file(".env"), "API_KEY=secret\n")
+    const result = await run(
+      ["up", config("devnet"), "--manifest", space.file("manifest.json"), "--env-path", space.file(".env")],
+      space.env
+    )
+    assert.strictEqual(result.code, 1)
+    assert.include(result.stderr, "was not written by devnet up")
+    assert.strictEqual(fs.readFileSync(space.file(".env"), "utf8"), "API_KEY=secret\n")
+    space.remove()
+  })
+
   it("replaces a manifest a killed devnet left behind", async () => {
     const space = workspace()
     const manifest = space.file("manifest.json")

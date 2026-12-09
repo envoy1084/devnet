@@ -55,7 +55,7 @@ export const forward = async (
 ): Promise<{ readonly status: number; readonly headers: Record<string, string>; readonly body: string }> => {
   if (request.method === "OPTIONS") return { status: 204, headers: cors, body: "" }
   const name = sentinelChain(request.url, "rpc")
-  const chain = name === undefined ? undefined : chains[name]
+  const chain = name === undefined || !Object.hasOwn(chains, name) ? undefined : chains[name]
   if (chain === undefined) {
     return {
       status: 404,
@@ -92,7 +92,7 @@ export const installRouting = async (
   })
   await context.routeWebSocket(`ws://${sentinelHost}/**`, (socket) => {
     const name = sentinelChain(socket.url(), "ws")
-    const chain = name === undefined ? undefined : chains[name]
+    const chain = name === undefined || !Object.hasOwn(chains, name) ? undefined : chains[name]
     if (chain === undefined) return void socket.close({ code: 1008, reason: `devnet: no chain for ${socket.url()}` })
     const upstream = new WebSocket(chain.wsUrl)
     // Messages the page sends before the chain's socket opens wait for it.
