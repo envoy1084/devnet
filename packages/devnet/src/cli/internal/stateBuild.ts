@@ -8,7 +8,7 @@ import * as Console from "effect/Console"
 import * as Effect from "effect/Effect"
 import * as Fs from "node:fs"
 
-import { cacheDirectoryOf, isFrozenMiss, listLayers, runSetups } from "./cache.ts"
+import { cacheDirectoryOf, isFrozenMiss, listLayers, runSetups, writeTimes } from "./cache.ts"
 import { loadDeclaration } from "./declaration.ts"
 import { CheckFailed } from "./errors.ts"
 import { json, table } from "./report.ts"
@@ -47,7 +47,7 @@ export const stateBuild = Effect.fnUntraced(function*(options: StateBuildOptions
     return yield* Console.log(`state build --check: every layer of "${declaration.identifier}" is cached and valid`)
   }
   if (options.force) yield* Effect.sync(() => Fs.rmSync(directory, { recursive: true, force: true }))
-  const before = new Set(listLayers(directory).map((layer) => layer.key))
+  const before = writeTimes(listLayers(directory))
   const started = Date.now()
   yield* runSetups(declaration, "use", directory)
   const layers = listLayers(directory)
@@ -56,7 +56,7 @@ export const stateBuild = Effect.fnUntraced(function*(options: StateBuildOptions
     chain: layer.chain ?? "?",
     key: layer.key.slice(0, 12),
     size: layer.bytes,
-    status: before.has(layer.key) ? "cached" : "built"
+    status: before.get(layer.key) === layer.writtenAt ? "cached" : "built"
   }))
   if (options.json) return yield* Console.log(json({ directory, durationMs: Date.now() - started, layers: rows }))
   if (rows.length === 0) return yield* Console.log(`"${declaration.identifier}" has no setup modules: nothing to cache`)

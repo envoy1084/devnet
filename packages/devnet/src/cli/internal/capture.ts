@@ -8,7 +8,7 @@ import * as Console from "effect/Console"
 import * as Effect from "effect/Effect"
 import * as Fs from "node:fs"
 
-import { cacheDirectoryOf, isFrozenMiss, listLayers, runSetups } from "./cache.ts"
+import { cacheDirectoryOf, isFrozenMiss, listLayers, runSetups, writeTimes } from "./cache.ts"
 import { loadDeclaration } from "./declaration.ts"
 import { CheckFailed, invalidConfig } from "./errors.ts"
 import { json, table } from "./report.ts"
@@ -69,14 +69,14 @@ export const capture = Effect.fnUntraced(function*(options: CaptureOptions) {
       }
     }
   }
-  const before = new Set(listLayers(directory).map((layer) => layer.key))
+  const before = writeTimes(listLayers(directory))
   yield* runSetups(declaration, "use", directory)
   const captured = listLayers(directory).filter((layer) => layer.module !== undefined && names.includes(layer.module))
   const rows = captured.map((layer) => ({
     module: layer.module!,
     chain: layer.chain ?? "?",
     key: layer.key.slice(0, 12),
-    status: before.has(layer.key) ? "cached" : "captured"
+    status: before.get(layer.key) === layer.writtenAt ? "cached" : "captured"
   }))
   if (options.json) return yield* Console.log(json({ directory, captures: rows }))
   yield* Console.log(

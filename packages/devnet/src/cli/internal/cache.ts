@@ -35,6 +35,8 @@ export interface CachedLayer {
   readonly module: string | undefined
   readonly chain: string | undefined
   readonly bytes: number
+  /** When the layer's state file was last written: a layer rebuilt under the same key has a new time. */
+  readonly writtenAt: number
 }
 
 // The layer's state file manifest records which module on which chain wrote it.
@@ -48,6 +50,22 @@ const layerInfo = (directory: string): Pick<CachedLayer, "module" | "chain"> => 
     return { module: undefined, chain: undefined }
   }
 }
+
+const writtenAt = (directory: string) => {
+  try {
+    return Fs.statSync(Path.join(directory, "layer.state.json.gz")).mtimeMs
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * Each layer's write time by key, to tell the layers a run built from those it reused.
+ *
+ * @internal
+ */
+export const writeTimes = (layers: ReadonlyArray<CachedLayer>): ReadonlyMap<string, number> =>
+  new Map(layers.map((layer) => [layer.key, layer.writtenAt]))
 
 const sizeOf = (directory: string) =>
   Fs.readdirSync(directory).reduce((total, name) => total + Fs.statSync(Path.join(directory, name)).size, 0)
@@ -63,7 +81,7 @@ export const listLayers = (directory: string): ReadonlyArray<CachedLayer> => {
     .filter((entry) => entry.isDirectory())
     .map((entry) => {
       const path = Path.join(directory, entry.name)
-      return { key: entry.name, directory: path, ...layerInfo(path), bytes: sizeOf(path) }
+      return { key: entry.name, directory: path, ...layerInfo(path), bytes: sizeOf(path), writtenAt: writtenAt(path) }
     })
     .sort((a, b) => a.key.localeCompare(b.key))
 }
