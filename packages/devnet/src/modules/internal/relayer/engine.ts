@@ -186,10 +186,18 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
     return observed
   })
 
-  const isReady = Effect.fnUntraced(function*(message: Relayer.Message) {
+  // `heads` holds each source's head for one flush round: a round reads a chain's head once, not once per message.
+  const isReady = Effect.fnUntraced(function*(
+    message: Relayer.Message,
+    heads: Map<string, { readonly number: bigint; readonly timestamp: bigint }>
+  ) {
     if (message.readyAt === undefined) return true
-    const source = input.endpoint(message.source.chain).handle
-    const head = yield* source.use((client) => client.getBlock())
+    const chain = message.source.chain
+    let head = heads.get(chain)
+    if (head === undefined) {
+      head = yield* input.endpoint(chain).handle.use((client) => client.getBlock())
+      heads.set(chain, head)
+    }
     return (message.readyAt.block === undefined || head.number >= message.readyAt.block) &&
       (message.readyAt.time === undefined || head.timestamp >= message.readyAt.time)
   })
@@ -287,8 +295,9 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
         message.status === "pending" && chosen.includes(message.route)
       )
       let delivered = 0
+      const heads = new Map<string, { readonly number: bigint; readonly timestamp: bigint }>()
       for (const message of pending) {
-        if (!(yield* isReady(message))) continue
+        if (!(yield* isReady(message, heads))) continue
         const delivery = yield* deliverMessage(message)
         if (delivery !== undefined) {
           deliveries.push(delivery)
