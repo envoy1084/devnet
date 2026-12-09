@@ -30,14 +30,19 @@ export const listen = Effect.fnUntraced(function*<E>(
 })
 
 /**
- * JSON-RPC over HTTP: a POSTed request or batch is answered by `respond`; a body that is not JSON gets -32700; GET
- * answers 200 for health checks.
+ * JSON-RPC over HTTP: a POSTed request or batch is answered by `respond`; a body that is not JSON gets -32700, one
+ * not sent as `application/json` gets 415; GET answers 200 for health checks.
  *
  * @internal
  */
 export const jsonRpcApp = Effect.fnUntraced(function*(respond: (body: unknown) => Effect.Effect<unknown>) {
   const request = yield* HttpServerRequest.HttpServerRequest
   if (request.method === "GET") return HttpServerResponse.text("ok")
+  // A web page cannot send this content type to another origin without a preflight, which this server never
+  // answers: a site open in the developer's browser cannot drive the bundler or the paymaster.
+  if (!(request.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+    return HttpServerResponse.text("devnet: JSON-RPC requests must be sent as application/json", { status: 415 })
+  }
   const body = yield* request.json.pipe(Effect.option)
   if (body._tag === "None") {
     return HttpServerResponse.jsonUnsafe({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } })

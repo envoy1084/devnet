@@ -83,7 +83,12 @@ describe("DevBundler HTTP", () => {
             )
             const malformed = yield* post(url, "{")
             const health = yield* Effect.promise(() => fetch(`${url}/health`))
+            // A form post from a web page (a "simple" cross-origin request) is refused.
+            const fromPage = yield* Effect.promise(() =>
+              fetch(url, { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" })
+            )
 
+            assert.strictEqual(fromPage.status, 415)
             assert.deepStrictEqual((batch as ReadonlyArray<{ readonly id: number }>).map((entry) => entry.id), [1, 2])
             assert.deepInclude(malformed, { error: { code: -32700, message: "parse error" } })
             assert.strictEqual(health.status, 200)
@@ -102,6 +107,7 @@ describe("DevBundler HTTP", () => {
               handler(
                 new Request("http://localhost/rpc", {
                   method: "POST",
+                  headers: { "content-type": "application/json" },
                   body: JSON.stringify({ jsonrpc: "2.0", id: 7, method: "eth_chainId" })
                 })
               ).then((answer) => answer.json())
