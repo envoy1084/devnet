@@ -45,6 +45,8 @@ describe("Docker labels and staleness", () => {
     assert.isFalse(isStale(labels({ "devnet.owner-pid": String(dead), "devnet.host": "elsewhere" }), now, settings))
     assert.isTrue(isStale(labels({ "devnet.host": "elsewhere", "devnet.created": old }), now, settings))
     assert.isTrue(isStale(labels({}), now, { ...settings, olderThanMs: 500 }))
+    // A live owner on this host keeps its session past the label's time to live (a long-running `devnet up`).
+    assert.isFalse(isStale(labels({ "devnet.created": old }), now, settings))
     assert.isFalse(isStale(labels({ "devnet.session": "current-session", "devnet.created": old }), now, settings))
   })
 })

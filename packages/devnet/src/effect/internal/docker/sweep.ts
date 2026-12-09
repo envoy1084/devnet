@@ -27,10 +27,14 @@ export const isStale = (
   const id = labels?.["devnet.session"]
   if (id === undefined || id === options.current) return false
   const created = Date.parse(labels?.["devnet.created"] ?? "")
-  const ttl = options.olderThanMs ?? Number(labels?.["devnet.ttl"] ?? "86400") * 1000
-  if (Number.isFinite(created) && created + ttl < now) return true
   const owner = Number(labels?.["devnet.owner-pid"])
-  return labels?.["devnet.host"] === options.host && Number.isInteger(owner) && owner > 0 && !exists(owner)
+  const checkable = labels?.["devnet.host"] === options.host && Number.isInteger(owner) && owner > 0
+  // An explicit age removes anything older; otherwise a session whose owner this host can check lives as long as its
+  // owner (a long `devnet up` keeps its containers), and the label's time to live only covers owners it cannot check.
+  if (options.olderThanMs !== undefined && Number.isFinite(created) && created + options.olderThanMs < now) return true
+  if (checkable) return !exists(owner)
+  const ttl = Number(labels?.["devnet.ttl"] ?? "86400") * 1000
+  return Number.isFinite(created) && created + ttl < now
 }
 
 /**
