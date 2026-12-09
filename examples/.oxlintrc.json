@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
+  // Examples are user code: they import devnet's public entry points, print, write `1n` and use Vitest directly.
+  "extends": ["../.oxlintrc.json"],
+  "overrides": [
+    {
+      "files": ["**"],
+      "rules": {
+        "effect/no-bigint-literals": "off",
+        "effect/no-import-from-barrel-package": "off",
+        "eslint/no-console": "off",
+        "no-restricted-imports": "off"
+      }
+    }
+  ]
+}

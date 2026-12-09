@@ -1,0 +1,22 @@
+{
+  "name": "@devnet-examples/playwright",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.2.0",
+    "@wagmi/core": "3.6.10",
+    "devnet": "workspace:*",
+    "effect": "catalog:",
+    "viem": "catalog:"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "catalog:",
+    "vite": "8.4.1"
+  }
+}

@@ -282,6 +282,185 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  examples/account-abstraction:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.10.0))
+      devnet:
+        specifier: workspace:*
+        version: link:../../packages/devnet
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.10(typescript@7.0.2)(zod@4.6.6)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  examples/cross-chain:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.10.0))
+      devnet:
+        specifier: workspace:*
+        version: link:../../packages/devnet
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.10(typescript@7.0.2)(zod@4.6.6)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  examples/custom-module:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.10.0))
+      devnet:
+        specifier: workspace:*
+        version: link:../../packages/devnet
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.10(typescript@7.0.2)(zod@4.6.6)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  examples/devnet-up:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.10.0))
+      devnet:
+        specifier: workspace:*
+        version: link:../../packages/devnet
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.10(typescript@7.0.2)(zod@4.6.6)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+
+  examples/effect-vitest:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.10.0))
+      devnet:
+        specifier: workspace:*
+        version: link:../../packages/devnet
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.10(typescript@7.0.2)(zod@4.6.6)
+    devDependencies:
+      '@effect/vitest':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  examples/playwright:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.10.0))
+      '@wagmi/core':
+        specifier: 3.6.10
+        version: 3.6.10(typescript@7.0.2)(viem@2.58.10(typescript@7.0.2)(zod@4.6.6))
+      devnet:
+        specifier: workspace:*
+        version: link:../../packages/devnet
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.10(typescript@7.0.2)(zod@4.6.6)
+    devDependencies:
+      '@playwright/test':
+        specifier: 1.65.2
+        version: 1.65.2
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      vite:
+        specifier: 8.4.1
+        version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+
+  examples/viem-script:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.10.0))
+      devnet:
+        specifier: workspace:*
+        version: link:../../packages/devnet
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.10(typescript@7.0.2)(zod@4.6.6)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+
+  examples/vitest:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.10.0))
+      devnet:
+        specifier: workspace:*
+        version: link:../../packages/devnet
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.10(typescript@7.0.2)(zod@4.6.6)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/devnet:
     dependencies:
       '@effect/vitest':

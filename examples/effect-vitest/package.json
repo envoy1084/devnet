@@ -1,0 +1,20 @@
+{
+  "name": "@devnet-examples/effect-vitest",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.2.0",
+    "devnet": "workspace:*",
+    "effect": "catalog:",
+    "viem": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/node": "catalog:",
+    "vitest": "5.1.2"
+  }
+}
