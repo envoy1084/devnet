@@ -34,6 +34,7 @@ import type * as Hardfork from "./Hardfork.ts"
 import * as AnvilArgs from "./internal/anvilArgs.ts"
 import { fromHelp } from "./internal/anvilCapabilities.ts"
 import * as AnvilNode from "./internal/anvilNode.ts"
+import { proxiedSource } from "./internal/forkProxy.ts"
 import * as Readiness from "./Readiness.ts"
 import * as Redaction from "./Redaction.ts"
 import type * as Source from "./Source.ts"
@@ -119,8 +120,8 @@ export const defaults: {
  */
 export interface Args {
   /**
-   * The arguments, with fork URLs, headers and mnemonics kept `Redacted` in devnet's logs, errors and pid files. anvil
-   * reads them only from its command line, so other users of the machine can see them in the process list.
+   * The arguments, with fork URLs, headers and mnemonics kept `Redacted` in devnet's logs, errors and pid files. A local
+   * anvil forks through a loopback proxy (`Anvil.start`), so an upstream's URL and headers never reach its command line.
    */
   readonly args: ReadonlyArray<string | Redacted.Redacted<string>>
   readonly env: Readonly<Record<string, string | Redacted.Redacted<string>>>
@@ -429,8 +430,11 @@ export const start: (config: Config, options?: { readonly binary?: string | unde
 > = Effect.fn("Anvil.start")(function*(config, options) {
   const binary = yield* Binary.resolve(Binary.anvil, { explicit: options?.binary })
   const capabilities = yield* probe(binary)
-  const { args, spec } = yield* toSpec(config, capabilities)
   const backend = yield* Backend.Backend
+  // A local anvil forks through a loopback proxy that holds the upstream URL and headers, so they stay off its
+  // command line; a container's anvil cannot reach this host's loopback.
+  const source = backend.kind === "process" ? yield* proxiedSource(config.source) : config.source
+  const { args, spec } = yield* toSpec({ ...config, source }, capabilities)
   const timeout = config.source._tag === "Fork" ? yield* ForkStartupTimeout : yield* StartupTimeout
 
   const node = yield* backend.start(spec).pipe(

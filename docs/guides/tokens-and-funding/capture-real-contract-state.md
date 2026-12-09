@@ -233,8 +233,8 @@ jobs:
 > [!CAUTION]
 > **Treat the fork URL as a secret, because it usually contains an API key.** devnet keeps the URL and headers
 > redacted: errors show only the host (`fork RPC at eth-mainnet.g.alchemy.com is unreachable`), and logs and cache keys
-> never contain them. anvil takes the URL on its command line, though, so while a capture runs, other users of the
-> machine can read it in the process list. Keep `.env` files out of Git and pass the URL from CI secrets.
+> never contain them, and anvil forks through a loopback proxy, so the URL is not on its command line either. Keep `.env`
+> files out of Git and pass the URL from CI secrets.
 
 ## Options
 

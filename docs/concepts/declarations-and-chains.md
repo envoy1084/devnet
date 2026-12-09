@@ -106,9 +106,9 @@ pinned `blockNumber` follows its upstream, so setup modules never cache it. See
 [Save and load chain state](../guides/chains-and-state/save-and-load-chain-state.md).
 
 > [!CAUTION]
-> **A fork URL is visible to other users of the machine.** anvil reads fork URLs and headers only from its command
-> line, so `ps` shows them. Read the URL from the environment (`process.env.ETH_RPC`) and keep API keys off shared
-> machines.
+> **A fork URL usually holds an API key.** devnet redacts it everywhere it writes, and a local anvil reaches the
+> upstream through a loopback proxy, so the URL and headers stay off its command line. Read the URL from the
+> environment (`process.env.ETH_RPC`) and never commit it.
 
 ## Chain ids
 

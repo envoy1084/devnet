@@ -121,9 +121,10 @@ export default defineDevnet({
 ```
 
 > [!CAUTION]
-> **The full fork URL is on anvil's command line.** anvil has no environment form for it, so any user of the machine
-> can read it with `ps` while the chain runs. Use a key scoped to read-only RPC calls, keep it in the environment, and
-> never commit it.
+> **Treat a fork URL as a secret: it usually holds an API key.** devnet keeps it out of logs, errors and cache keys, and
+> a local anvil forks through a loopback proxy that holds the URL and headers, so they never reach anvil's command
+> line. A chain on a container backend gets the URL in its container's command (`docker inspect` shows it). Keep the
+> key in the environment and never commit it.
 
 ## Options
 
