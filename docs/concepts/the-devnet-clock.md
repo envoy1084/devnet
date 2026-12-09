@@ -1,0 +1,101 @@
+# The devnet clock
+
+The **devnet clock** is the chain time every chain of a devnet shares. It moves only with blocks and with the calls
+you make, never with the wall clock, so a test that checks a deadline gets the same timestamps on every run.
+
+```ts
+// clock.ts
+import { createDevnet, defineDevnet, ethereum, opStack } from "devnet"
+
+await using devnet = await createDevnet(
+  defineDevnet({ chains: { l1: ethereum(), op: opStack({ parent: "l1" }) } })
+)
+
+await devnet.clock.now() // => 1767225600n, 2026-01-01T00:00:00Z
+await devnet.clock.advance("1 day") // => 1767312000n, one block on every chain
+await devnet.clock.now({ chain: "op" }) // => 1767312000n
+```
+
+## Time moves with blocks
+
+Every fresh chain starts at a pinned genesis time, 2026-01-01T00:00:00Z, and each block adds a fixed interval: 12
+seconds on an `ethereum` chain, 2 on an `opStack` chain. Block `n` is at the genesis time plus `n` intervals, whatever
+the date is and however long the test took. See the families table in
+[Declarations and chains](declarations-and-chains.md#families).
+
+A chain started from a state file keeps its head's time. A fork starts from its upstream block's time.
+
+## One clock for every chain
+
+Between moves, each chain advances by its own interval. The devnet clock brings them together: `advance` and `warp`
+mine one block on every chain at one shared timestamp.
+
+```mermaid
+flowchart LR
+  A[l1 at +12 s] --> T["advance('1 minute')"]
+  B[op at +2 s] --> T
+  T --> C[l1 and op at +72 s]
+```
+
+`advance(by)` takes the latest timestamp of all chains, adds `by`, and mines there on every chain. In the diagram, `l1`
+is ahead at 12 seconds, so both chains land at 72 seconds.
+
+## The four calls
+
+| Call             | What it does                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| `now({ chain })` | The latest block timestamp, in seconds, of a chain (the first declared one by default)  |
+| `advance(by)`    | Mines one block on every chain, `by` after the latest chain, and returns that timestamp |
+| `warp(to)`       | Mines one block on every chain at exactly `to`, a `Date` or seconds                     |
+| `sync()`         | Reads every chain's latest timestamp again; it moves nothing                            |
+
+`advance` and `warp` take `mine: false` to set the next block's timestamp without mining. `sync` refreshes the
+timestamps that synchronous reads return, such as the Effect `Clock` of
+[`ChainClock.layerFollowChain`](../reference/effect/ChainClock.md#layerfollowchain).
+
+`by` is a duration of whole seconds: `"1 day"`, `"90 minutes"`. A plain number is read as milliseconds, so
+`advance(60)` fails with `InvalidConfig`; write `advance("1 minute")`.
+
+## The clock never goes back
+
+anvil's block timestamps only increase. `warp` to a time that any chain has already reached fails with
+`ClockBackwards`, naming the chain:
+
+```text
+[l1] chain l1 is already at 1767225600, past 1735689600
+```
+
+To go back in time, revert to a snapshot: a revert restores the blocks, and with them the time. See
+[Isolation and snapshots](isolation-and-snapshots.md).
+
+## No wall clock
+
+Nothing in the devnet reads the wall clock. Chain time stays put while your test waits, and the dev bundler checks
+validity windows on chain time. A chain declared with `timestampInterval: "wall-clock"` gives that up and follows the
+machine's clock, block by block.
+
+The Playwright integration starts the page's clock at chain time and moves it with `advance` and `warp`. See
+[Test a dApp with Playwright](../guides/testing/test-a-dapp-with-playwright.md).
+
+## With Effect
+
+The same calls are effects in [`ChainClock`](../reference/effect/ChainClock.md):
+
+```ts
+// clock-effect.ts
+import { Chain, ChainClock, Devnet } from "devnet/effect"
+import { Effect } from "effect"
+
+class Local extends Devnet.make("local").add({ l1: Chain.ethereum() }) {}
+
+export const later = Effect.gen(function*() {
+  yield* ChainClock.advance(Local, "1 day")
+  return yield* ChainClock.now(Local)
+})
+```
+
+## Next steps
+
+- [Move chain time](../guides/chains-and-state/move-chain-time.md): deadlines, vesting and `simulateAt`.
+- [Isolation and snapshots](isolation-and-snapshots.md): how a revert rewinds time.
+- [Test a dApp with Playwright](../guides/testing/test-a-dapp-with-playwright.md): the browser clock in step with the chain.
