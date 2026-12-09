@@ -5,8 +5,9 @@ import { CheckFailed } from "../errors.ts"
 import { Tools } from "../services/Tools.ts"
 import { extractSnippets, mapDiagnostics, moduleSource, type Snippet, snippetPaths } from "../snippets/extract.ts"
 
-// One folder per run, so runs at the same time (several writers checking their pages) never share files.
-const workspace = `tmp/docs-snippets/run-${process.pid}`
+// One folder per run, so runs at the same time never share files. It sits inside the devnet package so imports
+// resolve as in a consumer project: the package's own dependencies (viem, effect) first, then the workspace root's.
+const workspace = `packages/devnet/tmp/docs-snippets/run-${process.pid}`
 const defaults = ["docs", "packages/devnet/README.md"]
 // Generated pages show signatures (`declare …`), not programs.
 const skipped = (file: string) => file.startsWith("docs/reference/")
@@ -30,11 +31,11 @@ const markdownFiles = Effect.fnUntraced(function*(paths: ReadonlyArray<string>) 
 })
 
 const tsconfig = {
-  extends: "../../../tsconfig.tests.json",
+  extends: "../../../../../tsconfig.tests.json",
   include: ["./**/*.ts"],
   references: [],
   compilerOptions: {
-    rootDir: "../../..",
+    rootDir: "../../../../..",
     noEmit: true,
     composite: false,
     incremental: false,
