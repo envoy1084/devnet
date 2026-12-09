@@ -105,7 +105,7 @@ export interface ModuleContext<Modules> {
     readonly address: Address
     readonly code: Hex
   }) => Promise<ContractRef<abi, label>>
-  /** Adopts a contract that already has code (on a fork, say); fails with `DeploymentMissing` without code. */
+  /** Adopts a contract that already has code (on a fork, say); fails with `DeployFailed` when there is no code. */
   readonly at: <const abi extends Abi, const label extends string>(params: {
     readonly label: label
     readonly abi: abi
