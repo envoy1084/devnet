@@ -1,3 +1,4 @@
+import { createDevnet, defineDevnet, ethereum } from "devnet"
 import { deployArtifact, type DeployArtifactParameters } from "devnet/viem"
 import { describe, expect, it } from "tstyche"
 import type { Abi, Client } from "viem"
@@ -26,5 +27,13 @@ describe("deployArtifact", () => {
   it("returns a contract instance typed by the ABI", async () => {
     const { contract } = await deployArtifact(client, { artifact: counter, args: [BigInt(1)] })
     expect(contract.read.count()).type.toBe<Promise<bigint>>()
+  })
+})
+
+describe("deploy on a chain handle", () => {
+  it("writes through the chain's client, so a write needs no chain", async () => {
+    const devnet = await createDevnet(defineDevnet({ chains: { l1: ethereum() } }))
+    const { contract } = await devnet.l1.deploy({ artifact: counter, args: [BigInt(1)] })
+    expect(contract.write.increment).type.toBeCallableWith({ account: devnet.accounts[0]! })
   })
 })

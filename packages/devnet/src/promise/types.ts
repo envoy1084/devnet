@@ -114,7 +114,7 @@ export interface ChainHandle<out Name extends string = string, out Client = Devn
   readonly deploy: <const abi extends Abi>(
     parameters: DeployArtifactParameters<abi>,
     options?: CallOptions
-  ) => Promise<DeployArtifactReturnType<abi, ViemClient>>
+  ) => Promise<DeployArtifactReturnType<abi, Client extends ViemClient ? Client : ViemClient>>
   /** Names an address (with its ABI) for traces, logs and reverts. */
   readonly label: (
     parameters: { readonly address: Address; readonly label: string; readonly abi?: Abi | undefined },
