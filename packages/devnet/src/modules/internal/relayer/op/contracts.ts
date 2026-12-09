@@ -6,10 +6,12 @@
  */
 import type { Address } from "viem"
 
+import * as DevnetError from "../../../../effect/DevnetError.ts"
 import type * as Route from "../../../../effect/Route.ts"
 
 /**
- * The address of one of an L2's contracts on its L1; throws a readable error when the chain has none.
+ * The address of one of an L2's contracts on its L1; throws an `InvalidConfig` `DevnetError` when the chain was declared
+ * without them.
  *
  * @internal
  */
@@ -23,9 +25,15 @@ export const l1Contract = (
     | undefined
   const address = entries?.[l1.chainId]?.address
   if (address === undefined) {
-    throw new Error(
-      `chain "${l2.name}" has no ${name} on "${l1.name}": declare it with l1Contracts (superchain() gives them)`
-    )
+    throw new DevnetError.DevnetError({
+      module: "Relayer",
+      method: "flush",
+      chain: l2.name,
+      reason: new DevnetError.InvalidConfig({
+        path: "l1Contracts",
+        description: `has no ${name} on "${l1.name}": declare the chain with l1Contracts (superchain() gives them)`
+      })
+    })
   }
   return address
 }
