@@ -4,6 +4,7 @@
 import * as Effect from "effect/Effect"
 import type { Client } from "viem"
 
+import { decodeRevertData, getRevertData } from "../../viem/decode.ts"
 import type { TransportHandle } from "../../viem/transport.ts"
 import * as DevnetError from "../DevnetError.ts"
 import { currentUseSpan } from "./rpcTracing.ts"
@@ -29,6 +30,30 @@ export const chainOf = (client: Client): string | undefined =>
  *
  * @internal
  */
+// A revert viem could not decode (an estimate that reverted, before any trace) is decoded with the client's ABI
+// registry, so the error names the custom error or reason a mined revert would.
+const decoded = (reason: DevnetError.Reason, cause: ViemError, client: Client): DevnetError.Reason => {
+  if (reason._tag !== "ContractReverted" || reason.errorName !== undefined) return reason
+  const data = reason.data ?? getRevertData(cause)
+  if (data === undefined) return reason
+  const revert = decodeRevertData(data as `0x${string}`, {
+    client,
+    ...(reason.address === undefined ? {} : { address: reason.address as `0x${string}` })
+  })
+  if (revert.kind !== "custom" && revert.kind !== "reason") return reason
+  return new DevnetError.ContractReverted({
+    address: reason.address,
+    label: reason.label ?? (revert.kind === "custom" ? revert.contract : undefined),
+    functionName: reason.functionName,
+    errorName: revert.kind === "custom" ? revert.errorName : undefined,
+    args: revert.kind === "custom" ? revert.args : reason.args,
+    reason: revert.kind === "reason" ? revert.reason : reason.reason,
+    data,
+    trace: reason.trace,
+    cause: reason.cause
+  })
+}
+
 export const use = <C extends Client, A>(
   client: C,
   f: (client: C, signal: AbortSignal) => Promise<A>,
@@ -37,7 +62,12 @@ export const use = <C extends Client, A>(
   const chain = chainOf(client)
   const fail = (cause: ViemError) =>
     Effect.fail(
-      new DevnetError.DevnetError({ module: "Chain", method: operation, chain, reason: toReason(cause, operation) })
+      new DevnetError.DevnetError({
+        module: "Chain",
+        method: operation,
+        chain,
+        reason: decoded(toReason(cause, operation), cause, client)
+      })
     )
   // A rejection that is not a viem error stays a rejection, which `Effect.promise` turns into a defect.
   // The span is in AsyncLocalStorage while `f` runs, so per-request spans (`RpcTracing`) nest under it.
