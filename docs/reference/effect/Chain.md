@@ -273,13 +273,16 @@ interface Handle<out Name extends string = string, out Client = DevnetClient> ex
   ) => Effect.Effect<SimulateAtResult<calls>, DevnetError.DevnetError>
   readonly deploy: <const abi extends Abi>(
     parameters: DeployArtifactParameters<abi>
-  ) => Effect.Effect<DeployArtifactReturnType<abi, ViemClient>, DevnetError.DevnetError>
+  ) => Effect.Effect<
+    DeployArtifactReturnType<abi, Client extends ViemClient ? Client : ViemClient>,
+    DevnetError.DevnetError
+  >
   readonly label: (
     parameters: { readonly address: Address; readonly label: string; readonly abi?: Abi | undefined }
   ) => Effect.Effect<void>
   readonly snapshot: Effect.Effect<SnapshotValue, DevnetError.DevnetError>
   readonly revert: (snapshot: SnapshotValue) => Effect.Effect<void, DevnetError.DevnetError>
-}
+// … 1 more lines
 ```
 
 **Members**

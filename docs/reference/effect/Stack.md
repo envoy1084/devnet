@@ -270,7 +270,7 @@ const program = Effect.scoped(Effect.gen(function*() {
 }))
 ```
 
-## Type-level
+## Utility types
 
 ### PortsOf
 

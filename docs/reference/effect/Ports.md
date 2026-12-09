@@ -107,7 +107,7 @@ class Ports extends Context.Service<Ports, {
 
 - [`layer`](Ports.md#layer) for the Node implementation
 
-## Utilities
+## Utils
 
 ### parseListening
 

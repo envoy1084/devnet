@@ -300,7 +300,7 @@ export const sweep = (options?: DockerOptions & Docker.SweepOptions): Promise<Do
  * The Engine devnet talks to: its socket, version and runtime.
  *
  * @stability experimental
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const dockerInfo = (options?: DockerOptions): Promise<Docker.Info & { readonly socket: string }> =>

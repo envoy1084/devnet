@@ -171,7 +171,7 @@ export const layer = (options: {
  * ```
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const fromCores = (options?: {
@@ -201,7 +201,7 @@ export const fromCores = (options?: {
  * ```
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const workers = (options: { readonly capacity: number; readonly costPerWorker: number }): number =>

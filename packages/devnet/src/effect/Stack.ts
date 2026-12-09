@@ -31,7 +31,7 @@ const TypeId = "~devnet/effect/Stack"
  * The port names of a container declaration.
  *
  * @stability experimental
- * @category type-level
+ * @category utility types
  * @since 0.0.1
  */
 export type PortsOf<C> = C extends Container.Container<infer P> ? P : never

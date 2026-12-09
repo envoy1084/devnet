@@ -186,7 +186,7 @@ const Manifest = Schema.Struct({
 })
 ```
 
-## Utilities
+## Utils
 
 ### load
 

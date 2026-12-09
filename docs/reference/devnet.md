@@ -202,6 +202,20 @@ Re-exported from [`devnet/effect/SetupModule`](effect/SetupModule.md#optional).
 
 ## Constructors
 
+### attachDevnet
+
+Since 0.0.1. Stability: unstable.
+
+Uses a devnet another process started (`devnet up`, a test runner's global setup), from its manifest.
+
+```ts
+declare const attachDevnet: <D extends Devnet.Any>(
+  devnet: D,
+  manifest: Manifest,
+  options?: Omit<OpenOptions, "handleSignals">
+) => Promise<DevnetHandle<D>>
+```
+
 ### createDevnet
 
 Since 0.0.1. Stability: unstable.
@@ -488,7 +502,7 @@ interface ChainHandle<out Name extends string = string, out Client = DevnetClien
   readonly deploy: <const abi extends Abi>(
     parameters: DeployArtifactParameters<abi>,
     options?: CallOptions
-  ) => Promise<DeployArtifactReturnType<abi, ViemClient>>
+  ) => Promise<DeployArtifactReturnType<abi, Client extends ViemClient ? Client : ViemClient>>
   readonly label: (
     parameters: { readonly address: Address; readonly label: string; readonly abi?: Abi | undefined },
 // … 5 more lines

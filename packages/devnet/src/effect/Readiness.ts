@@ -280,7 +280,7 @@ export const custom = (name: string, check: Custom["check"]): Custom =>
  * ```
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const describe = (self: Readiness): string => {

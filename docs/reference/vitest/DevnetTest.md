@@ -50,6 +50,13 @@ Since 0.0.1. Stability: unstable.
 The worker's devnet: its slot's devnet when devnet's global setup runs (attached, nothing starts), otherwise a
 devnet started in the worker.
 
+**Details**
+
+On a slot, `Snapshot.take`, `revert` and `reset` (and a chain handle's `snapshot` and `revert`) are done by the main
+process, which owns the slot, so they cover every participant there (bundler mempools, paymaster policies, modules).
+With the plugin's `attach` (a devnet `devnet up` runs), the worker snapshots the chains itself: what that
+process's modules keep in memory is not reverted.
+
 ```ts
 declare function attach<const D extends Devnet.Devnet.Any>(
   config: D

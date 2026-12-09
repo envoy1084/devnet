@@ -270,7 +270,7 @@ const versionOf = (version: string) => version.split(/[.+-]/).slice(0, 2).map(Nu
  * an older running anvil, or another major version, is refused, since a dump of a newer anvil may not load.
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const validate: {
@@ -313,7 +313,7 @@ const validateImpl = (self: StateFile, target: Target): Effect.Effect<StateFile,
  * directory, and returns its path.
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const prepare = Effect.fn("StateFile.prepare")(function*(self: StateFile) {
@@ -324,7 +324,7 @@ export const prepare = Effect.fn("StateFile.prepare")(function*(self: StateFile)
  * Loads a state file into a running chain (`anvil_loadState`), on top of its current state.
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const load: {

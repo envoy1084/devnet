@@ -173,7 +173,8 @@ interface Args {
 
 **Members**
 
-- `args`: The arguments, with fork URLs, headers and mnemonics kept `Redacted`.
+- `args`: The arguments, with fork URLs, headers and mnemonics kept `Redacted` in devnet's logs, errors and pid files. anvil
+  reads them only from its command line, so other users of the machine can see them in the process list.
 - `redaction`: The secrets to keep out of anvil's logs.
 - `files`: Files to write before the start, such as a genesis given as an object.
 - `decompress`: `.json.gz` states to decompress before the start; anvil reads plain JSON only.

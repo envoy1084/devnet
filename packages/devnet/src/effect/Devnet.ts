@@ -176,7 +176,7 @@ export const isDevnet: (u: unknown) => u is Devnet.Any = Declaration.isDevnet
  * its chain id and block. Workers use it to refuse attaching to a devnet started from another declaration.
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const fingerprint = (self: Devnet.Any): string => Fingerprint.fingerprint(self)
@@ -412,7 +412,7 @@ export const Manifest = ManifestInternal.Manifest
  * Describes the running devnet of a declaration.
  *
  * @stability unstable
- * @category accessors
+ * @category getters
  * @since 0.0.1
  */
 export const describe = <D extends Devnet.Any>(

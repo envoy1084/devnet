@@ -152,7 +152,7 @@ published package has TSDoc:
   plain `` ```ts `` fence. Never `@example`.
 - Tags in this order: `@see {@link X} for …`, `@stability unstable` (0.x), one `@category` from
   Effect's list (`models`, `constructors`, `combinators`, `guards`, `getters`, `services`,
-  `layers`, `references`, `errors`, `reasons`, `utilities`, …), `@since 0.0.1`.
+  `layers`, `references`, `errors`, `reasons`, `utils`, `utility types`, …), `@since 0.0.1`.
 - Members of interfaces and service shapes may have TSDoc, never `@category`.
 
 ## Tests

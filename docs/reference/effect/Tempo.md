@@ -63,6 +63,22 @@ Schedules a new development consensus identity and returns it.
 declare function rotateConsensusIdentity(chain: TempoChain): Effect.Effect<ConsensusIdentity, DevnetError.DevnetError>
 ```
 
+### setFeeAmmLiquidity
+
+Since 0.0.1. Stability: unstable.
+
+Mints fee AMM liquidity for a pair of user and validator fee tokens, without a transaction.
+
+```ts
+declare function setFeeAmmLiquidity(
+  parameters: { readonly userToken: Address; readonly validatorToken: Address; readonly amount: bigint }
+): (chain: TempoChain) => Effect.Effect<void, DevnetError.DevnetError>
+declare function setFeeAmmLiquidity(
+  chain: TempoChain,
+  parameters: { readonly userToken: Address; readonly validatorToken: Address; readonly amount: bigint }
+): Effect.Effect<void, DevnetError.DevnetError>
+```
+
 ### setFeeToken
 
 Since 0.0.1. Stability: unstable.
@@ -95,6 +111,22 @@ declare function setFeeTokenBalance(
 ): Effect.Effect<void, DevnetError.DevnetError>
 ```
 
+### setValidatorFeeToken
+
+Since 0.0.1. Stability: unstable.
+
+Sets the token a validator receives fees in, without a transaction.
+
+```ts
+declare function setValidatorFeeToken(
+  parameters: { readonly validator: Address; readonly token: Address }
+): (chain: TempoChain) => Effect.Effect<void, DevnetError.DevnetError>
+declare function setValidatorFeeToken(
+  chain: TempoChain,
+  parameters: { readonly validator: Address; readonly token: Address }
+): Effect.Effect<void, DevnetError.DevnetError>
+```
+
 ### withFeePayer
 
 Since 0.0.1. Stability: unstable.
@@ -116,6 +148,22 @@ declare function withFeePayer(
 
 ## Getters
 
+### classifyTransaction
+
+Since 0.0.1. Stability: unstable.
+
+Classifies a raw transaction into Tempo's payment or general lane.
+
+```ts
+declare function classifyTransaction(
+  parameters: { readonly serializedTransaction: Hex }
+): (chain: TempoChain) => Effect.Effect<TransactionClassification, DevnetError.DevnetError>
+declare function classifyTransaction(
+  chain: TempoChain,
+  parameters: { readonly serializedTransaction: Hex }
+): Effect.Effect<TransactionClassification, DevnetError.DevnetError>
+```
+
 ### consensusIdentity
 
 Since 0.0.1. Stability: unstable.
@@ -136,7 +184,37 @@ The account that sponsors this client's transactions, if one is set.
 declare function feePayer(chain: TempoChain): Effect.Effect<LocalAccount | undefined, DevnetError.DevnetError>
 ```
 
+### getFinalization
+
+Since 0.0.1. Stability: unstable.
+
+Returns the finalization certificate of a block height, or of the latest certified block.
+
+**Gotchas**
+
+Fails until the chain has finalized a block: mine one first.
+
+```ts
+declare function getFinalization(
+  parameters?: { readonly height?: bigint | undefined }
+): (chain: TempoChain) => Effect.Effect<CertifiedBlock, DevnetError.DevnetError>
+declare function getFinalization(
+  chain: TempoChain,
+  parameters?: { readonly height?: bigint | undefined }
+): Effect.Effect<CertifiedBlock, DevnetError.DevnetError>
+```
+
 ## Models
+
+### CertifiedBlock
+
+Since 0.0.1. Stability: unstable.
+
+A finalized block with its certificate, as Tempo's consensus RPC returns it.
+
+```ts
+type CertifiedBlock = Actions.CertifiedBlock
+```
 
 ### ConsensusIdentity
 
@@ -180,6 +258,16 @@ The handle of a Tempo chain.
 type TempoChain = Chain.Handle<string, any> & { readonly family: "tempo" }
 ```
 
+### TransactionClassification
+
+Since 0.0.1. Stability: unstable.
+
+How Tempo's payment-lane classifier sees a transaction.
+
+```ts
+type TransactionClassification = Actions.TransactionClassification
+```
+
 ### Verbs
 
 Since 0.0.1. Stability: unstable.
@@ -198,7 +286,19 @@ interface Verbs {
   readonly setFeeToken: (
     parameters: { readonly account: Address; readonly token: Address }
   ) => Effect.Effect<void, DevnetError.DevnetError>
+  readonly setValidatorFeeToken: (
+    parameters: { readonly validator: Address; readonly token: Address }
+  ) => Effect.Effect<void, DevnetError.DevnetError>
+  readonly setFeeAmmLiquidity: (
+    parameters: { readonly userToken: Address; readonly validatorToken: Address; readonly amount: bigint }
+  ) => Effect.Effect<void, DevnetError.DevnetError>
   readonly createToken: (parameters: CreateTokenParameters) => Effect.Effect<Address, DevnetError.DevnetError>
+  readonly getFinalization: (
+    parameters?: { readonly height?: bigint | undefined }
+  ) => Effect.Effect<CertifiedBlock, DevnetError.DevnetError>
+  readonly classifyTransaction: (
+    parameters: { readonly serializedTransaction: Hex }
+  ) => Effect.Effect<TransactionClassification, DevnetError.DevnetError>
   readonly consensusIdentity: Effect.Effect<ConsensusIdentity, DevnetError.DevnetError>
   readonly rotateConsensusIdentity: Effect.Effect<ConsensusIdentity, DevnetError.DevnetError>
   readonly feePayer: Effect.Effect<LocalAccount | undefined, DevnetError.DevnetError>

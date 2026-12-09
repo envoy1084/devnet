@@ -125,7 +125,7 @@ The budget processes run under, unlimited unless provided.
 declare const ResourceBudget: Context.Reference<ResourceBudget>
 ```
 
-## Utilities
+## Utils
 
 ### fromCores
 

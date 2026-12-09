@@ -856,7 +856,7 @@ export {
 export {
   /**
    * @stability unstable
-   * @category utilities
+   * @category utils
    * @since 0.0.1
    */
   balanceSlotOf,

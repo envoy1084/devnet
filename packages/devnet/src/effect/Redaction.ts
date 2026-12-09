@@ -165,7 +165,7 @@ export const fromHeaders = (headers: Readonly<Record<string, string | Redacted.R
  * ```
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const url = (input: string | Redacted.Redacted<string>): string => Redact.shortUrl(reveal(input))
@@ -194,7 +194,7 @@ export const url = (input: string | Redacted.Redacted<string>): string => Redact
  * ```
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const text: {

@@ -14,7 +14,34 @@ import { Binary } from "devnet/effect"
 
 Since 0.0.1. Stability: unstable.
 
-## Accessors
+## Constants
+
+### anvil
+
+Since 0.0.1. Stability: unstable.
+
+anvil, from Foundry: `DEVNET_ANVIL_BINARY`, Foundry's install directory, then `PATH`; version 1.10.1 or newer.
+
+```ts
+declare const anvil: Spec
+```
+
+### rundler
+
+Since 0.0.1. Stability: unstable.
+
+Rundler, the Alchemy bundler: `DEVNET_RUNDLER_BINARY`, then `PATH`, else the pinned 0.11.0 download.
+
+**Gotchas**
+
+Rundler prints no version, so devnet checks that the binary is Rundler (from its help text) and assumes the
+pinned 0.11.0.
+
+```ts
+declare const rundler: Spec
+```
+
+## Getters
 
 ### capture
 
@@ -61,33 +88,6 @@ const services = Binary.layer.pipe(
 
 const anvil = await Effect.runPromise(Binary.resolve(Binary.anvil).pipe(Effect.provide(services)))
 console.log(anvil.path, anvil.versionText)
-```
-
-## Constants
-
-### anvil
-
-Since 0.0.1. Stability: unstable.
-
-anvil, from Foundry: `DEVNET_ANVIL_BINARY`, Foundry's install directory, then `PATH`; version 1.10.1 or newer.
-
-```ts
-declare const anvil: Spec
-```
-
-### rundler
-
-Since 0.0.1. Stability: unstable.
-
-Rundler, the Alchemy bundler: `DEVNET_RUNDLER_BINARY`, then `PATH`, else the pinned 0.11.0 download.
-
-**Gotchas**
-
-Rundler prints no version, so devnet checks that the binary is Rundler (from its help text) and assumes the
-pinned 0.11.0.
-
-```ts
-declare const rundler: Spec
 ```
 
 ## Guards

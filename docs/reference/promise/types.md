@@ -94,7 +94,7 @@ interface ChainHandle<out Name extends string = string, out Client = DevnetClien
   readonly deploy: <const abi extends Abi>(
     parameters: DeployArtifactParameters<abi>,
     options?: CallOptions
-  ) => Promise<DeployArtifactReturnType<abi, ViemClient>>
+  ) => Promise<DeployArtifactReturnType<abi, Client extends ViemClient ? Client : ViemClient>>
   readonly label: (
     parameters: { readonly address: Address; readonly label: string; readonly abi?: Abi | undefined },
 // … 5 more lines
@@ -155,7 +155,23 @@ interface TempoHandle {
     parameters: { readonly account: Address; readonly token: Address },
     options?: CallOptions
   ) => Promise<void>
+  readonly setValidatorFeeToken: (
+    parameters: { readonly validator: Address; readonly token: Address },
+    options?: CallOptions
+  ) => Promise<void>
+  readonly setFeeAmmLiquidity: (
+    parameters: { readonly userToken: Address; readonly validatorToken: Address; readonly amount: bigint },
+    options?: CallOptions
+  ) => Promise<void>
   readonly createToken: (parameters: Tempo.CreateTokenParameters, options?: CallOptions) => Promise<Address>
+  readonly getFinalization: (
+    parameters?: { readonly height?: bigint | undefined },
+    options?: CallOptions
+  ) => Promise<Tempo.CertifiedBlock>
+  readonly classifyTransaction: (
+    parameters: { readonly serializedTransaction: Hex },
+    options?: CallOptions
+  ) => Promise<Tempo.TransactionClassification>
   readonly consensusIdentity: (options?: CallOptions) => Promise<Tempo.ConsensusIdentity>
   readonly rotateConsensusIdentity: (options?: CallOptions) => Promise<Tempo.ConsensusIdentity>
   readonly feePayer: (options?: CallOptions) => Promise<LocalAccount | undefined>
@@ -171,7 +187,11 @@ interface TempoHandle {
 - `fundFeeToken`: Adds to an address's fee-token balance without a transaction, and returns the token and the new balance.
 - `setFeeTokenBalance`: Sets an address's fee-token balance exactly, without a transaction.
 - `setFeeToken`: Sets the token an account pays fees in, without a transaction.
+- `setValidatorFeeToken`: Sets the token a validator receives fees in, without a transaction.
+- `setFeeAmmLiquidity`: Mints fee AMM liquidity for a pair of user and validator fee tokens, without a transaction.
 - `createToken`: Creates a TIP-20 token without a transaction and returns its address.
+- `getFinalization`: Returns the finalization certificate of a block height, or of the latest certified block.
+- `classifyTransaction`: Classifies a raw transaction into Tempo's payment or general lane.
 - `rotateConsensusIdentity`: Schedules a new development consensus identity and returns it.
 - `feePayer`: The account that sponsors the client's transactions, if one is set.
 - `withFeePayer`: Sponsors the client's transactions with `account` until the result is disposed (`await using`), then restores

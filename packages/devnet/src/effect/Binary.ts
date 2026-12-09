@@ -579,7 +579,7 @@ export const layer: Layer.Layer<
  * ```
  *
  * @stability unstable
- * @category accessors
+ * @category getters
  * @since 0.0.1
  */
 export const resolve = (spec: Spec, options?: {
@@ -595,7 +595,7 @@ export const resolve = (spec: Spec, options?: {
  * Use to read output that only changes with the binary, such as anvil's `--markdown-help`.
  *
  * @stability unstable
- * @category accessors
+ * @category getters
  * @since 0.0.1
  */
 export const capture = (

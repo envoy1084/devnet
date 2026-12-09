@@ -258,7 +258,7 @@ export type Any = Route<string, any, string>
  * The ids of routes, including routes in nested arrays (`superchainInterop` returns several).
  *
  * @stability experimental
- * @category type-level
+ * @category utility types
  * @since 0.0.1
  */
 export type IdsOf<Routes> = Routes extends ReadonlyArray<infer R> ?
@@ -271,7 +271,7 @@ export type IdsOf<Routes> = Routes extends ReadonlyArray<infer R> ?
  * The chains routes read or write, including routes in nested arrays.
  *
  * @stability experimental
- * @category type-level
+ * @category utility types
  * @since 0.0.1
  */
 export type ChainsOf<Routes> = Routes extends ReadonlyArray<infer R>

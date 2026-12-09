@@ -172,7 +172,7 @@ export const layerIsolated = <D extends Devnet.Devnet.Any>(
  * The isolation counters of a running devnet.
  *
  * @stability unstable
- * @category accessors
+ * @category getters
  * @since 0.0.1
  */
 export const stats = <D extends Devnet.Devnet.Any>(devnet: D): Effect.Effect<Stats, never, Service<D>> =>

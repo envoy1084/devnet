@@ -260,7 +260,7 @@ interface SweepReport {
   readonly removed: ReadonlyArray<string>
   readonly skipped: ReadonlyArray<{
     readonly pid: number
-    readonly reason: "OwnerAlive" | "CommandMismatch" | "UnsupportedPlatform"
+    readonly reason: "OwnerAlive" | "CommandMismatch" | "InvalidRecord" | "UnsupportedPlatform"
   }>
 }
 ```
@@ -341,7 +341,7 @@ class Backend extends Context.Service<Backend, {
 
 - [`layerProcess`](Backend.md#layerprocess) for local processes
 
-## Utilities
+## Utils
 
 ### sweep
 

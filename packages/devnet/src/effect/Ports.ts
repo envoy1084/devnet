@@ -74,7 +74,7 @@ const listeningLine = /\blistening (?:on|at) (?:[a-z]+:\/\/)?(\[[^\]]+\]|[^\s:/[
  * ```
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const parseListening = (line: string): Option.Option<Listening> => {
@@ -99,7 +99,7 @@ export const parseListening = (line: string): Option.Option<Listening> => {
  * ```
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const toUrl = (listening: Listening, options?: { readonly scheme?: "http" | "ws" | undefined }): string => {

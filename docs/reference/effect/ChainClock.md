@@ -13,21 +13,6 @@ import { ChainClock } from "devnet/effect"
 
 Since 0.0.1. Stability: unstable.
 
-## Accessors
-
-### now
-
-Since 0.0.1. Stability: unstable.
-
-The latest (or pending) block timestamp of a chain, the first declared one by default, in seconds.
-
-```ts
-declare function now<D extends Devnet.Devnet.Any>(
-  devnet: D,
-  options?: { readonly chain?: Devnet.Devnet.ChainName<D> | undefined; readonly at?: "latest" | "pending" | undefined }
-): Effect.Effect<bigint, DevnetError.DevnetError, Service<D>>
-```
-
 ## Combinators
 
 ### advance
@@ -39,13 +24,14 @@ Mines one block on every chain at the latest timestamp of all chains plus `by`, 
 
 **Details**
 
-`by` is a whole number of seconds (`InvalidConfig` otherwise). After it, every chain is at the same timestamp;
+`by` is a `Span` of whole seconds (`InvalidConfig` otherwise): `"1 day"`, `Duration.hours(2)`, `{ minutes: 5 }`. A
+bare number is refused, because Effect reads it as milliseconds. After it, every chain is at the same timestamp;
 between moves each chain advances by its own interval per block.
 
 ```ts
 declare function advance<D extends Devnet.Devnet.Any>(
   devnet: D,
-  by: Duration.Input,
+  by: Span,
   options?: { readonly mine?: boolean | undefined }
 ): Effect.Effect<bigint, DevnetError.DevnetError, Service<D>>
 ```
@@ -100,6 +86,21 @@ declare function warp<D extends Devnet.Devnet.Any>(
 ): Effect.Effect<void, DevnetError.DevnetError, Service<D>>
 ```
 
+## Getters
+
+### now
+
+Since 0.0.1. Stability: unstable.
+
+The latest (or pending) block timestamp of a chain, the first declared one by default, in seconds.
+
+```ts
+declare function now<D extends Devnet.Devnet.Any>(
+  devnet: D,
+  options?: { readonly chain?: Devnet.Devnet.ChainName<D> | undefined; readonly at?: "latest" | "pending" | undefined }
+): Effect.Effect<bigint, DevnetError.DevnetError, Service<D>>
+```
+
 ## Layers
 
 ### layerFollowChain
@@ -120,4 +121,16 @@ declare function layerFollowChain<D extends Devnet.Devnet.Any>(
   devnet: D,
   options?: { readonly chain?: Devnet.Devnet.ChainName<D> | undefined; readonly at?: "latest" | "pending" | undefined }
 ): Layer.Layer<never, never, Service<D>>
+```
+
+## Models
+
+### Span
+
+Since 0.0.1. Stability: unstable.
+
+A span of chain time: a `Duration`, `"1 day"`, `{ hours: 2 }` or `[seconds, nanos]`, never a bare number.
+
+```ts
+type Span = Exclude<Duration.Input, number | bigint | "Infinity" | "-Infinity">
 ```

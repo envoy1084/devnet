@@ -15,18 +15,6 @@ import { Snapshot } from "devnet/effect"
 
 Since 0.0.1. Stability: unstable.
 
-## Accessors
-
-### stats
-
-Since 0.0.1. Stability: unstable.
-
-The isolation counters of a running devnet.
-
-```ts
-declare function stats<D extends Devnet.Devnet.Any>(devnet: D): Effect.Effect<Stats, never, Service<D>>
-```
-
 ## Combinators
 
 ### isolated
@@ -107,6 +95,18 @@ Takes a snapshot of every chain and isolation participant of a running devnet.
 declare function take<D extends Devnet.Devnet.Any>(
   devnet: D
 ): Effect.Effect<Snapshot, DevnetError.DevnetError, Service<D>>
+```
+
+## Getters
+
+### stats
+
+Since 0.0.1. Stability: unstable.
+
+The isolation counters of a running devnet.
+
+```ts
+declare function stats<D extends Devnet.Devnet.Any>(devnet: D): Effect.Effect<Stats, never, Service<D>>
 ```
 
 ## Guards

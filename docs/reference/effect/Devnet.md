@@ -13,20 +13,6 @@ import { Devnet } from "devnet/effect"
 
 Since 0.0.1. Stability: unstable.
 
-## Accessors
-
-### describe
-
-Since 0.0.1. Stability: unstable.
-
-Describes the running devnet of a declaration.
-
-```ts
-declare function describe<D extends Devnet.Any>(
-  self: D
-): Effect.Effect<Manifest, DevnetError.DevnetError, DevnetServiceId<Devnet.Identifier<D>>>
-```
-
 ## Constants
 
 ### reservedNames
@@ -123,6 +109,20 @@ the type error the same declaration gets when written statically.
 
 ```ts
 const DeclarationError = DeclarationErrorClass
+```
+
+## Getters
+
+### describe
+
+Since 0.0.1. Stability: unstable.
+
+Describes the running devnet of a declaration.
+
+```ts
+declare function describe<D extends Devnet.Any>(
+  self: D
+): Effect.Effect<Manifest, DevnetError.DevnetError, DevnetServiceId<Devnet.Identifier<D>>>
 ```
 
 ## Guards
@@ -475,7 +475,7 @@ The service of a running devnet, provided by `layer`.
 declare function tag<D extends Devnet.Any>(self: D): Context.Service<DevnetServiceId<Devnet.Identifier<D>>, Handle<D>>
 ```
 
-## Utilities
+## Utils
 
 ### fingerprint
 

@@ -1293,6 +1293,34 @@ class FundingFailedError extends BaseError {
 
 Re-exported from [`devnet/viem/errors`](viem/errors.md#fundingfailederror).
 
+### InvalidInteropMessageError
+
+Since 0.0.1. Stability: unstable.
+
+An interop message the relayer's strict validation refused before it was sent: its identifier names a chain outside
+the dependency set, or no log on the source chain matches it.
+
+```ts
+class InvalidInteropMessageError extends BaseError {
+  override name = "InvalidInteropMessageError"
+  readonly check:
+    | "unknown-source-chain"
+    | "not-in-dependency-set"
+    | "log-missing"
+    | "timestamp-mismatch"
+    | "payload-mismatch"
+  readonly messageHash: Hex
+
+  constructor(parameters: {
+    readonly check: InvalidInteropMessageError["check"]
+    readonly messageHash: Hex
+    readonly detail: string
+  })
+}
+```
+
+Re-exported from [`devnet/viem/errors`](viem/errors.md#invalidinteropmessageerror).
+
 ### MultipleTransactionsInBlockError
 
 Since 0.0.1. Stability: unstable.
@@ -1907,7 +1935,19 @@ Since 0.0.1. Stability: unstable.
 The members of `client.devnet`: every standalone action of `devnet/viem`, bound to the client.
 
 ```ts
-type DevnetNamespace = { readonly [Name in keyof typeof actions]: Bound<(typeof actions)[Name]> }
+type DevnetNamespace =
+  & { readonly [Name in Exclude<keyof typeof actions, GenericAction>]: Bound<(typeof actions)[Name]> }
+  & {
+    readonly deployArtifact: <const abi extends Abi>(
+      parameters: DeployArtifactParameters<abi>
+    ) => Promise<DeployArtifactReturnType<abi, Client>>
+    readonly deterministicDeploy: <const abi extends Abi>(
+      parameters: Parameters<typeof deterministicDeploy<abi>>[1]
+    ) => ReturnType<typeof deterministicDeploy<abi>>
+    readonly simulateAt: <const calls extends ReadonlyArray<unknown>>(
+      options: SimulateAtOptions<calls>
+    ) => Promise<SimulateAtResult<calls>>
+  }
 ```
 
 Re-exported from [`devnet/viem/decorator`](viem/decorator.md#devnetnamespace).
@@ -2474,7 +2514,7 @@ interface TxpoolContentFrom {
 
 Re-exported from [`devnet/viem/actions/pool`](viem/actions/pool.md#txpoolcontentfrom).
 
-## Utilities
+## Utils
 
 ### balanceSlotOf
 
@@ -2487,8 +2527,6 @@ declare function balanceSlotOf(layout: Erc20BalanceSlot, holder: Address): Hex
 ```
 
 Re-exported from [`devnet/viem/actions/findErc20BalanceSlot`](viem/actions/findErc20BalanceSlot.md#balanceslotof).
-
-## Utils
 
 ### decodeRevertData
 

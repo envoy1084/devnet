@@ -278,7 +278,7 @@ const pipeline = Effect.fnUntraced(function*(
  * Captures into a running chain directly, without a module: for tools that write the result as a state file.
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const runCapture = (

@@ -251,7 +251,7 @@ Runs a stack and resolves once every service is ready (`Stack.run` in `devnet/ef
 declare function startStack<S extends Stack.Any>(self: S, options?: DockerOptions): Promise<StackHandle<S>>
 ```
 
-## Utilities
+## Utils
 
 ### dockerInfo
 

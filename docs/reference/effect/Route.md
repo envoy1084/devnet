@@ -310,7 +310,7 @@ interface Sequence {
 }
 ```
 
-## Type-level
+## Utility types
 
 ### ChainsOf
 

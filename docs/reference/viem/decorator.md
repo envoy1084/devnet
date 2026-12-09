@@ -79,7 +79,19 @@ Since 0.0.1. Stability: unstable.
 The members of `client.devnet`: every standalone action of `devnet/viem`, bound to the client.
 
 ```ts
-type DevnetNamespace = { readonly [Name in keyof typeof actions]: Bound<(typeof actions)[Name]> }
+type DevnetNamespace =
+  & { readonly [Name in Exclude<keyof typeof actions, GenericAction>]: Bound<(typeof actions)[Name]> }
+  & {
+    readonly deployArtifact: <const abi extends Abi>(
+      parameters: DeployArtifactParameters<abi>
+    ) => Promise<DeployArtifactReturnType<abi, Client>>
+    readonly deterministicDeploy: <const abi extends Abi>(
+      parameters: Parameters<typeof deterministicDeploy<abi>>[1]
+    ) => ReturnType<typeof deterministicDeploy<abi>>
+    readonly simulateAt: <const calls extends ReadonlyArray<unknown>>(
+      options: SimulateAtOptions<calls>
+    ) => Promise<SimulateAtResult<calls>>
+  }
 ```
 
 ### OpDevnetActions

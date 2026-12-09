@@ -54,6 +54,7 @@ interface DevnetPluginOptions {
   readonly attachments?: "on-failure" | "always" | "never" | undefined
   readonly logsDir?: string | undefined
   readonly startupTimeout?: number | undefined
+  readonly attach?: string | undefined
 }
 ```
 
@@ -68,6 +69,11 @@ interface DevnetPluginOptions {
 - `attachments`: When failing tests get the devnet report: `"on-failure"` (default), `"always"` or `"never"`.
 - `logsDir`: Where slot log files and failure reports go; `<root>/.devnet/vitest` by default.
 - `startupTimeout`: How long all slots may take to start, in milliseconds (60 000 by default).
+- `attach`: The manifest of a running devnet (`devnet up` writes `.devnet/manifest.json`), resolved against the Vitest root.
+  When set, no slot starts: the run uses that devnet, with one worker (`maxWorkers` becomes 1). The manifest must
+  exist and come from the same declaration as `config`. Each test still runs between a snapshot and a revert, done
+  by the worker on the chains only: what the devnet's process keeps in memory (a dev bundler's mempool, paymaster
+  policies, Tempo sponsors) is not reverted. `slots`, `budget`, `reuse` and `startupTimeout` do not apply.
 
 ### DevnetVitePlugin
 

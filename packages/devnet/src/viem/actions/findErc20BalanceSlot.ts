@@ -66,7 +66,7 @@ const mappingLayout = (slot: Hex, holder: Address): Erc20BalanceSlot => {
  * The storage slot of `holder` for a layout.
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export function balanceSlotOf(layout: Erc20BalanceSlot, holder: Address): Hex {

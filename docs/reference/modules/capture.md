@@ -197,7 +197,7 @@ type StartServices =
   | HttpClient.HttpClient
 ```
 
-## Utilities
+## Utils
 
 ### runCapture
 

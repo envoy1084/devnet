@@ -61,7 +61,7 @@ type Erc20BalanceSlot =
   | { readonly kind: "raw"; readonly slot: Hex }
 ```
 
-## Utilities
+## Utils
 
 ### balanceSlotOf
 

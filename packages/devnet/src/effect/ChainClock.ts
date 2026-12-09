@@ -36,7 +36,7 @@ export type {
  * The latest (or pending) block timestamp of a chain, the first declared one by default, in seconds.
  *
  * @stability unstable
- * @category accessors
+ * @category getters
  * @since 0.0.1
  */
 export const now = <D extends Devnet.Devnet.Any>(

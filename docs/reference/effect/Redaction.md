@@ -144,7 +144,7 @@ interface Redaction extends Pipeable.Pipeable, Inspectable.Inspectable {
 - [`make`](Redaction.md#make) for building one from secrets
 - [`text`](Redaction.md#text) for applying it
 
-## Utilities
+## Utils
 
 ### text
 

@@ -307,7 +307,7 @@ How long `run` waits by default before failing with `StartupTimeout`.
 declare const Timeout: Context.Reference<Duration.Input>
 ```
 
-## Utilities
+## Utils
 
 ### describe
 

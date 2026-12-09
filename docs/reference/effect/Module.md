@@ -3,7 +3,7 @@
 Process modules: processes that run next to a devnet's chains, such as a bundler, a relayer or an indexer.
 
 A module is defined once with `Module.define<Contribution>()({ name, start })` and enabled on chains with its
-options (`devnet.enable(indexer({ chains: ["app"], … }))`). It starts after its chains and the modules it depends
+options (`Devnet.make(id).add(chains).enable(indexer({ chains: ["app"], … }))`, or `modules` in `Devnet.define`). It starts after its chains and the modules it depends
 on, and contributes fields to its chains' handles, services, isolation participants, logs and manifest entries.
 The `Contribution` type says what the fields are, so `handle.app.indexer` is typed.
 

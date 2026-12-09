@@ -254,7 +254,7 @@ export interface SweepReport {
  * On Windows processes are reported as skipped and their pid files are kept.
  *
  * @stability unstable
- * @category utilities
+ * @category utils
  * @since 0.0.1
  */
 export const sweep = (options?: { readonly dryRun?: boolean | undefined }): Effect.Effect<

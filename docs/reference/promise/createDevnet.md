@@ -75,7 +75,7 @@ Since 0.0.1. Stability: unstable.
 Rejects, at the declaration, a devnet whose modules need services `createDevnet` cannot provide.
 
 ```ts
-type NoRequirements<D> = [Exclude<Devnet.Requirements<D>, NodePlatform>] extends [never] ? unknown
+type NoRequirements<D> = [Exclude<Devnet.Requirements<D>, Provided>] extends [never] ? unknown
   : DevnetTypeError<
     "devnet: this devnet's modules need services createDevnet cannot provide; start it with Devnet.layer from devnet/effect"
   >

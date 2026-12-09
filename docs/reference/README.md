@@ -99,6 +99,7 @@ Generated from the TSDoc in the source; do not edit by hand. Regenerate with `no
 ## Playwright
 
 - [`devnet/playwright`](playwright.md): Testing dApps with Playwright: a global setup that starts one devnet per worker, fixtures that attach each worker to its devnet and isolate every test with a snapshot, and an EIP-1193 test wallet injected into the page (announced through EIP-6963 and as `window.ethereum`), with RPC routing for the dApp's own reads and a browser clock in step with chain time. Stability: unstable.
+- [`devnet/playwright/globalSetup`](playwright/globalSetup.md): A Playwright global setup that takes no options: `globalSetup: "devnet/playwright/globalSetup"`, with the declaration named by environment variables. Stability: unstable.
 
 ## Modules
 
