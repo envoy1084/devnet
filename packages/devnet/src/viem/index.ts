@@ -151,6 +151,12 @@ export {
    * @category errors
    * @since 0.0.1
    */
+  InvalidInteropMessageError,
+  /**
+   * @stability unstable
+   * @category errors
+   * @since 0.0.1
+   */
   MultipleTransactionsInBlockError,
   /**
    * @stability unstable
