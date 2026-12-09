@@ -1,5 +1,4 @@
 import type { Account, Address, Chain, PublicActions, TestClient, Transport, WalletActions } from "viem"
-import type { base, mainnet, tempoLocalnet } from "viem/chains"
 import type { PublicActionsL1, PublicActionsL2, WalletActionsL1, WalletActionsL2 } from "viem/op-stack"
 import type { TempoActions } from "viem/tempo"
 
@@ -24,12 +23,6 @@ export interface DevnetActions {
   }) => Promise<void>
   readonly mineAndDrain: (params?: { readonly maxRounds?: number | undefined }) => Promise<void>
 }
-
-/** @internal */
-export type ViemChainFor<F extends ClientFamily, Id extends number> = F extends "opStack" | "base"
-  ? Omit<typeof base, "id"> & { readonly id: Id }
-  : F extends "tempo" ? Omit<typeof tempoLocalnet, "id"> & { readonly id: Id }
-  : Omit<typeof mainnet, "id"> & { readonly id: Id }
 
 /**
  * The client type of a chain: a viem test client in anvil mode with public, wallet and devnet actions,
