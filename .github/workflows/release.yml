@@ -98,6 +98,9 @@ jobs:
 
       - name: Version in the runner (dry run)
         if: inputs.dry-run
+        env:
+          # The changelog generator looks up each changeset's commit and author.
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           if ! find .changeset -maxdepth 1 -name '*.md' ! -name README.md | grep -q .; then
             {
