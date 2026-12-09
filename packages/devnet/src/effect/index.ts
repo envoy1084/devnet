@@ -147,6 +147,12 @@ export * as Module from "./Module.ts"
  * @stability unstable
  * @since 0.0.1
  */
+export * as Platform from "./Platform.ts"
+
+/**
+ * @stability unstable
+ * @since 0.0.1
+ */
 export * as Ports from "./Ports.ts"
 
 /**
