@@ -203,4 +203,36 @@ describe("Backend.sweep", () => {
         assert.deepStrictEqual(report.killed, [])
       })
     ).pipe(Effect.scoped, Effect.provide(liveServices)))
+
+  it.effect("never signals a record devnet could not have written", () =>
+    withStateDirectory((directory) =>
+      Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const owner = yield* deadPid
+        const session = path.join(directory, "processes", "planted-session")
+        yield* fs.makeDirectory(session, { recursive: true })
+        // pid 1's group with an empty binary: signalling it would reach every process of this user.
+        yield* fs.writeFileString(
+          path.join(session, "anvil-1.json"),
+          JSON.stringify({
+            schemaVersion: 1,
+            session: "planted-session",
+            ownerPid: owner,
+            pid: 1,
+            pgid: 1,
+            binary: "",
+            argv: [],
+            labels: {},
+            startedAt: 0
+          })
+        )
+
+        const report = yield* Backend.sweep()
+
+        assert.deepStrictEqual(report.skipped, [{ pid: 1, reason: "InvalidRecord" }])
+        assert.deepStrictEqual(report.killed, [])
+        assert.deepStrictEqual(yield* pidFiles(directory), [])
+      })
+    ).pipe(Effect.scoped, Effect.provide(liveServices)))
 })

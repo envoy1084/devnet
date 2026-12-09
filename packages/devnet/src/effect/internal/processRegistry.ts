@@ -47,7 +47,7 @@ export interface SweepReport {
   readonly removed: ReadonlyArray<string>
   readonly skipped: ReadonlyArray<{
     readonly pid: number
-    readonly reason: "OwnerAlive" | "CommandMismatch" | "UnsupportedPlatform"
+    readonly reason: "OwnerAlive" | "CommandMismatch" | "InvalidRecord" | "UnsupportedPlatform"
   }>
 }
 
@@ -177,6 +177,14 @@ export const sweep: (options?: { readonly dryRun?: boolean | undefined }) => Eff
         skipped.push({ pid, reason: "UnsupportedPlatform" })
         continue
       }
+      // devnet writes records of processes that lead their own group and run an absolute binary: anything else (pid 1,
+      // a group that is not the process's own, an empty binary) is not a record of ours, and signalling it could reach
+      // processes that are not ours.
+      if (pid <= 1 || pgid !== pid || !path.isAbsolute(binary)) {
+        if (!dryRun) yield* fs.remove(file, { force: true })
+        skipped.push({ pid, reason: "InvalidRecord" })
+        continue
+      }
       if (exists(ownerPid)) {
         skipped.push({ pid, reason: "OwnerAlive" })
         continue
@@ -187,7 +195,8 @@ export const sweep: (options?: { readonly dryRun?: boolean | undefined }) => Eff
         continue
       }
       // The pid may have been reused by an unrelated process since the owner died.
-      if (!(yield* commandOf(spawner, pid)).startsWith(binary)) {
+      const command = yield* commandOf(spawner, pid)
+      if (command !== binary && !command.startsWith(`${binary} `)) {
         if (!dryRun) yield* fs.remove(file, { force: true })
         skipped.push({ pid, reason: "CommandMismatch" })
         continue

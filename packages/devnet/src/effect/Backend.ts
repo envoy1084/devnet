@@ -235,7 +235,7 @@ export interface SweepReport {
   readonly removed: ReadonlyArray<string>
   readonly skipped: ReadonlyArray<{
     readonly pid: number
-    readonly reason: "OwnerAlive" | "CommandMismatch" | "UnsupportedPlatform"
+    readonly reason: "OwnerAlive" | "CommandMismatch" | "InvalidRecord" | "UnsupportedPlatform"
   }>
 }
 
