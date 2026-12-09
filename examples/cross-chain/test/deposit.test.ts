@@ -17,7 +17,7 @@ test("relays an ETH deposit from the L1 to the L2", async ({ devnet, l1, op, acc
   // them, so it is cast.
   const hash = await l1.client.depositTransaction({
     account,
-    targetChain: op.chain as never,
+    targetChain: op.chain,
     request: { to: recipient, mint: parseEther("1"), value: parseEther("1"), gas: 100_000n },
     chain: null
   })

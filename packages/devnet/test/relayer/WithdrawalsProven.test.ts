@@ -44,7 +44,7 @@ describe("proven withdrawals", () => {
             waitForTransactionReceipt(client, { hash: initiated, pollingInterval: 50 })
           )
           const status = (yield* Effect.succeed(l1)).use((client) =>
-            client.getWithdrawalStatus({ receipt, targetChain: l2.chain as never })
+            client.getWithdrawalStatus({ receipt, targetChain: l2.chain })
           )
           assert.strictEqual(yield* status, "waiting-to-prove")
 
@@ -54,11 +54,11 @@ describe("proven withdrawals", () => {
 
           const [withdrawal] = getWithdrawals(receipt)
           const game = yield* l1.use((client) =>
-            client.getGame({ l2BlockNumber: receipt.blockNumber, targetChain: l2.chain as never })
+            client.getGame({ l2BlockNumber: receipt.blockNumber, targetChain: l2.chain })
           )
           const proof = yield* l2.use((client) => client.buildProveWithdrawal({ withdrawal: withdrawal!, game }))
           const proved = yield* l1.use((client) =>
-            client.proveWithdrawal({ ...proof, account: l1.accounts[0]!, targetChain: l2.chain as never, chain: null })
+            client.proveWithdrawal({ ...proof, account: l1.accounts[0]!, targetChain: l2.chain, chain: null })
           )
           yield* l1.use((client) => waitForTransactionReceipt(client, { hash: proved, pollingInterval: 50 }))
           assert.strictEqual(yield* status, "waiting-to-finalize")
@@ -71,7 +71,7 @@ describe("proven withdrawals", () => {
             client.finalizeWithdrawal({
               account: l1.accounts[0]!,
               withdrawal: withdrawal!,
-              targetChain: l2.chain as never,
+              targetChain: l2.chain,
               chain: null
             })
           )

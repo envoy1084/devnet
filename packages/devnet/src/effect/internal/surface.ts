@@ -2,7 +2,7 @@ import type * as Effect from "effect/Effect"
 import type * as Scope from "effect/Scope"
 import type * as Stream from "effect/Stream"
 import type * as Types from "effect/Types"
-import type { Abi } from "viem"
+import type { Abi, ChainContract } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 import type { base, mainnet } from "viem/chains"
 import type { tempoLocalnet } from "viem/tempo/chains"
@@ -68,8 +68,25 @@ export type IsParent<D, K extends string> = K extends ParentsOfOpChains<ChainsOf
 
 type TemplateFor<F> = F extends OpFamily ? typeof base : F extends "tempo" ? typeof tempoLocalnet : typeof mainnet
 
+type ParentOf<D, K extends string> = ChainsOf<D>[K] extends ChainConfig<FamilyName, number, infer P> ? P : undefined
+
+// The L1 contracts the chain handle adds to an OP chain with a parent, keyed by the parent's id as viem's OP Stack
+// actions (`depositTransaction`, `proveWithdrawal`) read them from `targetChain`.
+type L1ContractsOf<D, K extends string> = FamilyOf<D, K> extends OpFamily
+  ? ParentOf<D, K> extends infer P extends string ? {
+      readonly contracts: {
+        readonly portal: { readonly [_ in ChainIdOf<D, P>]: ChainContract }
+        readonly l1StandardBridge: { readonly [_ in ChainIdOf<D, P>]: ChainContract }
+        readonly disputeGameFactory: { readonly [_ in ChainIdOf<D, P>]: ChainContract }
+      }
+    }
+  : unknown
+  : unknown
+
 /** @since 0.0.1 */
-export type ViemChainOf<D, K extends string> = LocalChain<TemplateFor<FamilyOf<D, K>>, ChainIdOf<D, K>>
+export type ViemChainOf<D, K extends string> =
+  & LocalChain<TemplateFor<FamilyOf<D, K>>, ChainIdOf<D, K>>
+  & L1ContractsOf<D, K>
 
 /**
  * The client of chain `K`: the real client type of its family, on its local chain, signing with a dev account.

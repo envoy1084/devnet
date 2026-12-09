@@ -21,7 +21,6 @@ import { opDeposits, opWithdrawals, relayer, superchain } from "devnet/modules/r
 const op = superchain({ l2: [901] })
 
 // The OP Stack contracts of chain 901 on the L1: portal, bridges, dispute game factory.
-export const l1Contracts = op.l2[901].l1Contracts
 
 export default defineDevnet({
   chains: {
@@ -42,9 +41,9 @@ export default defineDevnet({
 `superchain({ l2 })` gives an L1 with chain id 900 and up to five L2s with chain ids 901 to 905. The L1 holds the real
 OP Stack contracts of every L2: the portal, the messengers, the bridges, the dispute game factory and the ETH lockbox.
 
-Each L2 starts from an op-deployer genesis with the predeploys, and carries its `l1Contracts`. Pass their addresses to
-viem's L1 actions: `portalAddress` and `disputeGameFactoryAddress`. `devnet.op.chain` holds the same addresses at run
-time, but its type does not, so `targetChain: devnet.op.chain` does not type-check.
+Each L2 starts from an op-deployer genesis with the predeploys, and carries its `l1Contracts`. `devnet.op.chain` holds
+the portal, the standard bridge and the dispute game factory keyed by the L1's id, so viem's L1 actions take
+`targetChain: devnet.op.chain`, as they would a real OP chain.
 
 The two routes are named `l1->op` and `op->l1`. Pass `name` to `opDeposits` or `opWithdrawals` to choose another.
 
@@ -57,7 +56,7 @@ Send the deposit with viem's `depositTransaction` on the L1, then call `flush()`
 import { createDevnet } from "devnet"
 import { parseEther } from "viem"
 import { getL2TransactionHashes } from "viem/op-stack"
-import config, { l1Contracts } from "./devnet.config.ts"
+import config from "./devnet.config.ts"
 
 await using devnet = await createDevnet(config)
 const alice = devnet.l1.accounts[1]! // an anvil dev account
@@ -66,7 +65,7 @@ const before = await devnet.op.client.getBalance({ address: alice.address })
 const hash = await devnet.l1.client.depositTransaction({
   account: alice,
   request: { to: alice.address, mint: parseEther("1"), gas: 21_000n },
-  portalAddress: l1Contracts.portal
+  targetChain: devnet.op.chain
 })
 const receipt = await devnet.l1.client.waitForTransactionReceipt({ hash })
 
@@ -102,7 +101,7 @@ proposal, no proof and no waiting:
 // withdraw.ts
 import { createDevnet } from "devnet"
 import { parseEther } from "viem"
-import config, { l1Contracts } from "./devnet.config.ts"
+import config from "./devnet.config.ts"
 
 await using devnet = await createDevnet(config)
 const alice = devnet.l1.accounts[1]!
@@ -111,7 +110,7 @@ const alice = devnet.l1.accounts[1]!
 const deposit = await devnet.l1.client.depositTransaction({
   account: alice,
   request: { to: alice.address, mint: parseEther("1"), gas: 21_000n },
-  portalAddress: l1Contracts.portal
+  targetChain: devnet.op.chain
 })
 await devnet.l1.client.waitForTransactionReceipt({ hash: deposit })
 await devnet.relayer.flush()
@@ -129,8 +128,7 @@ console.log((await devnet.l1.client.getBalance({ address: alice.address })) - be
 console.log(
   await devnet.l1.client.getWithdrawalStatus({
     receipt,
-    portalAddress: l1Contracts.portal,
-    disputeGameFactoryAddress: l1Contracts.disputeGameFactory
+    targetChain: devnet.op.chain
   })
 )
 ```
@@ -160,8 +158,6 @@ import { opDeposits, opWithdrawals, relayer, superchain } from "devnet/modules/r
 
 const op = superchain({ l2: [901] })
 
-export const l1Contracts = op.l2[901].l1Contracts
-
 export default defineDevnet({
   chains: {
     l1: ethereum(op.l1),
@@ -187,19 +183,15 @@ Proving and finalizing are viem's own actions:
 import { createDevnet } from "devnet"
 import { parseEther } from "viem"
 import { getWithdrawals } from "viem/op-stack"
-import config, { l1Contracts } from "./devnet.proven.ts"
+import config from "./devnet.proven.ts"
 
 await using devnet = await createDevnet(config)
 const alice = devnet.l1.accounts[1]!
-const addresses = {
-  portalAddress: l1Contracts.portal,
-  disputeGameFactoryAddress: l1Contracts.disputeGameFactory
-}
 
 const deposit = await devnet.l1.client.depositTransaction({
   account: alice,
   request: { to: alice.address, mint: parseEther("1"), gas: 21_000n },
-  portalAddress: addresses.portalAddress
+  targetChain: devnet.op.chain
 })
 await devnet.l1.client.waitForTransactionReceipt({ hash: deposit })
 await devnet.relayer.flush({ route: "l1->op" })
@@ -209,21 +201,16 @@ const hash = await devnet.op.client.initiateWithdrawal({
   request: { to: alice.address, value: parseEther("0.1"), gas: 21_000n }
 })
 const receipt = await devnet.op.client.waitForTransactionReceipt({ hash })
-const status = () => devnet.l1.client.getWithdrawalStatus({ receipt, ...addresses })
+const status = () => devnet.l1.client.getWithdrawalStatus({ receipt, targetChain: devnet.op.chain })
 console.log(await status())
 
 await devnet.relayer.flush({ route: "op->l1" }) // proposes the output root
 console.log(await status())
 
 const [withdrawal] = getWithdrawals(receipt)
-const game = await devnet.l1.client.getGame({ l2BlockNumber: receipt.blockNumber, ...addresses })
-// The proof names the L2 as `targetChain`; the L1 actions take the portal address instead.
-const { targetChain: _, ...proof } = await devnet.op.client.buildProveWithdrawal({ withdrawal: withdrawal!, game })
-const proved = await devnet.l1.client.proveWithdrawal({
-  ...proof,
-  account: alice,
-  portalAddress: addresses.portalAddress
-})
+const game = await devnet.l1.client.getGame({ l2BlockNumber: receipt.blockNumber, targetChain: devnet.op.chain })
+const proof = await devnet.op.client.buildProveWithdrawal({ withdrawal: withdrawal!, game })
+const proved = await devnet.l1.client.proveWithdrawal({ ...proof, account: alice })
 await devnet.l1.client.waitForTransactionReceipt({ hash: proved })
 console.log(await status())
 
@@ -233,7 +220,7 @@ console.log(await status())
 const finalized = await devnet.l1.client.finalizeWithdrawal({
   account: alice,
   withdrawal: withdrawal!,
-  portalAddress: addresses.portalAddress
+  targetChain: devnet.op.chain
 })
 await devnet.l1.client.waitForTransactionReceipt({ hash: finalized })
 console.log(await status())
@@ -289,14 +276,14 @@ In auto mode, wait for one message with `waitFor`, which rejects with `RelayFail
 import { createDevnet } from "devnet"
 import { parseEther } from "viem"
 import { getL2TransactionHashes } from "viem/op-stack"
-import config, { l1Contracts } from "./devnet.config.ts"
+import config from "./devnet.config.ts"
 
 await using devnet = await createDevnet(config)
 await devnet.relayer.setMode("auto")
 
 const hash = await devnet.l1.client.depositTransaction({
   request: { to: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", mint: parseEther("1"), gas: 21_000n },
-  portalAddress: l1Contracts.portal
+  targetChain: devnet.op.chain
 })
 const receipt = await devnet.l1.client.waitForTransactionReceipt({ hash })
 const [id] = getL2TransactionHashes(receipt)

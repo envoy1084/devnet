@@ -20,7 +20,7 @@ describe("relayer (Promise)", () => {
 
     const hash = await devnet.l1.client.depositTransaction({
       account,
-      targetChain: devnet.op.chain as never,
+      targetChain: devnet.op.chain,
       request: { to: account.address, mint: parseEther("1"), value: parseEther("1"), gas: BigInt(100_000) },
       chain: null
     })
