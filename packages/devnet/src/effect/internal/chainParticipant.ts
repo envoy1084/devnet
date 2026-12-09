@@ -7,6 +7,7 @@ import type { Hash, Hex } from "viem"
 import type * as Chain from "../Chain.ts"
 import * as DevnetError from "../DevnetError.ts"
 import type * as Isolation from "../Isolation.ts"
+import { request } from "./chainUse.ts"
 
 /**
  * A snapshot of one chain. Its `id` changes on every revert: anvil's snapshot ids are single-use, so a revert takes
@@ -21,9 +22,6 @@ export interface ChainToken {
   readonly paused: boolean
   readonly head: { readonly number: bigint; readonly hash: Hash }
 }
-
-const request = <A>(chain: Chain.Handle, method: string, params: ReadonlyArray<unknown> = []) =>
-  chain.use((client) => client.request({ method: method as never, params: params as never }) as Promise<A>)
 
 const notFound = (chain: Chain.Handle, id: string) =>
   new DevnetError.DevnetError({
@@ -43,9 +41,9 @@ const failed = (chain: Chain.Handle, operation: "Verify", detail: string) =>
 
 const miningState = (chain: Chain.Handle) =>
   Effect.all({
-    automine: request<boolean>(chain, "anvil_getAutomine"),
-    intervalMining: request<number | null>(chain, "anvil_getIntervalMining"),
-    paused: request<boolean>(chain, "anvil_getMiningPaused")
+    automine: request<boolean>(chain.client, "anvil_getAutomine"),
+    intervalMining: request<number | null>(chain.client, "anvil_getIntervalMining"),
+    paused: request<boolean>(chain.client, "anvil_getMiningPaused")
   }, { concurrency: "unbounded" })
 
 /**
@@ -75,7 +73,7 @@ export const chainParticipant = (
   const snapshot = Effect.gen(function*() {
     const mining = yield* miningState(chain)
     const head = yield* chain.use((client) => client.getBlock())
-    const id = yield* request<Hex>(chain, "evm_snapshot")
+    const id = yield* request<Hex>(chain.client, "evm_snapshot")
     const token: ChainToken = { id, ...mining, head: { number: head.number, hash: head.hash } }
     live.push(token)
     return token
@@ -86,29 +84,29 @@ export const chainParticipant = (
       const token = value as ChainToken
       const position = live.indexOf(token)
       if (position === -1) return yield* notFound(chain, token.id)
-      const reverted = yield* request<boolean>(chain, "evm_revert", [token.id])
+      const reverted = yield* request<boolean>(chain.client, "evm_revert", [token.id])
       live.splice(position + 1)
       if (!reverted) {
         live.splice(position)
         return yield* notFound(chain, token.id)
       }
       // A new snapshot first, so the repairs below are never part of it.
-      token.id = yield* request<Hex>(chain, "evm_snapshot")
+      token.id = yield* request<Hex>(chain.client, "evm_snapshot")
 
       const current = yield* miningState(chain)
-      if (current.paused !== token.paused) yield* request(chain, "anvil_setMiningPaused", [token.paused])
-      if (current.automine !== token.automine) yield* request(chain, "evm_setAutomine", [token.automine])
+      if (current.paused !== token.paused) yield* request(chain.client, "anvil_setMiningPaused", [token.paused])
+      if (current.automine !== token.automine) yield* request(chain.client, "evm_setAutomine", [token.automine])
       if (current.intervalMining !== token.intervalMining) {
-        yield* request(chain, "evm_setIntervalMining", [token.intervalMining ?? 0])
+        yield* request(chain.client, "evm_setIntervalMining", [token.intervalMining ?? 0])
       }
       yield* interval === "wall-clock"
-        ? request(chain, "anvil_removeBlockTimestampInterval")
-        : request(chain, "anvil_setBlockTimestampInterval", [interval])
+        ? request(chain.client, "anvil_removeBlockTimestampInterval")
+        : request(chain.client, "anvil_setBlockTimestampInterval", [interval])
 
       // Impersonation is node state, not snapshot state: whatever a test left impersonated stops here.
       const impersonated = [...chain.transport.impersonations.keys()]
       chain.transport.impersonations.clear()
-      for (const address of impersonated) yield* request(chain, "anvil_stopImpersonatingAccount", [address])
+      for (const address of impersonated) yield* request(chain.client, "anvil_stopImpersonatingAccount", [address])
 
       const head = yield* chain.use((client) => client.getBlock())
       if (head.hash !== token.head.hash) {

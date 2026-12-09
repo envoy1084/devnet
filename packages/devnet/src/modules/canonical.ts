@@ -16,7 +16,7 @@ import { type Address, getContractAddress, type Hex, keccak256 } from "viem"
 
 import type * as ContractRef from "../effect/ContractRef.ts"
 import * as DevnetError from "../effect/DevnetError.ts"
-import { use } from "../effect/internal/chainUse.ts"
+import { request, use } from "../effect/internal/chainUse.ts"
 import { saltOf } from "../effect/internal/deployer.ts"
 import type { SetupContext } from "../effect/internal/setupContextTypes.ts"
 import * as SetupModule from "../effect/SetupModule.ts"
@@ -90,11 +90,8 @@ const presignedFailed = (label: string, description: string) =>
 
 type Context = SetupContext<unknown>
 
-const rpc = <A>(ctx: Context, method: string, params: ReadonlyArray<unknown>) =>
-  use(ctx.client, (client) => client.request({ method: method as never, params: params as never }) as Promise<A>)
-
 const codeAt = (ctx: Context, address: Address) =>
-  Effect.map(rpc<Hex>(ctx, "eth_getCode", [address, "latest"]), (code) => (code === "0x" ? undefined : code))
+  Effect.map(request<Hex>(ctx.client, "eth_getCode", [address, "latest"]), (code) => (code === "0x" ? undefined : code))
 
 // The canonical deploy transaction itself: chain-less (pre-EIP-155), from a key nobody holds, so the address is the
 // same on every chain. Its signer needs ether for the fixed gas price, and must never have sent before.
@@ -103,12 +100,12 @@ const sendPresigned = Effect.fnUntraced(function*(
   label: string,
   presigned: { readonly sender: string; readonly transaction: string }
 ) {
-  const nonce = yield* rpc<Hex>(ctx, "eth_getTransactionCount", [presigned.sender, "latest"])
+  const nonce = yield* request<Hex>(ctx.client, "eth_getTransactionCount", [presigned.sender, "latest"])
   if (BigInt(nonce) !== BigInt(0)) {
     return yield* presignedFailed(label, `its signer ${presigned.sender} has already sent a transaction`)
   }
-  yield* rpc(ctx, "anvil_setBalance", [presigned.sender, "0xde0b6b3a7640000"])
-  const hash = yield* rpc<Hex>(ctx, "eth_sendRawTransaction", [presigned.transaction])
+  yield* request(ctx.client, "anvil_setBalance", [presigned.sender, "0xde0b6b3a7640000"])
+  const hash = yield* request<Hex>(ctx.client, "eth_sendRawTransaction", [presigned.transaction])
   const receipt = yield* use(ctx.client, (client) => client.waitForTransactionReceipt({ hash }))
   if (receipt.status !== "success") return yield* presignedFailed(label, `its deploy transaction ${hash} reverted`)
 })
@@ -145,7 +142,7 @@ const setup = Effect.fnUntraced(function*(ctx: Context, options: typeof Options.
       return
     }
     if (install === "presigned" && presigned !== undefined) yield* sendPresigned(ctx, label, presigned)
-    else yield* rpc(ctx, "anvil_setCode", [address, runtime])
+    else yield* request(ctx.client, "anvil_setCode", [address, runtime])
     const placed = yield* codeAt(ctx, address)
     if (placed === undefined || keccak256(placed) !== expected) {
       return yield* codeMismatch(label, address, expected, placed === undefined ? "0x" : keccak256(placed))

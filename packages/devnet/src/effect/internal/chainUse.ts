@@ -18,18 +18,6 @@ import { isViemError, toReason, type ViemError } from "./viemError.ts"
 export const chainOf = (client: Client): string | undefined =>
   (client.transport as { readonly devnet?: TransportHandle }).devnet?.chain
 
-/**
- * Runs viem calls as an effect.
- *
- * **Details**
- *
- * `f` gets a scope of the client bound to the fiber's abort signal, so interrupting the effect aborts in-flight
- * requests and stops viem's polling. A viem error fails with a `DevnetError` whose reason is mapped from it (a revert
- * is `ContractReverted`, a refused transaction `TransactionRejected`, …); anything else `f` throws, such as a
- * `TypeError`, is a defect. The effect runs in a `viem.<operation>` span.
- *
- * @internal
- */
 // A revert viem could not decode (an estimate that reverted, before any trace) is decoded with the client's ABI
 // registry, so the error names the custom error or reason a mined revert would.
 const decoded = (reason: DevnetError.Reason, cause: ViemError, client: Client): DevnetError.Reason => {
@@ -54,6 +42,18 @@ const decoded = (reason: DevnetError.Reason, cause: ViemError, client: Client): 
   })
 }
 
+/**
+ * Runs viem calls as an effect.
+ *
+ * **Details**
+ *
+ * `f` gets a scope of the client bound to the fiber's abort signal, so interrupting the effect aborts in-flight
+ * requests and stops viem's polling. A viem error fails with a `DevnetError` whose reason is mapped from it (a revert
+ * is `ContractReverted`, a refused transaction `TransactionRejected`, …); anything else `f` throws, such as a
+ * `TypeError`, is a defect. The effect runs in a `viem.<operation>` span.
+ *
+ * @internal
+ */
 export const use = <C extends Client, A>(
   client: C,
   f: (client: C, signal: AbortSignal) => Promise<A>,
@@ -87,3 +87,15 @@ export const use = <C extends Client, A>(
       })
     )
 }
+
+/**
+ * Sends one JSON-RPC request through `use`, for the methods viem's actions do not cover (`anvil_*`, `evm_*`).
+ *
+ * @internal
+ */
+export const request = <A = unknown>(
+  client: Client,
+  method: string,
+  params: ReadonlyArray<unknown> = []
+): Effect.Effect<A, DevnetError.DevnetError> =>
+  use(client, (scoped) => scoped.request({ method: method as never, params: params as never }) as Promise<A>)

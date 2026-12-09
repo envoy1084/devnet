@@ -8,7 +8,7 @@ import { type Address, encodeFunctionData, type Hex, numberToHex } from "viem"
 import { entryPoint06Abi, entryPoint07Abi, entryPoint08Abi, entryPoint09Abi } from "viem/account-abstraction"
 
 import * as DevnetError from "../../../effect/DevnetError.ts"
-import { use } from "../../../effect/internal/chainUse.ts"
+import { request, use } from "../../../effect/internal/chainUse.ts"
 import type { SetupContext } from "../../../effect/internal/setupContextTypes.ts"
 import { singletonPaymaster06Abi } from "./abis.ts"
 import {
@@ -50,9 +50,6 @@ export const selectionOf = (options: Options) => ({
   accounts: options.accounts ?? (["simple", "simple7702"] as ReadonlyArray<AccountId>)
 })
 
-const rpc = <A>(ctx: Context, method: string, params: ReadonlyArray<unknown>) =>
-  use(ctx.client, (client) => client.request({ method: method as never, params: params as never }) as Promise<A>)
-
 const loadPaymasters = (versions: ReadonlyArray<EntryPointVersion>, entryPoints: Record<string, Address>) =>
   Effect.promise(async () => {
     const data = await import("./data/paymasters.ts")
@@ -77,8 +74,8 @@ const deposit = Effect.fnUntraced(function*(ctx: Context, paymaster: Address, am
   )
   if (current >= amount) return
   const deployer = ctx.accounts.deployer.address
-  const balance = BigInt(yield* rpc<Hex>(ctx, "eth_getBalance", [deployer, "latest"]))
-  yield* rpc(ctx, "anvil_setBalance", [deployer, numberToHex(balance + amount - current)])
+  const balance = BigInt(yield* request<Hex>(ctx.client, "eth_getBalance", [deployer, "latest"]))
+  yield* request(ctx.client, "anvil_setBalance", [deployer, numberToHex(balance + amount - current)])
   const sent = yield* ctx.send({
     to: paymaster,
     data: encodeFunctionData({ abi: singletonPaymaster06Abi, functionName: "deposit" }),

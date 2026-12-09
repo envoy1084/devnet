@@ -18,6 +18,7 @@ import * as Source from "../Source.ts"
 import * as StateFile from "../StateFile.ts"
 import type { ChainConfig } from "./chainConfig.ts"
 import type { chainParticipant } from "./chainParticipant.ts"
+import { request } from "./chainUse.ts"
 
 /**
  * A snapshot of a devnet: plain data, safe to clone and send to another process.
@@ -85,9 +86,6 @@ const quiesceFailed = (participant: string, detail: string) =>
     method: "revert",
     reason: new DevnetError.IsolationFailed({ participant, operation: "Quiesce", detail })
   })
-
-const rpc = (chain: Chain.Handle, method: string, params: ReadonlyArray<unknown> = []) =>
-  chain.use((client) => client.request({ method: method as never, params: params as never }) as Promise<unknown>)
 
 /**
  * The snapshots of one running devnet, with its baseline and the isolation ladder.
@@ -186,7 +184,7 @@ export const makeStore = Effect.fnUntraced(function*(params: {
   })
 
   const dumpBaseline = Effect.forEach(chains, (chain) =>
-    rpc(chain.handle, "anvil_dumpState").pipe(
+    request(chain.handle.client, "anvil_dumpState").pipe(
       Effect.map((gzipHex) => baselineDumps.set(chain.name, gzipHex as Hex))
     ), { discard: true })
 
@@ -208,14 +206,14 @@ export const makeStore = Effect.fnUntraced(function*(params: {
           }
         }]
         : []
-      yield* rpc(chain.handle, "anvil_reset", forking)
+      yield* request(chain.handle.client, "anvil_reset", forking)
       const dump = baselineDumps.get(chain.name)
       // anvil_dumpState's gzip hex is what anvil_loadState takes.
-      if (dump !== undefined) yield* rpc(chain.handle, "anvil_loadState", [dump])
+      if (dump !== undefined) yield* request(chain.handle.client, "anvil_loadState", [dump])
       const interval = chain.declaration.timestampInterval
       yield* interval === "wall-clock"
-        ? rpc(chain.handle, "anvil_removeBlockTimestampInterval")
-        : rpc(chain.handle, "anvil_setBlockTimestampInterval", [interval])
+        ? request(chain.handle.client, "anvil_removeBlockTimestampInterval")
+        : request(chain.handle.client, "anvil_setBlockTimestampInterval", [interval])
     }
     forget()
     dirty.clear()

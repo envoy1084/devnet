@@ -27,6 +27,7 @@ import * as ContractRef from "../ContractRef.ts"
 import * as DevnetError from "../DevnetError.ts"
 import { foundryPath, hardhatPath, parse } from "./artifactFile.ts"
 import { makeClock } from "./chainClock.ts"
+import { request } from "./chainUse.ts"
 import { accountOf, create2Factory, create2FactoryCode, deployerOf, moduleFunding, saltOf } from "./deployer.ts"
 import { canonicalValue } from "./fingerprint.ts"
 import { encode } from "./moduleData.ts"
@@ -57,9 +58,6 @@ const deployFailed = (module: string, label: string, description: string) =>
     reason: new DevnetError.DeployFailed({ label, module, cause: new Error(description) })
   })
 
-const rpc = <A>(handle: Chain.Handle, method: string, params: ReadonlyArray<unknown> = []) =>
-  handle.use((client) => client.request({ method: method as never, params: params as never }) as Promise<A>)
-
 const isEmpty = (code: Hex | undefined) => code === undefined || code === "0x"
 
 /**
@@ -70,8 +68,8 @@ const isEmpty = (code: Hex | undefined) => code === undefined || code === "0x"
  */
 export const ensureCreate2Factory = (handle: Chain.Handle): Effect.Effect<void, DevnetError.DevnetError> =>
   Effect.gen(function*() {
-    const code = yield* rpc<Hex>(handle, "eth_getCode", [create2Factory, "latest"])
-    if (isEmpty(code)) yield* rpc(handle, "anvil_setCode", [create2Factory, create2FactoryCode])
+    const code = yield* request<Hex>(handle.client, "eth_getCode", [create2Factory, "latest"])
+    if (isEmpty(code)) yield* request(handle.client, "anvil_setCode", [create2Factory, create2FactoryCode])
   })
 
 /**
@@ -117,7 +115,7 @@ export const make = Effect.fnUntraced(function*(params: {
     return serialized(sender, handle.send({ ...request, account }))
   }
 
-  const codeAt = (address: Address) => rpc<Hex>(handle, "eth_getCode", [address, "latest"])
+  const codeAt = (address: Address) => request<Hex>(handle.client, "eth_getCode", [address, "latest"])
 
   const reference = <abi extends Abi, label extends string>(
     label: label,
@@ -202,7 +200,7 @@ export const make = Effect.fnUntraced(function*(params: {
     modules: params.modules,
     deploy,
     etch: ({ abi, address, code, label }) =>
-      Effect.andThen(rpc(handle, "anvil_setCode", [address, code]), reference(label, abi, address, code)),
+      Effect.andThen(request(handle.client, "anvil_setCode", [address, code]), reference(label, abi, address, code)),
     at: ({ abi, address, label }) =>
       Effect.flatMap(codeAt(address), (code) =>
         isEmpty(code)

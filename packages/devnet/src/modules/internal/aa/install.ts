@@ -13,7 +13,7 @@ import { type Address, encodeFunctionData, type Hex, numberToHex, parseEther } f
 import { entryPoint07Abi, entryPoint07Address } from "viem/account-abstraction"
 
 import * as DevnetError from "../../../effect/DevnetError.ts"
-import { use } from "../../../effect/internal/chainUse.ts"
+import { request, use } from "../../../effect/internal/chainUse.ts"
 import type { SetupContext } from "../../../effect/internal/setupContextTypes.ts"
 import { safeSingletonFactory } from "../canonical/bytecode.ts"
 import { factoryStakerAbi } from "./abis.ts"
@@ -37,11 +37,8 @@ const unstakeDelay = 86_400
 const failure = (method: string, reason: DevnetError.DevnetError["reason"]) =>
   new DevnetError.DevnetError({ module: "aa", method, reason })
 
-const rpc = <A>(ctx: Context, method: string, params: ReadonlyArray<unknown>) =>
-  use(ctx.client, (client) => client.request({ method: method as never, params: params as never }) as Promise<A>)
-
 const hasCode = (ctx: Context, address: Address) =>
-  Effect.map(rpc<Hex>(ctx, "eth_getCode", [address, "latest"]), (code) => code !== "0x")
+  Effect.map(request<Hex>(ctx.client, "eth_getCode", [address, "latest"]), (code) => code !== "0x")
 
 /**
  * Deploys each contract that is missing, in order, and checks that it and its constructor's children have code.
@@ -55,7 +52,7 @@ export const deployAll = Effect.fnUntraced(function*(ctx: Context, deployments: 
     deployments.some((deployment) => deployment.factory === safeSingletonFactory.address) &&
     !(yield* hasCode(ctx, safeSingletonFactory.address))
   ) {
-    yield* rpc(ctx, "anvil_setCode", [safeSingletonFactory.address, safeSingletonFactory.runtime])
+    yield* request(ctx.client, "anvil_setCode", [safeSingletonFactory.address, safeSingletonFactory.runtime])
   }
   const status: Record<string, InstallStatus> = {}
   for (const deployment of deployments) {
@@ -114,9 +111,9 @@ export const stakeKernelFactory = Effect.fnUntraced(function*(
   }))
   if (approved && info.staked) return
   const stake = entityStake
-  const balance = BigInt(yield* rpc<Hex>(ctx, "eth_getBalance", [owner, "latest"]))
-  yield* rpc(ctx, "anvil_impersonateAccount", [owner])
-  yield* rpc(ctx, "anvil_setBalance", [owner, numberToHex(balance + stake + parseEther("1"))])
+  const balance = BigInt(yield* request<Hex>(ctx.client, "eth_getBalance", [owner, "latest"]))
+  yield* request(ctx.client, "anvil_impersonateAccount", [owner])
+  yield* request(ctx.client, "anvil_setBalance", [owner, numberToHex(balance + stake + parseEther("1"))])
   const asOwner = (data: Hex, value?: bigint) =>
     Effect.flatMap(
       ctx.send({ account: owner, to: params.staker, data, value }),
@@ -142,9 +139,9 @@ export const stakeKernelFactory = Effect.fnUntraced(function*(
     )
   }
   // A failed step fails the setup, and with it the chain's startup, so the impersonation only needs ending here.
-  yield* rpc(ctx, "anvil_stopImpersonatingAccount", [owner])
+  yield* request(ctx.client, "anvil_stopImpersonatingAccount", [owner])
   // The owner keeps the balance it had; what it staked now belongs to the EntryPoint.
-  yield* rpc(ctx, "anvil_setBalance", [owner, numberToHex(balance)])
+  yield* request(ctx.client, "anvil_setBalance", [owner, numberToHex(balance)])
 })
 
 const addStakeAbi = [{
@@ -173,9 +170,9 @@ export const stakePaymaster = Effect.fnUntraced(function*(
       args: [params.paymaster]
     }))
   if (info.staked) return
-  const balance = BigInt(yield* rpc<Hex>(ctx, "eth_getBalance", [params.owner, "latest"]))
-  yield* rpc(ctx, "anvil_impersonateAccount", [params.owner])
-  yield* rpc(ctx, "anvil_setBalance", [params.owner, numberToHex(balance + entityStake + parseEther("1"))])
+  const balance = BigInt(yield* request<Hex>(ctx.client, "eth_getBalance", [params.owner, "latest"]))
+  yield* request(ctx.client, "anvil_impersonateAccount", [params.owner])
+  yield* request(ctx.client, "anvil_setBalance", [params.owner, numberToHex(balance + entityStake + parseEther("1"))])
   const sent = yield* ctx.send({
     account: params.owner,
     to: params.paymaster,
@@ -192,6 +189,6 @@ export const stakePaymaster = Effect.fnUntraced(function*(
       })
     )
   }
-  yield* rpc(ctx, "anvil_stopImpersonatingAccount", [params.owner])
-  yield* rpc(ctx, "anvil_setBalance", [params.owner, numberToHex(balance)])
+  yield* request(ctx.client, "anvil_stopImpersonatingAccount", [params.owner])
+  yield* request(ctx.client, "anvil_setBalance", [params.owner, numberToHex(balance)])
 })

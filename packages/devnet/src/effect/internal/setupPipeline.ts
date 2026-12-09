@@ -13,7 +13,7 @@ import type { Abi, Client } from "viem"
 import type * as Chain from "../Chain.ts"
 import type * as ContractRef from "../ContractRef.ts"
 import * as DevnetError from "../DevnetError.ts"
-import { use } from "./chainUse.ts"
+import { request, use } from "./chainUse.ts"
 import { deployerOf } from "./deployer.ts"
 import { decode, encode, invalidPath, rehydrate } from "./moduleData.ts"
 import type { AnySetupModule, ModuleRunner } from "./moduleTypes.ts"
@@ -187,15 +187,13 @@ export const load = (
 
 // Sync sends never wait in manual mining mode: setup runs with automine on, and the chain's mode comes back after.
 const withAutomine = Effect.fnUntraced(function*<A, E, R>(handle: Chain.Handle, effect: Effect.Effect<A, E, R>) {
-  const request = <T>(method: string, params: ReadonlyArray<unknown> = []) =>
-    handle.use((client) => client.request({ method: method as never, params: params as never }) as Promise<T>)
-  const automine = yield* request<boolean>("anvil_getAutomine")
-  const interval = yield* request<number | null>("anvil_getIntervalMining")
-  yield* request("evm_setAutomine", [true])
-  if (interval !== null && interval !== 0) yield* request("evm_setIntervalMining", [0])
+  const automine = yield* request<boolean>(handle.client, "anvil_getAutomine")
+  const interval = yield* request<number | null>(handle.client, "anvil_getIntervalMining")
+  yield* request(handle.client, "evm_setAutomine", [true])
+  if (interval !== null && interval !== 0) yield* request(handle.client, "evm_setIntervalMining", [0])
   const exit = yield* Effect.exit(effect)
-  yield* request("evm_setAutomine", [automine])
-  if (interval !== null && interval !== 0) yield* request("evm_setIntervalMining", [interval])
+  yield* request(handle.client, "evm_setAutomine", [automine])
+  if (interval !== null && interval !== 0) yield* request(handle.client, "evm_setIntervalMining", [interval])
   return yield* exit
 })
 

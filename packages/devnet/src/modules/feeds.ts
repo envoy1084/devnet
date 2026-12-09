@@ -26,7 +26,7 @@ import { getBlock, readContract } from "viem/actions"
 
 import type * as ContractRef from "../effect/ContractRef.ts"
 import type * as DevnetError from "../effect/DevnetError.ts"
-import { use } from "../effect/internal/chainUse.ts"
+import { request as rpc, use } from "../effect/internal/chainUse.ts"
 import type { SetupContext } from "../effect/internal/setupContextTypes.ts"
 import * as SetupModule from "../effect/SetupModule.ts"
 import { send } from "../viem/actions/send.ts"
@@ -160,9 +160,6 @@ const Options = Schema.Struct({
 
 type Context = SetupContext<unknown>
 
-const rpc = <A>(ctx: Context, method: string, params: ReadonlyArray<unknown>) =>
-  use(ctx.client, (client) => client.request({ method: method as never, params: params as never }) as Promise<A>)
-
 const word = (value: bigint) => int256Word(value)
 
 // A feed at a fixed address: the mock's code written there, then its storage, as its constructor would set it.
@@ -173,7 +170,7 @@ const overlay = Effect.fnUntraced(function*(
   feed: { readonly decimals: number; readonly answer: bigint; readonly description: string }
 ) {
   const block = yield* use(ctx.client, (client) => getBlock(client))
-  yield* rpc(ctx, "anvil_setCode", [address, mockAggregator.runtime])
+  yield* rpc(ctx.client, "anvil_setCode", [address, mockAggregator.runtime])
   for (
     const [slot, value] of [
       [slots.answer, word(feed.answer)],
@@ -183,7 +180,7 @@ const overlay = Effect.fnUntraced(function*(
       [slots.description, shortString(feed.description)]
     ] as const
   ) {
-    yield* rpc(ctx, "anvil_setStorageAt", [address, slot, value])
+    yield* rpc(ctx.client, "anvil_setStorageAt", [address, slot, value])
   }
   return yield* ctx.at({ label, abi: mockAggregatorAbi, address })
 })

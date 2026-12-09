@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect"
 
 import type * as Chain from "../Chain.ts"
 import * as DevnetError from "../DevnetError.ts"
+import { request } from "./chainUse.ts"
 
 /**
  * One clock for every chain of a devnet.
@@ -35,9 +36,6 @@ export interface DevnetClock {
   /** The last timestamp seen on a chain, without a request. */
   readonly observed: (chain: string) => bigint
 }
-
-const rpc = (chain: Chain.Handle, method: string, params: ReadonlyArray<unknown>) =>
-  chain.use((client) => client.request({ method: method as never, params: params as never }) as Promise<unknown>)
 
 const invalid = (description: string) =>
   new DevnetError.DevnetError({
@@ -83,9 +81,9 @@ export const makeClock = (
       if (ahead !== -1) return yield* backwards(chains[ahead]!.name, heads[ahead]!, target)
       yield* Effect.forEach(chains, (chain) =>
         options?.mine === false
-          ? rpc(chain.handle, "evm_setNextBlockTimestamp", [Number(target)])
+          ? request(chain.handle.client, "evm_setNextBlockTimestamp", [Number(target)])
           : Effect.andThen(
-            rpc(chain.handle, "evm_mine", [{ timestamp: Number(target) }]),
+            request(chain.handle.client, "evm_mine", [{ timestamp: Number(target) }]),
             Effect.sync(() => observed.set(chain.name, target))
           ), { concurrency: "unbounded", discard: true })
     },
