@@ -172,8 +172,18 @@ export const makeWallet = (options: {
     | { readonly reason: string | undefined; readonly data: Hex | undefined; readonly message: string }
     | undefined
 
-  const client = () =>
+  const makeClient = () =>
     createWalletClient({ account, transport: http(current.rpcUrl, { retryCount: 0 }) }).extend(publicActions)
+  // Rebuilt only when the test switches chain or account.
+  let cached:
+    | { readonly rpcUrl: string; readonly account: PrivateKeyAccount; readonly client: ReturnType<typeof makeClient> }
+    | undefined
+  const client = () => {
+    if (cached === undefined || cached.rpcUrl !== current.rpcUrl || cached.account !== account) {
+      cached = { rpcUrl: current.rpcUrl, account, client: makeClient() }
+    }
+    return cached.client
+  }
 
   const rpc = async (method: string, params: unknown) => {
     const response = await fetch(current.rpcUrl, {
