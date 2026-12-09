@@ -37,3 +37,12 @@ describe("deploy on a chain handle", () => {
     expect(contract.write.increment).type.toBeCallableWith({ account: devnet.accounts[0]! })
   })
 })
+
+describe("client.devnet", () => {
+  it("keeps deployArtifact's ABI type", async () => {
+    const devnet = await createDevnet(defineDevnet({ chains: { l1: ethereum() } }))
+    const deployed = await devnet.l1.client.devnet.deployArtifact({ artifact: counter, args: [BigInt(1)] })
+    expect(deployed.abi).type.toBe<typeof counterAbi>()
+    expect(devnet.l1.client.devnet.deployArtifact).type.not.toBeCallableWith({ artifact: counter, args: ["1"] })
+  })
+})

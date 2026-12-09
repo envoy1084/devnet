@@ -4,11 +4,18 @@
  * @stability unstable
  * @since 0.0.1
  */
-import type { Account, Chain, Client, Transport } from "viem"
+import type { Abi, Account, Chain, Client, Transport } from "viem"
 
 import { addBalance, dealErc20, setErc20Allowance } from "./actions/balances.ts"
 import { setChainId, setNextBlockParentBeaconBlockRoot, setNextBlockPrevRandao } from "./actions/blockEnv.ts"
-import { deployArtifact, deterministicDeploy, etchArtifact, label } from "./actions/deploy.ts"
+import {
+  deployArtifact,
+  type DeployArtifactParameters,
+  type DeployArtifactReturnType,
+  deterministicDeploy,
+  etchArtifact,
+  label
+} from "./actions/deploy.ts"
 import { findErc20BalanceSlot } from "./actions/findErc20BalanceSlot.ts"
 import { fundErc20 } from "./actions/fundErc20.ts"
 import { impersonate, impersonateSignature, setAutoImpersonate } from "./actions/impersonation.ts"
@@ -19,7 +26,7 @@ import { injectDeposit } from "./actions/opStack.ts"
 import { clearTxpool, dropAllTransactions, getTxpoolContentFrom, removePoolTransactions } from "./actions/pool.ts"
 import { send } from "./actions/send.ts"
 import { resend, sendRawTransactionConditional, sendTransactionSync } from "./actions/sends.ts"
-import { simulateAt } from "./actions/simulateAt.ts"
+import { simulateAt, type SimulateAtOptions, type SimulateAtResult } from "./actions/simulateAt.ts"
 import { callBundle, callMany } from "./actions/simulation.ts"
 import * as Tempo from "./actions/tempo.ts"
 import { getGenesisTime, getLastBlockWallTime, setTime } from "./actions/time.ts"
@@ -123,7 +130,22 @@ export type DevnetActions = {
  * @category models
  * @since 0.0.1
  */
-export type DevnetNamespace = { readonly [Name in keyof typeof actions]: Bound<(typeof actions)[Name]> }
+export type DevnetNamespace =
+  & { readonly [Name in Exclude<keyof typeof actions, GenericAction>]: Bound<(typeof actions)[Name]> }
+  & {
+    readonly deployArtifact: <const abi extends Abi>(
+      parameters: DeployArtifactParameters<abi>
+    ) => Promise<DeployArtifactReturnType<abi, Client>>
+    readonly deterministicDeploy: <const abi extends Abi>(
+      parameters: Parameters<typeof deterministicDeploy<abi>>[1]
+    ) => ReturnType<typeof deterministicDeploy<abi>>
+    readonly simulateAt: <const calls extends ReadonlyArray<unknown>>(
+      options: SimulateAtOptions<calls>
+    ) => Promise<SimulateAtResult<calls>>
+  }
+
+// Generic actions, written out: inferring through `Bound` would replace their type parameters with constraints.
+type GenericAction = "deployArtifact" | "deterministicDeploy" | "simulateAt"
 
 /**
  * The Tempo actions under `client.devnet.tempo`, on Tempo clients only.
@@ -155,7 +177,8 @@ export type TempoNamespace = { readonly [Name in keyof typeof tempoActions]: Bou
 export function devnetActions() {
   return <transport extends Transport, chain extends Chain | undefined, account extends Account | undefined>(
     client: Client<transport, chain, account>
-  ): DevnetActions => ({ devnet: bind(client as Client, actions) })
+    // The generic actions are the same functions; `bind`'s mapped type cannot carry their type parameters.
+  ): DevnetActions => ({ devnet: bind(client as Client, actions) as unknown as DevnetNamespace })
 }
 
 /**
