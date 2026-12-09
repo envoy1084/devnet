@@ -1,6 +1,6 @@
 /**
  * A running devnet's manifest as `.env` lines, for apps that read their configuration from the environment: per
- * chain its URLs and id, the dev accounts, and each module's scalar values.
+ * chain its URLs and id, the dev accounts, and each module's values (a contract as its address).
  *
  * @since 0.0.1
  */
@@ -13,12 +13,43 @@ const scalar = (value: unknown): string | undefined => {
   return undefined
 }
 
+// Bookkeeping that says how a module set the chain up, not a value an app reads.
+const skipped = new Set(["installed"])
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+// Stored module data tags a contract as `{ $contract: { address, … } }` and a bigint as `{ $bigint }`: a contract's
+// value is its address.
+const tagged = (value: unknown): string | undefined => {
+  if (!isRecord(value)) return undefined
+  const contract = value.$contract
+  if (isRecord(contract) && typeof contract.address === "string") return contract.address
+  return typeof value.$bigint === "string" ? value.$bigint : undefined
+}
+
 // Nested module values become one key per scalar leaf: `{ bundler: { url } }` → `_BUNDLER_URL`.
 const flatten = (prefix: string, value: unknown, out: Array<readonly [string, string]>) => {
-  const text = scalar(value)
+  const text = scalar(value) ?? tagged(value)
   if (text !== undefined) return void out.push([prefix, text])
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return
-  for (const [key, field] of Object.entries(value)) flatten(`${prefix}_${upperSnake(key)}`, field, out)
+  if (!isRecord(value)) return
+  for (const [key, field] of Object.entries(value)) {
+    if (!skipped.has(key)) flatten(`${prefix}_${upperSnake(key)}`, field, out)
+  }
+}
+
+// A module's manifest entry: what its setup stored (`setup.data`; its ABIs are not values) and what its start
+// published (`start`), both directly under the module's name. The first key wins when two values flatten to one name.
+const moduleEntries = (prefix: string, entry: unknown): ReadonlyArray<readonly [string, string]> => {
+  const out: Array<readonly [string, string]> = []
+  if (!isRecord(entry)) return out
+  if (isRecord(entry.setup)) flatten(prefix, entry.setup.data, out)
+  flatten(prefix, entry.start, out)
+  for (const [key, value] of Object.entries(entry)) {
+    if (key !== "setup" && key !== "start" && !skipped.has(key)) flatten(`${prefix}_${upperSnake(key)}`, value, out)
+  }
+  const seen = new Set<string>()
+  return out.filter(([name]) => !seen.has(name) && Boolean(seen.add(name)))
 }
 
 const quote = (value: string) => (/^[\w.:/@+-]*$/.test(value) ? value : JSON.stringify(value))
@@ -42,7 +73,7 @@ export const envEntries = (
       String(chain.chainId)
     ])
     for (const [module, values] of Object.entries(chain.modules)) {
-      flatten(`${key}_${upperSnake(module)}`, values, entries)
+      entries.push(...moduleEntries(`${key}_${upperSnake(module)}`, values))
     }
   }
   const accounts = chains[0]?.[1].accounts ?? []

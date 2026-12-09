@@ -46,5 +46,5 @@ from source (`node node_modules/devnet/src/cli/main.ts up`), so it works without
 - [`scripts/test.ts`](scripts/test.ts): the test, which starts and stops `devnet up` around the script.
 
 The `.env` keys are `DEVNET_<CHAIN>_RPC_URL`, `_WS_URL` and `_CHAIN_ID` per chain, one key per module value (the
-USDC address is `DEVNET_L1_TOKENS_SETUP_DATA_USDC_CONTRACT_ADDRESS`), and `DEVNET_ACCOUNT_<i>_ADDRESS` and
+USDC address is `DEVNET_L1_TOKENS_USDC`), and `DEVNET_ACCOUNT_<i>_ADDRESS` and
 `_PRIVATE_KEY` for the dev accounts.

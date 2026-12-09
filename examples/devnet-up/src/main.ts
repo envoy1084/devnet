@@ -26,7 +26,7 @@ const client = createWalletClient({ account, chain, transport: http(rpcUrl), pol
 
 console.log("chains:", Object.keys(manifest.chains).join(", "))
 
-const usdc = process.env.DEVNET_L1_TOKENS_SETUP_DATA_USDC_CONTRACT_ADDRESS as Hex
+const usdc = process.env.DEVNET_L1_TOKENS_USDC as Hex
 const decimals = await client.readContract({ address: usdc, abi: erc20Abi, functionName: "decimals" })
 const supply = await client.readContract({ address: usdc, abi: erc20Abi, functionName: "totalSupply" })
 console.log("USDC:", usdc, "supply", formatUnits(supply, decimals))

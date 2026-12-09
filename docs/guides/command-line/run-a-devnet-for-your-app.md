@@ -75,17 +75,18 @@ DEVNET_ACCOUNT_0_PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efca
 # DEVNET_ACCOUNT_1 to DEVNET_ACCOUNT_9 follow
 ```
 
-| Key                              | Holds                                                                                 |
-| -------------------------------- | ------------------------------------------------------------------------------------- |
-| `DEVNET_<CHAIN>_RPC_URL`         | The chain's HTTP JSON-RPC URL                                                         |
-| `DEVNET_<CHAIN>_WS_URL`          | The chain's WebSocket URL                                                             |
-| `DEVNET_<CHAIN>_CHAIN_ID`        | The chain id                                                                          |
-| `DEVNET_<CHAIN>_<MODULE>_<KEY>`  | Each string, number or boolean a module publishes, such as `DEVNET_L1_AA_BUNDLER_URL` |
-| `DEVNET_ACCOUNT_<i>_ADDRESS`     | The address of dev account `i`                                                        |
-| `DEVNET_ACCOUNT_<i>_PRIVATE_KEY` | The private key of dev account `i`                                                    |
+| Key                              | Holds                                                                                    |
+| -------------------------------- | ---------------------------------------------------------------------------------------- |
+| `DEVNET_<CHAIN>_RPC_URL`         | The chain's HTTP JSON-RPC URL                                                            |
+| `DEVNET_<CHAIN>_WS_URL`          | The chain's WebSocket URL                                                                |
+| `DEVNET_<CHAIN>_CHAIN_ID`        | The chain id                                                                             |
+| `DEVNET_<CHAIN>_<MODULE>_<KEY>`  | Each value a module publishes, such as `DEVNET_L1_AA_BUNDLER` or `DEVNET_L1_TOKENS_USDC` |
+| `DEVNET_ACCOUNT_<i>_ADDRESS`     | The address of dev account `i`                                                           |
+| `DEVNET_ACCOUNT_<i>_PRIVATE_KEY` | The private key of dev account `i`                                                       |
 
-Names become upper snake case: a chain named `opMainnet` gives `DEVNET_OP_MAINNET_RPC_URL`. A module value nested in
-an object gets one key per field (`{ bundler: { url } }` becomes `_BUNDLER_URL`); arrays are left out.
+Names become upper snake case: a chain named `opMainnet` gives `DEVNET_OP_MAINNET_RPC_URL`. A contract a module
+deployed is one key holding its address (`DEVNET_L1_CANONICAL_WETH`, `DEVNET_L1_TOKENS_USDC`). A value nested in an
+object gets one key per field (`{ decimals: { USDC: 6 } }` becomes `_DECIMALS_USDC`); arrays are left out.
 
 A Node script loads the file with Node's own `--env-file` flag:
 

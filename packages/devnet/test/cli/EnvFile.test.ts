@@ -56,6 +56,30 @@ describe("env file", () => {
     ])
   })
 
+  it("names a contract by its address, flattens setup data and start values, and skips bookkeeping", () => {
+    const usdc = { address: "0x0eb7915C99D8CC98a4c190eE9e181DF8a6fC3cff", label: "USDC", chainId: 31337, abi: "4433" }
+    const modules = {
+      tokens: {
+        setup: {
+          data: { USDC: { $contract: usdc }, decimals: { USDC: 6 }, supply: { $bigint: "1000000" } },
+          abis: { "4433": [] }
+        }
+      },
+      aa: {
+        setup: { data: { installed: { entryPoint07: "installed" } }, abis: {} },
+        start: { bundler: "http://127.0.0.1:9000/bundler", kind: "dev" }
+      }
+    }
+    const entries = envEntries({ ...manifest, chains: { l1: { ...manifest.chains.l1!, modules } } })
+    assert.deepStrictEqual(entries.filter(([key]) => key.includes("TOKENS") || key.includes("_AA_")), [
+      ["DEVNET_L1_TOKENS_USDC", "0x0eb7915C99D8CC98a4c190eE9e181DF8a6fC3cff"],
+      ["DEVNET_L1_TOKENS_DECIMALS_USDC", "6"],
+      ["DEVNET_L1_TOKENS_SUPPLY", "1000000"],
+      ["DEVNET_L1_AA_BUNDLER", "http://127.0.0.1:9000/bundler"],
+      ["DEVNET_L1_AA_KIND", "dev"]
+    ])
+  })
+
   it("quotes values that need it and starts with a comment", () => {
     const text = envFile({ ...manifest, chains: { l1: { ...manifest.chains.l1!, modules: { m: { label: "a b" } } } } })
     assert.match(text, /^# Written by `devnet up` for "app"/)
