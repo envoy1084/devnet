@@ -20,6 +20,15 @@ describe("rpc routing", () => {
     assert.isUndefined(sentinelChain("http://devnet.invalid/ws/l1", "rpc"))
   })
 
+  it("names chains in the app environment like the env file does", () => {
+    const edges = defineDevnet({ id: "routing-edges", chains: { l2_: ethereum({ chainId: 4243 }) } })
+    assert.deepStrictEqual(devnetAppEnv(edges), {
+      DEVNET_L2_RPC_URL: "http://devnet.invalid/rpc/l2_",
+      DEVNET_L2_WS_URL: "ws://devnet.invalid/ws/l2_",
+      DEVNET_L2_CHAIN_ID: "4243"
+    })
+  })
+
   it("forwards a routed request to the worker's chain", async () => {
     await using devnet = await createDevnet(config, { handleSignals: false })
     const chains = { l1: { rpcUrl: devnet.l1.rpcUrl }, opChain: { rpcUrl: devnet.opChain.rpcUrl } }

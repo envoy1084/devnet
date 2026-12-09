@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
-import { envEntries, envFile, upperSnake } from "devnet/cli/internal/envFile"
+import { envEntries, envFile } from "devnet/cli/internal/envFile"
 import type * as Devnet from "devnet/effect/Devnet"
+import { upperSnake } from "devnet/effect/internal/names"
 
 const manifest: Devnet.Manifest = {
   format: 1,
@@ -37,6 +38,7 @@ describe("env file", () => {
     assert.strictEqual(upperSnake("opMainnet"), "OP_MAINNET")
     assert.strictEqual(upperSnake("aa-bundler"), "AA_BUNDLER")
     assert.strictEqual(upperSnake("l1"), "L1")
+    assert.strictEqual(upperSnake("_l2_"), "L2")
   })
 
   it("lists chains, module scalars and dev accounts, under the prefix", () => {

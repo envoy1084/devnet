@@ -5,14 +5,7 @@
  * @since 0.0.1
  */
 import type * as Devnet from "../../effect/Devnet.ts"
-
-/**
- * A name in upper snake case: `opMainnet` → `OP_MAINNET`, `aa-bundler` → `AA_BUNDLER`.
- *
- * @internal
- */
-export const upperSnake = (name: string): string =>
-  name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "").toUpperCase()
+import { upperSnake } from "../../effect/internal/names.ts"
 
 const scalar = (value: unknown): string | undefined => {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value)

@@ -19,7 +19,7 @@ import * as Path from "node:path"
 import type { PrivateKeyAccount } from "viem"
 
 import type * as Devnet from "../effect/Devnet.ts"
-import { resolveChainIds } from "../effect/internal/names.ts"
+import { resolveChainIds, upperSnake } from "../effect/internal/names.ts"
 import type { ChainNames, DevnetHandle } from "../effect/internal/surface.ts"
 import { makeTest } from "./internal/fixtures.ts"
 import { startHost } from "./internal/host.ts"
@@ -99,9 +99,6 @@ export const devnetGlobalSetup = (
       )
   })
 
-const variableName = (chain: string) =>
-  chain.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/[^A-Za-z0-9]+/g, "_").toUpperCase()
-
 /**
  * The environment for the dApp's dev server: per chain, sentinel RPC and WebSocket URLs that each test's browser
  * routes to its worker's chain, and the chain id (`DEVNET_<CHAIN>_RPC_URL`, `DEVNET_<CHAIN>_WS_URL`,
@@ -133,7 +130,7 @@ export const devnetAppEnv = (
   const ids = resolveChainIds(config.chains)
   const env: Record<string, string> = {}
   for (const chain of Object.keys(config.chains)) {
-    const name = `${prefix}_${variableName(chain)}`
+    const name = `${prefix}_${upperSnake(chain)}`
     const urls = sentinelUrls(chain)
     env[`${name}_RPC_URL`] = urls.http
     env[`${name}_WS_URL`] = urls.ws
