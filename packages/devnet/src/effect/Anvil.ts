@@ -118,7 +118,10 @@ export const defaults: {
  * @since 0.0.1
  */
 export interface Args {
-  /** The arguments, with fork URLs, headers and mnemonics kept `Redacted`. */
+  /**
+   * The arguments, with fork URLs, headers and mnemonics kept `Redacted` in devnet's logs, errors and pid files. anvil
+   * reads them only from its command line, so other users of the machine can see them in the process list.
+   */
   readonly args: ReadonlyArray<string | Redacted.Redacted<string>>
   readonly env: Readonly<Record<string, string | Redacted.Redacted<string>>>
   /** The secrets to keep out of anvil's logs. */
