@@ -15,11 +15,8 @@ concurrency:
 
 jobs:
   status:
-    # The version PR consumes the changesets; there is nothing to report.
-    if: >-
-      github.event.pull_request.user.login != 'github-actions[bot]' ||
-      github.event.pull_request.head.repo.full_name != github.repository ||
-      github.head_ref != 'changeset-release/main'
+    # Bot PRs (Dependabot, the version PR, which consumes the changesets) have nothing to report.
+    if: ${{ !endsWith(github.event.pull_request.user.login, '[bot]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

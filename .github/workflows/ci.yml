@@ -13,20 +13,17 @@ on:
 permissions:
   contents: read
 
+# One run per branch, PR or merge group: a newer push cancels the run it supersedes.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   static:
     name: Static
-    # GitHub does not run workflows on PRs the workflow token opens: the version PR is checked by
-    # dispatching CI on its branch, and again by the release before publishing.
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.user.login != 'github-actions[bot]' ||
-      github.event.pull_request.head.repo.full_name != github.repository ||
-      github.head_ref != 'changeset-release/main'
+    # Not on bot PRs (Dependabot, the release's version PR): a skipped job counts as passed for branch
+    # protection, and every other job needs this one. Run CI on a bot's branch by dispatching it.
+    if: github.event_name != 'pull_request' || !endsWith(github.event.pull_request.user.login, '[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -110,6 +107,7 @@ jobs:
 
   zizmor:
     name: Workflow audit
+    if: github.event_name != 'pull_request' || !endsWith(github.event.pull_request.user.login, '[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

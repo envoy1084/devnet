@@ -9,9 +9,10 @@ on:
 permissions:
   contents: read
 
+# A new dispatch on the same branch replaces the one still running.
 concurrency:
   group: extended-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   oldest-node:
