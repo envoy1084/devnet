@@ -83,7 +83,7 @@ jobs:
     needs: plan
     if: ${{ inputs.dry-run || needs.plan.outputs.mode == 'publish' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     outputs:
@@ -113,6 +113,12 @@ jobs:
           pnpm release:version
           git diff --stat
 
+      # `pnpm check` runs every test stage, which starts real anvil (and Alto and Rundler, which it
+      # downloads and verifies itself).
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
+          cache: false
       - run: pnpm check
       # Effect's publish build: stripInternal on, pure-call annotations, built declarations re-checked.
       - run: pnpm release:build
