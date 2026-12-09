@@ -1,11 +1,10 @@
 # The PR title becomes the squash commit: Conventional Commits with the types and scope format
-# commitlint accepts (commitlint.config.ts). pull_request_target runs this workflow from the base
-# branch for forks too; it never checks out or runs PR code.
+# commitlint accepts (commitlint.config.ts). Only the title is read through the API, which the
+# read-only token of fork and Dependabot PRs allows: nothing is checked out, installed or run.
 name: PR title
 
 on:
-  # Only the title is read: nothing is checked out, installed or run.
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review]
 
 permissions:
