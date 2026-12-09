@@ -21,7 +21,7 @@ import {
 import { handleOps, type Operation, structOf } from "./codec.ts"
 import type { EntryPoint } from "./entryPoints.ts"
 import { type BundlerRpcError, BundlerRpcError as RpcError, codes } from "./errors.ts"
-import { attempt, request } from "./node.ts"
+import { attempt } from "./node.ts"
 import { type HandleOpResult, simulateHandleOp, type StateOverride } from "./simulation.ts"
 
 /**
@@ -161,10 +161,10 @@ export const preVerificationGas = (
 const gasPriceOracle: Address = "0x420000000000000000000000000000000000000F"
 const oracleAbi = parseAbi(["function getL1Fee(bytes) view returns (uint256)"])
 
-// On OP Stack chains the bundle pays an L1 data fee; the op covers its share as gas at its fee per gas.
+// On OP Stack chains the bundle pays an L1 data fee; the op covers its share as gas at its fee per gas. Whether the
+// oracle exists is not cached: anvil's OP mode has no predeploy, so a test may set its code and a revert remove it.
+// A call to an address without code answers "0x": no fee.
 const l1FeeGas = Effect.fnUntraced(function*(client: Client, calldata: Hex, entryPoint: Address, feePerGas: bigint) {
-  const code = yield* request<Hex>(client, "eth_getCode", [gasPriceOracle, "latest"])
-  if (code === "0x") return BigInt(0)
   const serialized = serializeTransaction({ to: entryPoint, data: calldata, type: "eip1559", chainId: 1, nonce: 0 })
   const outcome = yield* attempt(client, "eth_call", [
     {
@@ -173,7 +173,7 @@ const l1FeeGas = Effect.fnUntraced(function*(client: Client, calldata: Hex, entr
     },
     "latest"
   ])
-  if (outcome.status !== "success") return BigInt(0)
+  if (outcome.status !== "success" || outcome.data === "0x") return BigInt(0)
   const fee = hexToBigInt(outcome.data)
   const price = feePerGas > BigInt(0) ? feePerGas : BigInt(1)
   return fee / price + (fee % price === BigInt(0) ? BigInt(0) : BigInt(1))
