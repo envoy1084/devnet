@@ -336,7 +336,9 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
         const result = yield* runCached(setupModules, run, {
           fingerprint: { chain: canonicalChain(declaration, handle.chainId), accounts: devnet.options.accounts },
           anvil: chains.get(name)!.anvil,
-          cacheable: !Source.isFork(source) || source.blockNumber !== undefined
+          // A fork is pinned by a non-negative block or a transaction; a negative block counts back from the moving head.
+          cacheable: !Source.isFork(source) || source.transactionHash !== undefined ||
+            (source.blockNumber !== undefined && source.blockNumber >= BigInt(0))
         })
         setupEntries.set(name, result.entries)
         loaded.set(name, result.loaded)
