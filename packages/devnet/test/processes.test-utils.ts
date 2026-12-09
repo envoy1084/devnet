@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as Backend from "devnet/effect/Backend"
 import * as Binary from "devnet/effect/Binary"
 import * as ProcessLaunch from "devnet/effect/internal/processLaunch"
+import * as ProcessRegistry from "devnet/effect/internal/processRegistry"
 import * as Logs from "devnet/effect/Logs"
 import * as Ports from "devnet/effect/Ports"
 import * as Readiness from "devnet/effect/Readiness"
@@ -157,15 +158,8 @@ export const fixtureSpec = Effect.fnUntraced(function*(
   return spec
 })
 
-/** Whether a process is running, checked once after the event that decides it. */
-export const isAlive = (pid: number): boolean => {
-  try {
-    globalThis.process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
+/** Whether a process is running (one under another user counts), checked once after the event that decides it. */
+export const isAlive: (pid: number) => boolean = ProcessRegistry.exists
 
 /** The services `liveServices` provides. */
 export type LiveServices =
