@@ -109,6 +109,17 @@ describe("DevBundler mempool", () => {
             assert.deepStrictEqual(yield* bundler.dumpMempool(), [])
           })))
 
+      it.effect("refuses an op whose nonce the chain already used as the EntryPoint does (AA25, -32500)", () =>
+        withBundler({ bundling: "immediate" }, (bundler, l1) =>
+          Effect.gen(function*() {
+            const [account] = yield* accounts(l1, 1)
+            yield* send(bundler, marker(account!, BigInt(0)))
+            const stale = yield* Effect.flip(send(bundler, marker(account!, BigInt(0))))
+
+            assert.strictEqual(codeOf(stale), -32500)
+            assert.include(stale.message, "AA25")
+          })))
+
       it.effect("bundles one sender's ops on different nonce keys together", () =>
         withBundler({ bundling: "manual" }, (bundler, l1) =>
           Effect.gen(function*() {

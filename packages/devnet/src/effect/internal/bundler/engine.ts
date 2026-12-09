@@ -20,7 +20,6 @@ import {
 } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
-import * as DevnetError from "../../DevnetError.ts"
 import type * as Isolation from "../../Isolation.ts"
 import { bundleCalldata } from "./aggregation.ts"
 import { filterBundle } from "./bundle.ts"
@@ -29,7 +28,13 @@ import { byAddress, type EntryPoint } from "./entryPoints.ts"
 import { makeCompliance } from "./erc7562/admission.ts"
 import { type Checked, checkValidation, type Compliance } from "./erc7562/check.ts"
 import type { Limits } from "./erc7562/reputation.ts"
-import { type BundlerRpcError, BundlerRpcError as RpcError, codes, invalidParams } from "./errors.ts"
+import {
+  type BundlerRpcError,
+  BundlerRpcError as RpcError,
+  codes,
+  failedOp as rejection,
+  invalidParams
+} from "./errors.ts"
 import { estimate } from "./estimation.ts"
 import { executorKeys, makePool, type Pool, sendBundle } from "./executors.ts"
 import { byHash, receipt } from "./lookup.ts"
@@ -95,13 +100,6 @@ export interface Engine {
 
 const pausePermits = 1_000_000
 
-const isolationFailed = (operation: "Snapshot" | "Revert", detail: string) =>
-  new DevnetError.DevnetError({
-    module: "DevBundler",
-    method: "participant",
-    reason: new DevnetError.IsolationFailed({ participant: "bundler", operation, detail } as never)
-  })
-
 /** @internal */
 export const make = Effect.fnUntraced(function*(config: Config) {
   const { client } = config
@@ -109,9 +107,11 @@ export const make = Effect.fnUntraced(function*(config: Config) {
   const pools = new Map<string, Pool>()
   for (const entryPoint of config.entryPoints) {
     const accounts = executorKeys(entryPoint.version, config.executors)
-    for (const account of accounts) {
-      yield* request(client, "anvil_setBalance", [account.address, numberToHex(BigInt(10) ** BigInt(21))])
-    }
+    yield* Effect.forEach(
+      accounts,
+      (account) => request(client, "anvil_setBalance", [account.address, numberToHex(BigInt(10) ** BigInt(21))]),
+      { concurrency: "unbounded", discard: true }
+    )
     pools.set(entryPoint.address, yield* makePool(accounts))
   }
   const poolOf = (entryPoint: EntryPoint) => pools.get(entryPoint.address)!
@@ -172,6 +172,8 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     poolOf(entryPoint).withExecutor(Effect.fnUntraced(function*(executor) {
       const hashes: Array<Hash> = []
       for (;;) {
+        const queued = (yield* Ref.get(state)).entries.some((entry) => entry.entryPoint.address === entryPoint.address)
+        if (!queued) return hashes
         const now = (yield* pendingBlock(client)).timestamp
         const next = nextBundle(yield* Ref.get(state), entryPoint, now, config.maxBundleSize)
         const { expired } = next
@@ -265,11 +267,10 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     const before = queued.filter((entry) => nonceOf(entry.op).sequence < nonceOf(op).sequence)
     const { sequence } = nonceOf(op)
     if (replaced === undefined && sequence !== next + BigInt(before.length)) {
-      return yield* invalidParams(
-        sequence < next
-          ? "AA25 invalid account nonce"
-          : `nonce gap: expected sequence ${next + BigInt(before.length)}`
-      )
+      // ERC-7769: an AA2x failure is the EntryPoint's rejection (-32500); a gap in the queue is the caller's (-32602).
+      return yield* sequence < next
+        ? rejection("AA25 invalid account nonce")
+        : invalidParams(`nonce gap: expected sequence ${next + BigInt(before.length)}`)
     }
     if (before.length > 0 && entryPoint.version === "0.6") {
       return yield* invalidParams(
@@ -464,7 +465,7 @@ export const make = Effect.fnUntraced(function*(config: Config) {
     identifier: `bundler/${config.chain}`,
     kind: "bundler",
     chains: [config.chain],
-    snapshot: Ref.get(state).pipe(Effect.mapError(() => isolationFailed("Snapshot", "unreachable"))),
+    snapshot: Ref.get(state),
     revert: (token) => Ref.set(state, token as State),
     quiesce: Effect.asVoid(
       Effect.acquireRelease(pause.take(pausePermits), () => pause.release(pausePermits))
