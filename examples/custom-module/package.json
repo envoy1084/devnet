@@ -10,9 +10,7 @@
     "test": "pnpm state:build && pnpm state:check && DEVNET_CACHE=frozen vitest run"
   },
   "dependencies": {
-    "@effect/platform-node": "4.2.0",
     "devnet": "workspace:*",
-    "effect": "catalog:",
     "viem": "catalog:"
   },
   "devDependencies": {

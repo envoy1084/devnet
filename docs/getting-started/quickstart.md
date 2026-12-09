@@ -18,7 +18,7 @@ mkdir devnet-quickstart
 cd devnet-quickstart
 pnpm init
 pnpm pkg set type=module
-pnpm add -D devnet effect @effect/platform-node viem vitest
+pnpm add -D devnet viem vitest
 ```
 
 Check that devnet finds Node and anvil:

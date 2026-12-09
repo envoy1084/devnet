@@ -43,13 +43,14 @@ console.log(await devnet.op.client.getBalance({ address: "0x00000000000000000000
 ## Install
 
 ```sh
-pnpm add -D devnet viem effect @effect/platform-node
+pnpm add -D devnet viem
 foundryup --install v1.10.1
 npx devnet doctor
 ```
 
-devnet needs Node 22.19 or later (the examples use `await using`, which needs Node 24) and anvil 1.10.1. `viem`,
-`effect` and `@effect/platform-node` are peer dependencies; `vitest`, `@effect/vitest`, `@playwright/test` and
+devnet needs Node 22.19 or later (the examples use `await using`, which needs Node 24) and anvil 1.10.1. `viem` is
+its one required peer; Effect comes with devnet, so the Promise API needs nothing else. Effect users install `effect`
+themselves within `^4.2.0`, so both share one copy. `vitest`, `@effect/vitest`, `@playwright/test` and
 `permissionless` are optional peers for the features that use them, and Alto needs `@pimlico/alto` installed next to
 devnet. See [Installation](https://github.com/envoy1084/devnet/blob/main/docs/getting-started/installation.md).
 

@@ -46,7 +46,8 @@ console.log("chain id:", devnet.l1.chainId)
 ```
 
 With Effect, [`Devnet.layer`](../reference/effect/Devnet.md#layer) is a layer that starts the devnet, and the program
-reads the chain from its service:
+reads the chain from its service. Effect comes with devnet; install `effect` and `@effect/platform-node` yourself, within
+`^4.2.0`, when your code imports them, so both share one copy:
 
 ```ts
 // main-effect.ts

@@ -8,10 +8,8 @@
     "test": "playwright test"
   },
   "dependencies": {
-    "@effect/platform-node": "4.2.0",
     "@wagmi/core": "3.6.10",
     "devnet": "workspace:*",
-    "effect": "catalog:",
     "viem": "catalog:"
   },
   "devDependencies": {

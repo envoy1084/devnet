@@ -39,33 +39,39 @@ tested with 1.10.1.
 
 ## Install devnet
 
-Install devnet with its three required peers: `effect`, `@effect/platform-node` and `viem`.
+Install devnet with viem, its one required peer:
 
 ```sh
-pnpm add -D devnet effect @effect/platform-node viem
+pnpm add -D devnet viem
 ```
 
 With another package manager:
 
 ```sh
-npm install --save-dev devnet effect @effect/platform-node viem
-yarn add --dev devnet effect @effect/platform-node viem
-bun add --dev devnet effect @effect/platform-node viem
+npm install --save-dev devnet viem
+yarn add --dev devnet viem
+bun add --dev devnet viem
+```
+
+devnet runs on [Effect](https://effect.website), which comes with it as a dependency: the Promise API needs nothing
+else. If you use the Effect API (`devnet/effect`), install `effect` yourself, and `@effect/platform-node` when your code
+imports it, at versions in devnet's range (`^4.2.0`), so your code and devnet share one copy:
+
+```sh
+pnpm add effect@^4.2.0 @effect/platform-node@^4.2.0
 ```
 
 ## Add the optional peers you need
 
 The optional peers enable one integration each. Install only the ones you use.
 
-| Peer                    | Version           | Required | What it enables                                                           |
-| ----------------------- | ----------------- | -------- | ------------------------------------------------------------------------- |
-| `effect`                | `^4.2.0`          | yes      | The core devnet runs on, and the `devnet/effect` API                      |
-| `@effect/platform-node` | `^4.2.0`          | yes      | Processes, files and HTTP on Node                                         |
-| `viem`                  | `>=2.58.4 <3.0.0` | yes      | The clients, transports and chains every handle gives you                 |
-| `vitest`                | `^5.1.0`          | no       | `devnet/vitest` and the `devnet/vitest/plugin` plugin                     |
-| `@effect/vitest`        | `^4.2.0`          | no       | `devnet/vitest/effect`, for tests written as effects                      |
-| `@playwright/test`      | `>=1.50.0 <2.0.0` | no       | `devnet/playwright`: dApp tests with an injected wallet                   |
-| `permissionless`        | `^0.5.2`          | no       | Kernel and Safe accounts in the `aa` module (`PackageMissing` without it) |
+| Peer               | Version           | Required | What it enables                                                           |
+| ------------------ | ----------------- | -------- | ------------------------------------------------------------------------- |
+| `viem`             | `>=2.58.4 <3.0.0` | yes      | The clients, transports and chains every handle gives you                 |
+| `vitest`           | `^5.1.0`          | no       | `devnet/vitest` and the `devnet/vitest/plugin` plugin                     |
+| `@effect/vitest`   | `^4.2.0`          | no       | `devnet/vitest/effect`, for tests written as effects                      |
+| `@playwright/test` | `>=1.50.0 <2.0.0` | no       | `devnet/playwright`: dApp tests with an injected wallet                   |
+| `permissionless`   | `^0.5.2`          | no       | Kernel and Safe accounts in the `aa` module (`PackageMissing` without it) |
 
 For example, a Vitest suite needs `vitest` as well:
 
@@ -93,10 +99,8 @@ anvil                  ok      1.10.1 at /Users/you/.foundry/versions/foundry-rs
 ports                  ok      bound 127.0.0.1:61180
 temp directory         ok      /var/folders/4x/T
 cache directory        ok      /Users/you/project/.devnet/cache
-@effect/platform-node  ok      4.2.0
 @effect/vitest         ok      not installed (optional)
 @playwright/test       ok      not installed (optional)
-effect                 ok      4.2.0
 permissionless         ok      not installed (optional)
 viem                   ok      2.58.10
 vitest                 ok      5.1.2

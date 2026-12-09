@@ -22,10 +22,8 @@ anvil                  ok      1.10.1 at /Users/you/.foundry/versions/foundry-rs
 ports                  ok      bound 127.0.0.1:57878
 temp directory         ok      /var/folders/4x/d_1q9wsj6md579kk5_hspqlc0000gn/T
 cache directory        ok      /Users/you/app/.devnet/cache
-@effect/platform-node  ok      4.2.0
 @effect/vitest         ok      4.2.0
 @playwright/test       ok      1.65.2
-effect                 ok      4.2.0
 permissionless         ok      0.5.2
 viem                   ok      2.58.10
 vitest                 ok      5.1.2
