@@ -68,6 +68,14 @@ describe("Anvil", () => {
       assert.include(anvil.argv, "ethereum:bpo2")
     }).pipe(Effect.scoped, Effect.provide(services)))
 
+  it.live("start serves every host on one port", () =>
+    Effect.gen(function*() {
+      const anvil = yield* Anvil.start(yield* chain({ options: { server: { host: ["127.0.0.1", "::1"] } } }))
+      const port = new URL(anvil.rpcUrl).port
+
+      assert.strictEqual(yield* rpc(`http://[::1]:${port}`, "eth_chainId"), "0x7a69")
+    }).pipe(Effect.scoped, Effect.provide(services)))
+
   it.live("accounts come from the accounts file, also with a random mnemonic", () =>
     Effect.gen(function*() {
       const anvil = yield* Anvil.start(

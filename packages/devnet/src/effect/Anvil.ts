@@ -35,6 +35,7 @@ import * as AnvilArgs from "./internal/anvilArgs.ts"
 import { fromHelp } from "./internal/anvilCapabilities.ts"
 import * as AnvilNode from "./internal/anvilNode.ts"
 import { proxiedSource } from "./internal/forkProxy.ts"
+import * as Ports from "./Ports.ts"
 import * as Readiness from "./Readiness.ts"
 import * as Redaction from "./Redaction.ts"
 import type * as Source from "./Source.ts"
@@ -299,6 +300,20 @@ export const probe: (binary: Binary.Resolved) => Effect.Effect<Capabilities, Dev
     return capabilities
   })
 
+// With port 0 anvil binds every `--host` address to a port of its own and reports only the first, so a chain that
+// listens on several addresses gets one free port shared by all of them.
+const withSharedPort = Effect.fnUntraced(function*(server: AnvilOptions["server"]) {
+  const hosts = typeof server?.host === "string" ? [server.host] : server?.host ?? []
+  if (hosts.length < 2 || (server?.port ?? 0) !== 0) return server
+  const port = yield* Effect.gen(function*() {
+    const ports = yield* Ports.Ports
+    const port = yield* ports.allocate({ host: hosts[0] })
+    yield* Effect.forEach(hosts.slice(1), (host) => ports.check(port, { host }), { discard: true })
+    return port
+  }).pipe(Effect.retry({ times: 4 }), Effect.provide(Ports.layer))
+  return { ...server, port }
+})
+
 const prepare = Effect.fnUntraced(function*(config: Config, args: Args) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -434,7 +449,8 @@ export const start: (config: Config, options?: { readonly binary?: string | unde
   // A local anvil forks through a loopback proxy that holds the upstream URL and headers, so they stay off its
   // command line; a container's anvil cannot reach this host's loopback.
   const source = backend.kind === "process" ? yield* proxiedSource(config.source) : config.source
-  const { args, spec } = yield* toSpec({ ...config, source }, capabilities)
+  const server = backend.kind === "process" ? yield* withSharedPort(config.options.server) : config.options.server
+  const { args, spec } = yield* toSpec({ ...config, source, options: { ...config.options, server } }, capabilities)
   const timeout = config.source._tag === "Fork" ? yield* ForkStartupTimeout : yield* StartupTimeout
 
   const node = yield* backend.start(spec).pipe(
