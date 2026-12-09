@@ -127,6 +127,18 @@ interface AaBundler {
     userOperation: UserOperation,
     options: { readonly entryPoint: Address }
   ) => Effect.Effect<DevBundler.ValidationReport, DevnetError.DevnetError>
+  readonly setBundling: (mode: DevBundler.Bundling) => Effect.Effect<void, DevnetError.DevnetError>
+  readonly clear: Effect.Effect<void, DevnetError.DevnetError>
+  readonly dumpMempool: (entryPoint?: Address) => Effect.Effect<ReadonlyArray<unknown>, DevnetError.DevnetError>
+  readonly reputation: {
+    readonly dump: (
+      entryPoint?: Address
+    ) => Effect.Effect<ReadonlyArray<DevBundler.ReputationEntry>, DevnetError.DevnetError>
+    readonly set: (
+      entries: ReadonlyArray<Omit<DevBundler.ReputationEntry, "status">>,
+      entryPoint?: Address
+    ) => Effect.Effect<void, DevnetError.DevnetError>
+  }
   readonly client: <account extends SmartAccount | undefined = undefined>(
     options?: {
       readonly account?: account | undefined
@@ -143,6 +155,10 @@ interface AaBundler {
 - `flush`: Bundles every eligible queued operation now (nothing to do in `immediate` mode).
 - `validate`: Full ERC-7562 validation of an operation without sending it (the dev bundler only; others fail `Unsupported`):
   see `DevBundler.validate`.
+- `setBundling`: Switches when the bundler bundles: each operation at once, as they arrive, or on `flush`.
+- `clear`: Drops every queued operation and the reputation the bundler kept (`debug_bundler_clearState`).
+- `dumpMempool`: The queued operations of an EntryPoint, the first served by default.
+- `reputation`: The bundler's ERC-7562 reputation of the entities it saw, per EntryPoint (the first served by default).
 - `client`: A viem bundler client on the chain's client and `transport`, polling every 50 ms. With `sponsor`, the mock
   paymaster pays: `true` under the first policy, `{ policy }` under a named one, `{ token }` in an ERC-20 token.
   With `bundleOnReceipt`, the first receipt request for an operation flushes the bundler first, so `manual` and
@@ -155,8 +171,21 @@ Since 0.0.1. Stability: unstable.
 The bundler `aa` started on a chain (Promise form).
 
 ```ts
-interface AaBundlerPromise extends Omit<AaBundler, "flush" | "validate"> {
+interface AaBundlerPromise
+  extends Omit<AaBundler, "flush" | "validate" | "setBundling" | "clear" | "dumpMempool" | "reputation">
+{
   readonly flush: (options?: { readonly signal?: AbortSignal | undefined }) => Promise<void>
+  readonly setBundling: (mode: DevBundler.Bundling, options?: CallOptions) => Promise<void>
+  readonly clear: (options?: CallOptions) => Promise<void>
+  readonly dumpMempool: (entryPoint?: Address, options?: CallOptions) => Promise<ReadonlyArray<unknown>>
+  readonly reputation: {
+    readonly dump: (entryPoint?: Address, options?: CallOptions) => Promise<ReadonlyArray<DevBundler.ReputationEntry>>
+    readonly set: (
+      entries: ReadonlyArray<Omit<DevBundler.ReputationEntry, "status">>,
+      entryPoint?: Address,
+      options?: CallOptions
+    ) => Promise<void>
+  }
   readonly validate: (
     userOperation: UserOperation,
     options: { readonly entryPoint: Address; readonly signal?: AbortSignal | undefined }

@@ -173,8 +173,8 @@ interface Args {
 
 **Members**
 
-- `args`: The arguments, with fork URLs, headers and mnemonics kept `Redacted` in devnet's logs, errors and pid files. anvil
-  reads them only from its command line, so other users of the machine can see them in the process list.
+- `args`: The arguments, with fork URLs, headers and mnemonics kept `Redacted` in devnet's logs, errors and pid files. A local
+  anvil forks through a loopback proxy (`Anvil.start`), so an upstream's URL and headers never reach its command line.
 - `redaction`: The secrets to keep out of anvil's logs.
 - `files`: Files to write before the start, such as a genesis given as an object.
 - `decompress`: `.json.gz` states to decompress before the start; anvil reads plain JSON only.

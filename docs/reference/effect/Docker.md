@@ -70,7 +70,8 @@ scope closes.
 
 On Docker Desktop, OrbStack, Colima and Rancher Desktop the host becomes `host.docker.internal`. On a Linux
 engine, where that name reaches the bridge gateway and a loopback server is not listening, devnet relays a free
-port of the gateway address to the server's port for as long as the scope lives.
+port of the gateway address to the server's port for as long as the scope lives, for containers on the bridge network
+or on a network this devnet created only.
 
 ```ts
 declare function fromContainers(url: string): Effect.Effect<string, DevnetError.DevnetError, Docker | Scope.Scope>
