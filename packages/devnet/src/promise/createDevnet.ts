@@ -7,6 +7,7 @@
 import * as Layer from "effect/Layer"
 
 import * as Devnet from "../effect/Devnet.ts"
+import type * as Docker from "../effect/Docker.ts"
 import type * as Surface from "../effect/internal/surface.ts"
 import type { DevnetTypeError } from "../effect/internal/typeError.ts"
 import { open, type OpenOptions } from "./internal/open.ts"
@@ -31,6 +32,9 @@ export type DevnetHandle<D> = Surface.DevnetHandle<D>
  */
 export interface CreateDevnetOptions extends OpenOptions {}
 
+// Docker too: `createDevnet` starts a devnet that needs it (`needsDocker`) on the Docker platform.
+type Provided = NodePlatform | Docker.Docker
+
 /**
  * Rejects, at the declaration, a devnet whose modules need services `createDevnet` cannot provide.
  *
@@ -38,7 +42,9 @@ export interface CreateDevnetOptions extends OpenOptions {}
  * @category models
  * @since 0.0.1
  */
-export type NoRequirements<D> = [Exclude<Devnet.Requirements<D>, NodePlatform>] extends [never] ? unknown
+// Naming Docker (experimental) is how this unstable check accepts its devnets; it exposes no Docker API to callers.
+// @effect-diagnostics-next-line apiStabilityLeak:off
+export type NoRequirements<D> = [Exclude<Devnet.Requirements<D>, Provided>] extends [never] ? unknown
   : DevnetTypeError<
     "devnet: this devnet's modules need services createDevnet cannot provide; start it with Devnet.layer from devnet/effect"
   >
