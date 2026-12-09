@@ -41,6 +41,8 @@ jobs:
       - run: pnpm circular
       - run: pnpm docs:check
       - run: pnpm docs:reference --check
+      # Every TypeScript block of docs/ and the package README type-checks.
+      - run: pnpm docs:snippets
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.10.1
