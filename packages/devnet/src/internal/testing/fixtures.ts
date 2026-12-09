@@ -238,8 +238,8 @@ export const makeTest = (config: Devnet.Devnet.Any, options: FixtureOptions, mod
         if (task.concurrent === true || worker.leased) {
           throw unsupported(
             "concurrent tests on one devnet",
-            "a devnet slot, whose tests run one at a time; remove test.concurrent, or use isolation \"none\" " +
-              "with your own locking"
+            "a devnet slot, whose tests run one at a time; remove test.concurrent (parallelism comes from more " +
+              "workers, each with a slot of its own)"
           )
         }
         // The test's calls end with the test (a timeout aborts `signal`); the revert after it must not.
