@@ -73,7 +73,7 @@ export const remoteBundler = (
   transport: http(entry.bundler, { retryCount: 0 }),
   entryPoints,
   flush: Effect.asVoid(call(`${entry.base}/aa`, "aa_flush", [])),
-  // The main process resyncs its bundler when the slot reverts.
+  // The main process resyncs its bundler after a revert, before the next request reaches it.
   resync: Effect.void,
   url: entry.bundler
 })

@@ -14,7 +14,7 @@ import * as Fs from "node:fs"
 import * as Os from "node:os"
 import * as Path from "node:path"
 import { pathToFileURL } from "node:url"
-import { custom, http, keccak256, parseEther, toHex } from "viem"
+import { http, keccak256, parseEther, toHex } from "viem"
 import { getUserOperationHash } from "viem/account-abstraction"
 import { privateKeyToAccount } from "viem/accounts"
 
@@ -191,10 +191,6 @@ export const start = (
     const instances = yield* Effect.forEach(input.entryPoints, (entryPoint) => startInstance(context, entryPoint), {
       concurrency: "unbounded"
     })
-    const url = yield* serveRouter(
-      instances.map((instance) => ({ entryPoint: instance.entryPoint.address, url: instance.url }))
-    )
-
     const resync = Effect.suspend(() => {
       const mode = options.onRevert ?? "reset"
       const work = mode === "reset"
@@ -215,16 +211,13 @@ export const start = (
       )
     })
 
-    // A revert resyncs only a bundler a test used, and only before its next use (see `resyncGate`).
+    // A revert resyncs only a bundler a test used, and only before its next use (see `resyncGate`), whoever uses it:
+    // the router passes every request through the gate.
     const gate = yield* makeResyncGate(resync)
-    const inner = http(url, { retryCount: 0 })({ retryCount: 0 })
-    const transport = custom({
-      request: async (args) => {
-        await Effect.runPromise(gate.ready)
-        gate.touch()
-        return inner.request(args)
-      }
-    })
+    const url = yield* serveRouter(
+      instances.map((instance) => ({ entryPoint: instance.entryPoint.address, url: instance.url })),
+      gate
+    )
 
     const flushOne = Effect.fnUntraced(function*(instance: Instance) {
       const pending =
@@ -273,7 +266,7 @@ export const start = (
     }
 
     return {
-      transport,
+      transport: http(url, { retryCount: 0 }),
       entryPoints: input.entryPoints,
       flush,
       resync: gate.ready,

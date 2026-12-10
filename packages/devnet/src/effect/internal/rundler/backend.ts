@@ -12,7 +12,7 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schedule from "effect/Schedule"
 import * as Scope from "effect/Scope"
-import { custom, http, keccak256, parseEther, toHex } from "viem"
+import { http, keccak256, parseEther, toHex } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 
 import * as Binary from "../../Binary.ts"
@@ -164,10 +164,6 @@ export const start = (
     const instances = yield* Effect.forEach(input.entryPoints, (entryPoint) => startInstance(context, entryPoint), {
       concurrency: "unbounded"
     })
-    const url = yield* serveRouter(
-      instances.map((instance) => ({ entryPoint: instance.entryPoint.address, url: instance.url }))
-    )
-
     const resync = Effect.suspend(() => {
       const mode = options.onRevert ?? "restart"
       const work = mode === "clear"
@@ -195,16 +191,13 @@ export const start = (
 
     // `sendBundleNow` returns once the bundle is mined; on a chain that does not mine by itself, mine it once the
     // bundle is in the pool. An empty pool is skipped: Rundler would retry for seconds and return nothing.
-    // A revert resyncs only a bundler a test used, and only before its next use (see `resyncGate`).
+    // A revert resyncs only a bundler a test used, and only before its next use (see `resyncGate`), whoever uses it:
+    // the router passes every request through the gate.
     const gate = yield* makeResyncGate(resync)
-    const inner = http(url, { retryCount: 0 })({ retryCount: 0 })
-    const transport = custom({
-      request: async (args) => {
-        await Effect.runPromise(gate.ready)
-        gate.touch()
-        return inner.request(args)
-      }
-    })
+    const url = yield* serveRouter(
+      instances.map((instance) => ({ entryPoint: instance.entryPoint.address, url: instance.url })),
+      gate
+    )
 
     const flushOne = Effect.fnUntraced(function*(instance: Instance) {
       const pending =
@@ -247,7 +240,7 @@ export const start = (
     }
 
     return {
-      transport,
+      transport: http(url, { retryCount: 0 }),
       entryPoints: input.entryPoints,
       flush,
       resync: gate.ready,

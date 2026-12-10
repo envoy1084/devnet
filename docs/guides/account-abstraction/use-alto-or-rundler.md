@@ -90,7 +90,8 @@ flushes first.
 
 A real bundler keeps its own state, which a devnet revert does not rewind. devnet resyncs a bundler a test used before
 its next use, after the chains have reverted, so the same operation lands again and no receipt outlives its
-operation. A bundler nobody used is left alone.
+operation. A bundler nobody used is left alone. The resync runs before the first request that reaches the bundler's URL,
+whether it comes from the devnet's process, a Vitest worker or a client of your own.
 
 | Bundler     | `onRevert` default | Other choice                       |
 | ----------- | ------------------ | ---------------------------------- |
