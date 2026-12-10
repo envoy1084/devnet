@@ -6,6 +6,7 @@ import * as Sidecar from "devnet/effect/Sidecar"
 import { aa, alto } from "devnet/modules/aa"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import * as Stream from "effect/Stream"
 import { execFileSync } from "node:child_process"
 import * as Fs from "node:fs"
 import { http, parseEther } from "viem"
@@ -55,6 +56,19 @@ describe("Alto backend", () => {
             configFiles.map((file) => Fs.statSync(file).mode & 0o777),
             configFiles.map(() => 0o600)
           )
+        }))
+
+      it.effect("merges each Alto's log lines into the devnet's logs, under the chain", () =>
+        Effect.gen(function*() {
+          const handle = yield* Devnet.tag(WithAlto)
+
+          const [line] = yield* handle.logs.pipe(
+            Stream.filter((line) => line.source === "alto-0.8"),
+            Stream.take(1),
+            Stream.runCollect
+          )
+
+          assert.strictEqual(line?.chain, "l1")
         }))
 
       it.effect("flushes two queued operations and returns once both have receipts", () =>
