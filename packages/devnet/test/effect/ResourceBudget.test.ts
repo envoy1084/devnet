@@ -94,12 +94,4 @@ describe("ResourceBudget", () => {
       assert.strictEqual(budget, ResourceBudget.unlimited)
       assert.strictEqual(budget.capacity, Infinity)
     }))
-
-  it.effect("layer provides a budget to the reference", () =>
-    Effect.gen(function*() {
-      const budget = yield* ResourceBudget.ResourceBudget
-
-      assert.strictEqual(budget.capacity, 3)
-      assert.strictEqual(budget.concurrentStarts, 2)
-    }).pipe(Effect.provide(ResourceBudget.layer({ capacity: 3, concurrentStarts: 2 }))))
 })

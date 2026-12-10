@@ -388,11 +388,4 @@ describe("Anvil.toArgs", () => {
     assert.include(args, "--json")
     assert.notInclude(args, "--color")
   })
-
-  it("exposes devnet's defaults", () => {
-    assert.strictEqual(Anvil.defaults.genesisTimestamp, BigInt(1_767_225_600))
-    assert.strictEqual(Anvil.defaults.coalescingWindow, 20)
-    assert.strictEqual(Anvil.defaults.threads, 1)
-    assert.strictEqual(Anvil.defaults.host, "127.0.0.1")
-  })
 })

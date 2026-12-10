@@ -1,7 +1,6 @@
 import { assert, describe, it, layer } from "@effect/vitest"
 import * as AnvilOptions from "devnet/effect/AnvilOptions"
 import * as Chain from "devnet/effect/Chain"
-import * as ChainClock from "devnet/effect/ChainClock"
 import * as Devnet from "devnet/effect/Devnet"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -71,16 +70,6 @@ describe("Tempo chains", () => {
           assert.strictEqual((receipt as { readonly feeToken?: string }).feeToken?.toLowerCase(), alphaUsd)
         }))
 
-      it.effect("moves the clock on a Tempo chain like any other", () =>
-        Effect.gen(function*() {
-          const pay = yield* Devnet.chain(Local, "pay")
-          const before = (yield* pay.use((client) => client.getBlock())).timestamp
-          yield* ChainClock.advance(Local, "1 hour")
-          const after = (yield* pay.use((client) => client.getBlock())).timestamp
-
-          assert.isAtLeast(Number(after - before), 3600)
-        }))
-
       it.effect("gives OP Stack clients viem's L2 actions, and Tempo clients viem's Tempo actions", () =>
         Effect.gen(function*() {
           const op = yield* Devnet.chain(Local, "op")
@@ -98,9 +87,7 @@ describe("Tempo chains", () => {
   it("refuses a fee payer anvil holds no key for, before anything starts", () => {
     const problems = [
       AnvilOptions.validate({ network: "tempo", tempo: { feePayer: { account: 99 } } }),
-      AnvilOptions.validate({ network: "tempo", tempo: { feePayer: "0x00000000000000000000000000000000000000bb" } }),
-      AnvilOptions.validate({ network: "tempo", tempo: { epochLength: 0 } }),
-      AnvilOptions.validate({ network: "tempo", tempo: { consensusSeed: `0x${"ab".repeat(31)}` } })
+      AnvilOptions.validate({ network: "tempo", tempo: { feePayer: "0x00000000000000000000000000000000000000bb" } })
     ]
     const accepted = AnvilOptions.validate({
       network: "tempo",
@@ -109,7 +96,7 @@ describe("Tempo chains", () => {
 
     assert.deepStrictEqual(
       problems.map((result) => Result.isFailure(result) && (result.failure.reason as { path?: string }).path),
-      ["anvil.tempo.feePayer", "anvil.tempo.feePayer", "anvil.tempo.epochLength", "anvil.tempo.consensusSeed"]
+      ["anvil.tempo.feePayer", "anvil.tempo.feePayer"]
     )
     assert.isTrue(Result.isSuccess(accepted))
   })

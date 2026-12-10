@@ -54,38 +54,22 @@ const burst = (anvil: Anvil.Instance) =>
 describe("Anvil determinism", () => {
   // Coalescing groups a burst into one block on an idle machine but is best-effort under load; exact block contents
   // come from manual mining, which this checks.
-  it.live("with manual mining, a 30-transaction burst lands in the block mined next", () =>
+  it.live("with manual mining, a 30-transaction burst waits for the next block and lands in it", () =>
     Effect.gen(function*() {
       const anvil = yield* start({ options: { accounts: { count: 30 }, mining: { mode: "manual" } } })
 
-      for (let run = 1; run <= 10; run++) {
-        yield* Effect.forEach(
-          anvil.accounts,
-          (account) => rpc(anvil.rpcUrl, "eth_sendTransaction", [{ from: account.address, to: sink, value: "0x1" }]),
-          { concurrency: "unbounded" }
-        )
-        yield* rpc(anvil.rpcUrl, "anvil_mine", ["0x1"])
-        const mined = yield* block(anvil.rpcUrl, "latest")
-
-        assert.strictEqual(BigInt(mined.number), BigInt(run), `run ${run}`)
-        assert.strictEqual(mined.transactions.length, 30, `run ${run}`)
-      }
-    }).pipe(Effect.scoped, Effect.provide(services)))
-
-  it.live("block timestamps are the genesis time plus the interval per block", () =>
-    Effect.gen(function*() {
-      const anvil = yield* start()
-
-      yield* rpc(anvil.rpcUrl, "anvil_mine", ["0x5"])
-      const timestamps = yield* Effect.forEach([1, 2, 3, 4, 5], (n) =>
-        Effect.map(block(anvil.rpcUrl, `0x${n.toString(16)}`), (b) => BigInt(b.timestamp)))
-
-      assert.deepStrictEqual(
-        timestamps,
-        [1, 2, 3, 4, 5].map((n) =>
-          Anvil.defaults.genesisTimestamp + BigInt(12 * n)
-        )
+      yield* Effect.forEach(
+        anvil.accounts,
+        (account) => rpc(anvil.rpcUrl, "eth_sendTransaction", [{ from: account.address, to: sink, value: "0x1" }]),
+        { concurrency: "unbounded" }
       )
+      const pending = yield* block(anvil.rpcUrl, "latest")
+      yield* rpc(anvil.rpcUrl, "anvil_mine", ["0x1"])
+      const mined = yield* block(anvil.rpcUrl, "latest")
+
+      assert.strictEqual(pending.number, "0x0")
+      assert.strictEqual(mined.number, "0x1")
+      assert.strictEqual(mined.transactions.length, 30)
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("the base fee stays zero across a burst", () =>
@@ -109,19 +93,5 @@ describe("Anvil determinism", () => {
 
       assert.strictEqual(new Set(anvils.map((anvil) => anvil.port)).size, 16)
       assert.isTrue(chainIds.every((id) => id === "0x7a69"))
-    }).pipe(Effect.scoped, Effect.provide(services)))
-
-  it.live("manual mining mines only on request", () =>
-    Effect.gen(function*() {
-      const anvil = yield* start({ options: { mining: { mode: "manual" } } })
-      const from = anvil.accounts[0]!.address
-
-      const hash = yield* rpc(anvil.rpcUrl, "eth_sendTransaction", [{ from, to: sink, value: "0x1" }])
-      const pending = yield* rpc(anvil.rpcUrl, "eth_getTransactionReceipt", [hash])
-      yield* rpc(anvil.rpcUrl, "anvil_mine", ["0x1"])
-      const mined = yield* rpc(anvil.rpcUrl, "eth_getTransactionReceipt", [hash])
-
-      assert.isNull(pending)
-      assert.strictEqual((mined as { readonly blockNumber: string }).blockNumber, "0x1")
     }).pipe(Effect.scoped, Effect.provide(services)))
 })

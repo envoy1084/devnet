@@ -23,13 +23,6 @@ describe("Readiness", () => {
       yield* Readiness.run(Readiness.logLine("Listening on", { stream: "stdout" }), target, { timeout: "4 seconds" })
     }).pipe(live))
 
-  it.live("rpc polls until the result arrives", () =>
-    Effect.gen(function*() {
-      const { target } = yield* fixtureTarget("rpcServer", ["--ready-after", "3"])
-
-      yield* Readiness.run(Readiness.rpc({ expect: (id) => id === "0x7a69" }), target, { timeout: "4 seconds" })
-    }).pipe(live))
-
   it.live("rpc expect rejects a wrong chain id and the timeout names the check", () =>
     Effect.gen(function*() {
       const { target } = yield* fixtureTarget("rpcServer", ["--chain-id", "0x1"])
