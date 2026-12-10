@@ -3,6 +3,7 @@ import * as Chain from "devnet/effect/Chain"
 import * as ChainClock from "devnet/effect/ChainClock"
 import * as Devnet from "devnet/effect/Devnet"
 import * as Sidecar from "devnet/effect/Sidecar"
+import * as Snapshot from "devnet/effect/Snapshot"
 import { aa, alto } from "devnet/modules/aa"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -140,6 +141,37 @@ describe("Alto backend", () => {
           )
 
           assert.isTrue(receipt.success)
+        }))
+
+      it.effect("holds an operation from a client of its own once a test sets bundling to manual, until a revert", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(WithAlto, "l1")
+          const bundler = l1.aa.bundler!
+          const account = yield* l1.aa.accounts.simple({ owner: owner(0xa19) })
+          yield* l1.setBalance({ address: account.address, value: parseEther("1") })
+          const client = createBundlerClient({
+            account,
+            client: l1.client,
+            transport: http(bundler.url),
+            pollingInterval: 50
+          })
+          const snapshot = yield* Snapshot.take(WithAlto)
+
+          yield* bundler.setBundling("manual")
+          const hash = yield* l1.use(() => client.sendUserOperation({ calls: [{ to: recipient, value: BigInt(0) }] }))
+          const held = yield* l1.use(() => client.getUserOperationReceipt({ hash }).catch(() => null))
+          yield* bundler.flush
+          const flushed = yield* l1.use(() => client.getUserOperationReceipt({ hash }))
+          yield* Snapshot.revert(WithAlto, snapshot)
+          const afterRevert = yield* l1.use(async () =>
+            client.waitForUserOperationReceipt({
+              hash: await client.sendUserOperation({ calls: [{ to: recipient, value: BigInt(0) }] })
+            })
+          )
+
+          assert.isNull(held)
+          assert.isTrue(flushed.success)
+          assert.isTrue(afterRevert.success)
         }))
 
       it.effect("keeps an operation its own client sent queued until flush, receipt requests included", () =>
