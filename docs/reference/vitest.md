@@ -142,7 +142,8 @@ Re-exported from [`devnet/vitest/plugin`](vitest/plugin.md#devnetpluginoptions).
 - `export`: The export of that module holding the declaration; `"default"` by default.
 - `slots`: How many devnets to start; the worker budget by default (`"auto"`).
 - `budget`: How the worker budget is sized: the cores to count (all) and the cores kept for the main process (1).
-- `isolation`: `"snapshot"` (default) reverts every chain after each test; `"none"` keeps what a test wrote.
+- `isolation`: `"snapshot"` (default) reverts every chain after each test; `"none"` keeps what a test wrote. `devnetTest` and
+  `DevnetTest.isolated` both follow it.
 - `reuse`: In watch mode, revert slots to their baseline on a rerun instead of restarting them (default `true`).
 - `attachments`: When failing tests get the devnet report: `"on-failure"` (default), `"always"` or `"never"`.
 - `logsDir`: Where slot log files and failure reports go; `<root>/.devnet/vitest` by default.

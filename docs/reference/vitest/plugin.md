@@ -29,7 +29,8 @@ Adds devnet's global setup to Vitest (beside the user's) and hands it the option
 
 The global setup imports `options.config`, starts `min(slots, maxWorkers)` devnets before any worker runs, lowers
 `maxWorkers` to that count so every worker has a devnet, and gives workers their slot's manifest through
-`inject("devnet:descriptor")`. Nothing else in the user's config changes.
+`inject("devnet:descriptor")`. It also sets `sequence.concurrent` to `false`, since tests on one slot run one at a
+time. Nothing else in the user's config changes.
 
 ```ts
 declare function devnet(options: DevnetPluginOptions): DevnetVitePlugin
@@ -64,7 +65,8 @@ interface DevnetPluginOptions {
 - `export`: The export of that module holding the declaration; `"default"` by default.
 - `slots`: How many devnets to start; the worker budget by default (`"auto"`).
 - `budget`: How the worker budget is sized: the cores to count (all) and the cores kept for the main process (1).
-- `isolation`: `"snapshot"` (default) reverts every chain after each test; `"none"` keeps what a test wrote.
+- `isolation`: `"snapshot"` (default) reverts every chain after each test; `"none"` keeps what a test wrote. `devnetTest` and
+  `DevnetTest.isolated` both follow it.
 - `reuse`: In watch mode, revert slots to their baseline on a rerun instead of restarting them (default `true`).
 - `attachments`: When failing tests get the devnet report: `"on-failure"` (default), `"always"` or `"never"`.
 - `logsDir`: Where slot log files and failure reports go; `<root>/.devnet/vitest` by default.
