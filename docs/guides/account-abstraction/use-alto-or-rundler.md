@@ -121,9 +121,14 @@ opcode bans, and its banned opcodes predate `BLOBHASH` and `BLOBBASEFEE`.
 - Alto refuses a second sponsored account creation while another is queued, because it validates it with the
   paymaster's pending operations. Sending one at a time, as `sendUserOperation` does, works.
 - Rundler refuses Simple7702 operations, because viem writes their factory as the `0x7702` marker.
-- Rundler refuses Kernel 3.3: it counts the factory staker's `CREATE2` against the account.
-- Rundler checks validity windows against the wall clock, so a window set on devnet's chain time can be refused.
-  Alto checks them on chain time.
+- Rundler refuses the first operation of a Kernel 3.3 account in safe mode. In safe mode, Rundler 0.11 accepts a
+  `CREATE2` during deployment only from the factory named in the operation. Kernel deploys through ZeroDev's
+  FactoryStaker, which calls Kernel's factory, and that factory runs the `CREATE2`. Rundler has no option for this.
+  Use `rundler({ safeMode: false })`, Alto, or the dev bundler. Kernel accounts with EIP-7702 have no factory and pass.
+- Rundler checks validity windows against the wall clock, and has no option to use the chain's time. A window set on
+  devnet's chain time can be refused, for example after you move the chain's clock forward. `genesisTimestamp: "now"`
+  keeps the two clocks close while the chain's clock does not move. Alto and the dev bundler check windows on chain
+  time.
 - Neither runs on Tempo or Monad chains in this release: starting one fails with `Unsupported`.
 
 ## Options
@@ -185,6 +190,16 @@ Rundler 0.11 binary.
 
 Resetting or restarting the bundler after a revert failed. The error names the bundler, the mode and the bundler's
 answer. Try the other `onRevert` mode.
+
+### `account uses banned opcode: CREATE2` from Rundler
+
+The operation deploys its account through a second contract, as Kernel 3.3 does through its FactoryStaker. Rundler's
+safe mode refuses that. See [Known limits](#known-limits).
+
+### `User Operation expired or has an invalid time range` from Rundler
+
+Rundler compares the operation's `validAfter` and `validUntil` with your computer's clock, not with the chain's. If the
+chain's clock is ahead of or behind yours, run the test on Alto or the dev bundler. See [Known limits](#known-limits).
 
 ### `Unsupported` from `validate`
 

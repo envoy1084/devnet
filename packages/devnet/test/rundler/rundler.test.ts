@@ -17,7 +17,12 @@ const genesis = 1767225600
 const owner = (seed: number) => privateKeyToAccount(`0x${seed.toString(16).padStart(64, "0")}`)
 
 class WithRundler extends Devnet.make("rundler").add({ l1: Chain.ethereum() }).enable(
-  aa({ chains: ["l1"], entryPoints: ["0.7", "0.8"], accounts: ["simple", "simple7702"], bundler: rundler() })
+  aa({
+    chains: ["l1"],
+    entryPoints: ["0.7", "0.8"],
+    accounts: ["simple", "simple7702", "kernel@3.3"],
+    bundler: rundler()
+  })
 ) {}
 
 const rundlerCommandLines = () =>
@@ -54,6 +59,17 @@ describe("Rundler backend", () => {
           assert.include(refused.message, "Invalid params")
         }))
 
+      it.effect("refuses a Kernel 3.3 deploy through its FactoryStaker: Rundler 0.11 wants the factory's own CREATE2 (documented limit)", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(WithRundler, "l1")
+          const account = yield* l1.aa.accounts.kernel({ owner: owner(0x7a7) })
+          const refused = yield* Effect.flip(
+            l1.aa.sendUserOperation({ account, calls: [{ to: recipient, value: BigInt(0) }], sponsor: true })
+          )
+
+          assert.include(refused.message, "account uses banned opcode: CREATE2")
+        }))
+
       it.effect("flushes queued operations on two EntryPoints", () =>
         Effect.gen(function*() {
           const l1 = yield* Devnet.chain(WithRundler, "l1")
@@ -78,6 +94,20 @@ describe("Rundler backend", () => {
         }))
     }
   )
+
+  it.live("lands a Kernel 3.3 deploy through its FactoryStaker with safeMode: false", () =>
+    Effect.gen(function*() {
+      class Unsafe extends Devnet.make("rundler-unsafe").add({ l1: Chain.ethereum() }).enable(
+        aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["kernel@3.3"], bundler: rundler({ safeMode: false }) })
+      ) {}
+      const sent = yield* Effect.gen(function*() {
+        const l1 = yield* Devnet.chain(Unsafe, "l1")
+        const account = yield* l1.aa.accounts.kernel({ owner: owner(0x7a7) })
+        return yield* l1.aa.sendUserOperation({ account, calls: [{ to: recipient, value: BigInt(0) }], sponsor: true })
+      }).pipe(Effect.provide(Devnet.layer(Unsafe)))
+
+      assert.isTrue(sent.receipt.success)
+    }).pipe(Effect.provide(services)))
 
   it.live("checks validity windows against the wall clock, so chain-time windows are refused (documented limit)", () =>
     Effect.gen(function*() {
