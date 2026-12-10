@@ -5,7 +5,6 @@ import * as Container from "devnet/effect/Container"
 import * as Devnet from "devnet/effect/Devnet"
 import * as Docker from "devnet/effect/Docker"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import { type Hex, parseAbi, parseEther } from "viem"
 import { privateKeyToAddress } from "viem/accounts"
@@ -55,14 +54,8 @@ describe("Nitro dev node", () => {
           const result = yield* arb.use((client) => client.call({ to: deployed.contractAddress! }))
           assert.strictEqual(BigInt(result.data!), 42n)
 
-          const exit = yield* Effect.exit(arb.setBalance({ address: devAddress, value: 1n }))
-          const reason = Exit.isFailure(exit)
-            ? (exit.cause.reasons.find((failure) => failure._tag === "Fail") as
-              | { readonly error: { readonly reason: { readonly _tag: string; readonly engine?: string } } }
-              | undefined)?.error.reason
-            : undefined
-          assert.strictEqual(reason?._tag, "Unsupported")
-          assert.strictEqual(reason?.engine, "nitro")
+          const error = yield* Effect.flip(arb.setBalance({ address: devAddress, value: 1n }))
+          assert.deepInclude(error.reason, { _tag: "Unsupported", engine: "nitro" })
         }))
         const docker = yield* Docker.Docker
         assert.deepStrictEqual(yield* docker.listContainers({ "devnet.source": "nitro" }), [])

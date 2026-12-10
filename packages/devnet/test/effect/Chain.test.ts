@@ -12,7 +12,7 @@ describe("Chain", () => {
       assert.strictEqual(chain.definition, Family.ethereum)
       assert.strictEqual(chain.hardfork, "mainnet")
       assert.strictEqual(chain.source._tag, "Empty")
-      assert.strictEqual(chain.timestampInterval, Family.ethereum.defaults.blockTimeSeconds)
+      assert.strictEqual(chain.timestampInterval, 12)
       assert.isUndefined(chain.chainId)
       assert.isTrue(Chain.isDeclaration(chain))
     })

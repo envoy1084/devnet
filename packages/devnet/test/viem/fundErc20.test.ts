@@ -49,11 +49,19 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
             solady: yield* deploy(client, tokenSoladyAbi, tokenSoladyBytecode),
             proxy: yield* deploy(client, tokenProxyAbi, tokenProxyBytecode, [implementation])
           }
-          for (const [name, token] of Object.entries(tokens)) {
-            const { strategy } = yield* fund(client, token, holder)
-            assert.strictEqual(yield* balanceOf(client, token, holder), amount, name)
-            assert.strictEqual(strategy, "slot", name)
-          }
+          // Funds, then reads the balance back: sequential, as `Effect.all` runs by default.
+          const funded = yield* Effect.forEach(Object.entries(tokens), ([name, token]) =>
+            Effect.map(
+              Effect.all([fund(client, token, holder), balanceOf(client, token, holder)]),
+              ([{ strategy }, balance]) => [name, [strategy, balance]] as const
+            ))
+
+          assert.deepStrictEqual(Object.fromEntries(funded), {
+            solidity: ["slot", amount],
+            vyper: ["slot", amount],
+            solady: ["slot", amount],
+            proxy: ["slot", amount]
+          })
         })
       ))
 

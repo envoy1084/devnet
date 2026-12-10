@@ -1,4 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
+import * as Fs from "node:fs"
+import * as Os from "node:os"
+import * as Path from "node:path"
 
 import { runFixture } from "./fixtures.test-utils.ts"
 
@@ -7,12 +10,12 @@ describe("devnet vite plugin", () => {
     const { records, tests } = await runFixture("basic", { maxWorkers: 3 })
 
     assert.deepStrictEqual(tests.map((test) => test.state), ["pass", "pass", "pass"])
-    assert.lengthOf(records, 3)
-    for (const record of records) {
-      assert.strictEqual(record.slots, 2)
-      assert.strictEqual(record.user, "kept")
-      assert.include(["1", "2"], record.poolId)
-    }
+    assert.deepStrictEqual(records.map(({ slots, user }) => ({ slots, user })), [
+      { slots: 2, user: "kept" },
+      { slots: 2, user: "kept" },
+      { slots: 2, user: "kept" }
+    ])
+    assert.includeMembers(["1", "2"], records.map((record) => record.poolId))
     const urls = records[0]!.rpcUrls as ReadonlyArray<string>
     assert.notStrictEqual(urls[0], urls[1])
   })
@@ -23,6 +26,26 @@ describe("devnet vite plugin", () => {
     assert.deepStrictEqual(tests.map((test) => test.state), ["pass"])
     assert.strictEqual(records[0]!.slots, 1)
     assert.strictEqual(records[0]!.poolId, "1")
+  })
+
+  it("reports why a slot failed to start, with the process's output, and keeps it in the slot log", async () => {
+    const logs = Fs.mkdtempSync(Path.join(Os.tmpdir(), "devnet-crash-"))
+    try {
+      const { tests, unhandled } = await runFixture("failing", {
+        env: { DEVNET_FIXTURE_CONFIG: "./crash.ts", DEVNET_FIXTURE_LOGS: logs }
+      })
+      const logFile = Fs.readdirSync(logs, { recursive: true }).map(String).find((file) => file.endsWith(".log"))
+
+      assert.lengthOf(tests, 0)
+      assert.include(unhandled[0], "module \"crash\" failed during start")
+      assert.include(unhandled[0], "caused by: crasher")
+      assert.include(unhandled[0], "FastifyError: logger options only accepts a configuration object")
+      assert.isDefined(logFile)
+      assert.include(unhandled[0], `slot logs: ${Path.dirname(Path.join(logs, logFile!))}`)
+      assert.include(Fs.readFileSync(Path.join(logs, logFile!), "utf8"), "FastifyError: logger options")
+    } finally {
+      Fs.rmSync(logs, { recursive: true, force: true })
+    }
   })
 })
 
@@ -35,7 +58,7 @@ describe("devnet vite plugin attached to a running devnet", () => {
     assert.lengthOf(tests, 5)
     assert.strictEqual(record("writes").poolId, "1")
     assert.strictEqual(record("writes").rpcUrl, record("writes").upUrl)
-    assert.strictEqual(record("writes").funded, (10n ** 20n).toString())
+    assert.strictEqual(record("writes").funded, "100000000000000000000")
     assert.strictEqual(record("reads").holder, "0")
     assert.deepInclude(record("snapshots"), { chainReverted: "0", reset: "0" })
     assert.strictEqual(record("effect").reverted, "0")

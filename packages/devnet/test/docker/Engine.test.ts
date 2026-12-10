@@ -2,7 +2,6 @@ import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import * as Docker from "devnet/effect/Docker"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 
 describe("Docker Engine", () => {
   it.live("finds the socket, negotiates the API version and names the runtime", () =>
@@ -17,7 +16,7 @@ describe("Docker Engine", () => {
 
   it.live("fails with DockerUnavailable, listing the socket it tried, when nothing answers", () =>
     Effect.gen(function*() {
-      const exit = yield* Effect.exit(
+      const error = yield* Effect.flip(
         Effect.provide(
           Effect.gen(function*() {
             return yield* Docker.Docker
@@ -26,11 +25,7 @@ describe("Docker Engine", () => {
         )
       )
 
-      assert.isTrue(Exit.isFailure(exit))
-      const reason = Exit.isFailure(exit)
-        ? (exit.cause.reasons[0] as { readonly error: { readonly reason: { readonly tried: ReadonlyArray<string> } } })
-          .error.reason
-        : undefined
-      assert.include(reason?.tried[0], "/nonexistent/docker.sock")
+      assert.strictEqual(error.reason._tag, "DockerUnavailable")
+      assert.include((error.reason as { readonly tried: ReadonlyArray<string> }).tried[0], "/nonexistent/docker.sock")
     }).pipe(Effect.provide(NodeServices.layer)))
 })

@@ -1,8 +1,9 @@
 /**
  * The devnet clock: chain time as a pure function of what tests do.
  *
- * Every chain starts at a pinned timestamp and advances a fixed interval per block, so block `n` is at the genesis
- * time plus `n` intervals, whatever the wall clock says. `advance` and `warp` move every chain of a devnet to one
+ * Every chain starts at a pinned timestamp (or at the wall clock of the start, with the devnet option
+ * `genesisTimestamp: "now"`) and advances a fixed interval per block, so block `n` is at the genesis time plus `n`
+ * intervals, whatever the wall clock says. `advance` and `warp` move every chain of a devnet to one
  * shared timestamp by mining a block on each. `layerFollowChain` gives Effect code a `Clock` that reads chain time,
  * so `DateTime.now` in the code under test agrees with `block.timestamp`.
  *
@@ -18,7 +19,7 @@ import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simula
 import * as Devnet from "./Devnet.ts"
 import type * as DevnetError from "./DevnetError.ts"
 import type { Span } from "./internal/chainClock.ts"
-import type { ChainServiceId, DevnetServiceId } from "./internal/surface.ts"
+import type { ChainServiceIds, DevnetServiceId } from "./internal/surface.ts"
 
 type Service<D extends Devnet.Devnet.Any> = DevnetServiceId<Devnet.Devnet.Identifier<D>>
 
@@ -153,5 +154,5 @@ export const simulateAt = <
   devnet: D,
   chain: K,
   options: SimulateAtOptions<calls>
-): Effect.Effect<SimulateAtResult<calls>, DevnetError.DevnetError, ChainServiceId<Devnet.Devnet.Identifier<D>, K>> =>
+): Effect.Effect<SimulateAtResult<calls>, DevnetError.DevnetError, ChainServiceIds<Devnet.Devnet.Identifier<D>, K>> =>
   Effect.flatMap(Devnet.chain(devnet, chain), (handle) => handle.simulateAt(options))

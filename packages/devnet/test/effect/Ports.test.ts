@@ -31,9 +31,7 @@ describe("Ports", () => {
         ["", Option.none()]
       ]
 
-      for (const [line, expected] of cases) {
-        assert.deepStrictEqual(Ports.parseListening(line), expected, line)
-      }
+      assert.deepStrictEqual(cases.map(([line]) => Ports.parseListening(line)), cases.map(([, expected]) => expected))
     })
   })
 

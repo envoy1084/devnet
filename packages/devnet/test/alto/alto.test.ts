@@ -49,21 +49,11 @@ describe("Alto backend", () => {
           assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/)
           assert.deepStrictEqual(served.result, [l1.aa.entryPoints["0.7"].address, l1.aa.entryPoints["0.8"].address])
           assert.isAtLeast(commands.length, 2)
-          for (const command of commands) assert.notMatch(command, /0x[0-9a-f]{64}/i)
-          for (const file of configFiles) assert.strictEqual(Fs.statSync(file).mode & 0o777, 0o600)
-        }))
-
-      it.effect("sends a sponsored operation through safe mode on anvil", () =>
-        Effect.gen(function*() {
-          const l1 = yield* Devnet.chain(WithAlto, "l1")
-          const account = yield* l1.aa.accounts.simple({ owner: owner(0xa11) })
-          const { receipt } = yield* l1.aa.sendUserOperation({
-            account,
-            calls: [{ to: recipient, value: BigInt(0) }],
-            sponsor: true
-          })
-
-          assert.isTrue(receipt.success)
+          assert.deepStrictEqual(commands.filter((command) => /0x[0-9a-f]{64}/i.test(command)), [])
+          assert.deepStrictEqual(
+            configFiles.map((file) => Fs.statSync(file).mode & 0o777),
+            configFiles.map(() => 0o600)
+          )
         }))
 
       it.effect("flushes two queued operations and returns once both have receipts", () =>

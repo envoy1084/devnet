@@ -18,7 +18,8 @@ class Local extends Devnet.make("aa-accounts").add({ l1: Chain.ethereum() }).ena
 ) {}
 
 const recipient = "0x00000000000000000000000000000000000000e1" as const
-const versions = ["0.6", "0.7", "0.8", "0.9"] as const
+// EntryPoint v0.6's SimpleAccount has no batch execution: it sends one call.
+const versions = [["0.6", 1], ["0.7", 2], ["0.8", 2], ["0.9", 2]] as const
 let label = 0xc100
 const ownerOf = () => privateKeyToAccount(`0x${(label++).toString(16).padStart(64, "0")}`)
 
@@ -36,7 +37,7 @@ const isolated = <A, E, R>(body: (l1: Effect.Success<typeof l1Chain>) => Effect.
 describe("aa accounts", () => {
   layer(Layer.provideMerge(Devnet.layer(Local), anvilServices), { timeout: "60 seconds", excludeTestServices: true })(
     (it) => {
-      for (const version of versions) {
+      for (const [version, calls] of versions) {
         it.effect(`builds the SimpleAccount permissionless builds, which sends on v${version}`, () =>
           isolated((l1) =>
             Effect.gen(function*() {
@@ -49,10 +50,7 @@ describe("aa accounts", () => {
               yield* l1.setBalance({ address: native.address, value: parseEther("1") })
               const sent = yield* l1.aa.sendUserOperation({
                 account: native,
-                calls: [{ to: recipient, value: BigInt(1) }, { to: recipient, value: BigInt(0) }].slice(
-                  0,
-                  version === "0.6" ? 1 : 2
-                )
+                calls: [{ to: recipient, value: BigInt(1) }, { to: recipient, value: BigInt(0) }].slice(0, calls)
               })
 
               assert.strictEqual(native.address, reference.address)

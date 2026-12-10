@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import * as DevnetError from "devnet/effect/DevnetError"
 import * as Module from "devnet/effect/Module"
 import * as Effect from "effect/Effect"
 
@@ -34,14 +33,5 @@ describe("Module", () => {
         assert.deepStrictEqual(yield* empty.start({} as Module.StartContext), {})
         assert.isFalse(Module.isModule({ name: "empty" }))
       }).pipe(Effect.scoped))
-  })
-
-  it("ModuleFailed names the start and attach phases", () => {
-    const failed = new DevnetError.ModuleFailed({ module: "sidecar", chain: "l1", phase: "Start", cause: "boom" })
-    assert.include(failed.message, "start")
-    assert.include(
-      new DevnetError.ModuleFailed({ module: "sidecar", phase: "Attach", cause: "boom" }).message,
-      "attach"
-    )
   })
 })

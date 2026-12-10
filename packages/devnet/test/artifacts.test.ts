@@ -29,19 +29,19 @@ describe("devnet/artifacts", () => {
   })
 
   it("keeps link and immutable references from both formats", async () => {
-    for (
-      const load of [
-        () => loadFoundryArtifact({ out, contract: "Linked.sol:UsesLib" }),
-        () => loadHardhatArtifact({ artifacts: hardhat, contract: "Linked.sol:UsesLib" })
-      ]
-    ) {
-      const artifact = await load()
-      assert.isFalse(isLinked(artifact.bytecode))
-      assert.deepStrictEqual(Object.values(artifact.linkReferences!).flatMap((byName) => Object.keys(byName)), [
-        "MathLib"
-      ])
-    }
+    const linked = await Promise.all([
+      loadFoundryArtifact({ out, contract: "Linked.sol:UsesLib" }),
+      loadHardhatArtifact({ artifacts: hardhat, contract: "Linked.sol:UsesLib" })
+    ])
     const immutable = await loadHardhatArtifact({ artifacts: hardhat, contract: "Immutable.sol:Immutable" })
+
+    assert.deepStrictEqual(
+      linked.map((artifact) => [
+        isLinked(artifact.bytecode),
+        Object.values(artifact.linkReferences!).flatMap((byName) => Object.keys(byName))
+      ]),
+      [[false, ["MathLib"]], [false, ["MathLib"]]]
+    )
     assert.lengthOf(Object.keys(immutable.immutableReferences ?? {}), 1)
   })
 

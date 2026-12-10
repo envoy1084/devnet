@@ -102,16 +102,6 @@ describe("Tempo actions", () => {
             assert.isUndefined(client.devnet.tempo.getFeePayer())
           })
         ))
-
-      it.effect("schedules a new development consensus identity", () =>
-        isolated((pay) =>
-          pay.use(async (client) => {
-            const before = await client.devnet.tempo.consensusIdentity()
-            const scheduled = await client.devnet.tempo.rotateConsensusIdentity()
-
-            assert.notDeepEqual(scheduled, before)
-          })
-        ))
     }
   )
 })

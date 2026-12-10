@@ -13,7 +13,7 @@ const binaryNotFound = new DevnetError.DevnetError({
 const fail = (reason: DevnetError.Reason) =>
   Effect.fail(new DevnetError.DevnetError({ module: "M", method: "m", reason }))
 
-// One row per reason, so a reason added without a message test fails the count below.
+// At least one row per reason, so a reason added without a message test fails the count below.
 const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
   [
     new DevnetError.BinaryNotFound({
@@ -122,6 +122,14 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
   [
     new DevnetError.ModuleFailed({ module: "tokens", chain: "l1", phase: "Setup", cause: new Error("revert") }),
     "module \"tokens\" failed during setup on chain l1"
+  ],
+  [
+    new DevnetError.ModuleFailed({ module: "sidecar", chain: "l1", phase: "Start", cause: "boom" }),
+    "module \"sidecar\" failed during start on chain l1"
+  ],
+  [
+    new DevnetError.ModuleFailed({ module: "sidecar", phase: "Attach", cause: "boom" }),
+    "module \"sidecar\" failed during attach"
   ],
   [new DevnetError.DeployFailed({ label: "vault", module: "app" }), "deploying \"vault\" (module app) failed"],
   [
@@ -270,10 +278,7 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
 
 describe("DevnetError", () => {
   it("formats every reason's message", () => {
-    for (const [reason, message] of messages) {
-      assert.strictEqual(reason.message, message, reason._tag)
-    }
-
+    assert.deepStrictEqual(messages.map(([reason]) => reason.message), messages.map(([, message]) => message))
     assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 43)
   })
 

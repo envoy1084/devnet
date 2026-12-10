@@ -1,6 +1,7 @@
 /**
  * @since 0.0.1
  */
+import * as Clock from "effect/Clock"
 import * as Context from "effect/Context"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -8,6 +9,7 @@ import * as FileSystem from "effect/FileSystem"
 import * as Inspectable from "effect/Inspectable"
 import * as Path from "effect/Path"
 import * as PubSub from "effect/PubSub"
+import * as Record from "effect/Record"
 import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 
@@ -246,7 +248,18 @@ const isolatedState = (mode: Mode, chain: string): string | undefined =>
  */
 export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) {
   const identifier: string = devnet.identifier
-  const declarations = devnet.chains as Readonly<Record<string, AnyDevnet["chains"][string]>>
+  // Read once, so every chain, and every restart of one, starts at the same time.
+  const genesisTimestamp = devnet.options.genesisTimestamp === "now"
+    ? BigInt(Math.floor((yield* Clock.currentTimeMillis) / 1000))
+    : devnet.options.genesisTimestamp
+  const declarations = Record.map(
+    devnet.chains as Record.ReadonlyRecord<string, AnyDevnet["chains"][string]>,
+    (declaration) =>
+      genesisTimestamp === undefined || declaration.source._tag !== "Empty" ||
+        declaration.source.timestamp !== undefined
+        ? declaration
+        : { ...declaration, source: Source.empty({ timestamp: genesisTimestamp, number: declaration.source.number }) }
+  )
   const names = Object.keys(declarations)
   const allModules = devnet.modules as ReadonlyArray<AnyProcessModule | AnySetupModule>
   const setupModules = allModules.filter((module): module is AnySetupModule => module._tag === "SetupModule")
@@ -337,8 +350,10 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
           fingerprint: { chain: canonicalChain(declaration, handle.chainId), accounts: devnet.options.accounts },
           anvil: chains.get(name)!.anvil,
           // A fork is pinned by a non-negative block or a transaction; a negative block counts back from the moving head.
-          cacheable: !Source.isFork(source) || source.transactionHash !== undefined ||
-            (source.blockNumber !== undefined && source.blockNumber >= BigInt(0))
+          // A layer recorded at an earlier wall clock would take a "now" devnet back to that time.
+          cacheable: devnet.options.genesisTimestamp !== "now" && (!Source.isFork(source) ||
+            source.transactionHash !== undefined ||
+            (source.blockNumber !== undefined && source.blockNumber >= BigInt(0)))
         })
         setupEntries.set(name, result.entries)
         loaded.set(name, result.loaded)

@@ -48,12 +48,13 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
             registry.label({ address: inner, label: "Inner" })
           )))
 
-          assert.strictEqual(error.reason._tag, "ContractReverted")
-          if (error.reason._tag !== "ContractReverted") return
-          assert.strictEqual(error.reason.label, "Inner")
-          assert.strictEqual(error.reason.functionName, "deny")
-          assert.strictEqual(error.reason.errorName, "Denied")
-          assert.deepStrictEqual(error.reason.args, [getAddress(outer), BigInt(7)])
+          assert.deepInclude(error.reason, {
+            _tag: "ContractReverted",
+            label: "Inner",
+            functionName: "deny",
+            errorName: "Denied",
+            args: [getAddress(outer), BigInt(7)]
+          })
           assert.strictEqual(error.message, `[l1] Inner.deny reverted: Denied(${getAddress(outer)}, 7)`)
           assert.isTrue(error.cause instanceof TransactionRevertedError)
           assert.strictEqual((error.cause as TransactionRevertedError).frame?.depth, 1)
@@ -71,14 +72,13 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
             Verbs.send(client, { to: outer, data: callOuter("callOverflow", [BigInt(1)]), gas })
           )
 
-          assert.strictEqual(failed.reason._tag, "ContractReverted")
-          assert.strictEqual(overflowed.reason._tag, "ContractReverted")
-          if (failed.reason._tag !== "ContractReverted" || overflowed.reason._tag !== "ContractReverted") return
-          assert.strictEqual(failed.reason.errorName, "Error")
-          assert.strictEqual(failed.reason.reason, "nope")
-          assert.strictEqual(overflowed.reason.errorName, "Panic")
-          assert.deepStrictEqual(overflowed.reason.args, [BigInt(0x11)])
-          assert.strictEqual(overflowed.reason.reason, "arithmetic underflow or overflow")
+          assert.deepInclude(failed.reason, { _tag: "ContractReverted", errorName: "Error", reason: "nope" })
+          assert.deepInclude(overflowed.reason, {
+            _tag: "ContractReverted",
+            errorName: "Panic",
+            args: [BigInt(0x11)],
+            reason: "arithmetic underflow or overflow"
+          })
         })
       ))
 

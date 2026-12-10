@@ -21,8 +21,8 @@ concurrency:
 jobs:
   static:
     name: Static
-    # Not on bot PRs (Dependabot, the release's version PR): a skipped job counts as passed for branch
-    # protection, and every other job needs this one. Run CI on a bot's branch by dispatching it.
+    # No job runs on bot PRs (Dependabot, the release's version PR): a skipped job counts as passed for branch
+    # protection. Run CI on a bot's branch by dispatching it. Jobs start together: none needs another's output.
     if: github.event_name != 'pull_request' || !endsWith(github.event.pull_request.user.login, '[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -52,7 +52,7 @@ jobs:
 
   types:
     name: Types
-    needs: static
+    if: github.event_name != 'pull_request' || !endsWith(github.event.pull_request.user.login, '[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -67,7 +67,7 @@ jobs:
 
   build:
     name: Build
-    needs: static
+    if: github.event_name != 'pull_request' || !endsWith(github.event.pull_request.user.login, '[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -85,11 +85,16 @@ jobs:
           DEVNET_TEST_DIST: "1"
       - run: pnpm pack:check
 
+  # The suites split across two jobs that run at once: the core suite, and the suites that spawn whole processes.
   test:
-    name: Test
-    needs: static
+    name: Test (${{ matrix.suite }})
+    if: github.event_name != 'pull_request' || !endsWith(github.event.pull_request.user.login, '[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [core, processes]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -100,10 +105,14 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.10.1
-      - run: pnpm anvil-flags
-      - run: pnpm test
-      - run: pnpm test:processes
-      - run: pnpm test:docs
+      - if: matrix.suite == 'core'
+        run: pnpm anvil-flags
+      - if: matrix.suite == 'core'
+        run: pnpm test
+      - if: matrix.suite == 'processes'
+        run: pnpm test:processes
+      - if: matrix.suite == 'processes'
+        run: pnpm test:docs
 
   zizmor:
     name: Workflow audit

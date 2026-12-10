@@ -81,7 +81,7 @@ describe("moduleData", () => {
           }
 
           const supply = yield* use(client, () => rehydrated.usdc.read.totalSupply())
-          assert.strictEqual(typeof supply, "bigint")
+          assert.strictEqual(supply, BigInt(0))
           assert.strictEqual(rehydrated.usdc.label, "USDC")
           assert.strictEqual(rehydrated.again[0], rehydrated.usdc)
           assert.strictEqual(contracts.size, 1)

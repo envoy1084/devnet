@@ -103,8 +103,7 @@ describe("Backend.prewarm", () => {
         return yield* recordedPids(directory)
       })).pipe(Effect.provideService(Backend.StateDirectory, directory))
 
-      assert.strictEqual(pids.length, 2)
-      for (const pid of pids) assert.isFalse(isAlive(pid))
+      assert.deepStrictEqual(pids.map(isAlive), [false, false])
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("respects the resource budget", () =>

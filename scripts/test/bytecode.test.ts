@@ -106,9 +106,11 @@ describe("bytecode", () => {
       const { sources } = yield* load(root)
       const notices = renderNotices(sources)
 
-      for (const entry of sources.entries.filter((candidate) => candidate.license !== "Apache-2.0")) {
-        assert.include(notices, `| \`${entry.id}\` | \`${entry.module}\` | ${entry.license} |`)
-      }
+      const rows = sources.entries
+        .filter((entry) => entry.license !== "Apache-2.0")
+        .map((entry) => `| \`${entry.id}\` | \`${entry.module}\` | ${entry.license} |`)
+
+      assert.deepStrictEqual(rows.filter((row) => !notices.includes(row)), [])
       assert.notInclude(notices, "mock-aggregator")
     }).pipe(Effect.provide(services)))
 })

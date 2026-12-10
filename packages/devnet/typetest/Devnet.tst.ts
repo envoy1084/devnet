@@ -1,4 +1,5 @@
 import * as Chain from "devnet/effect/Chain"
+import * as ChainClock from "devnet/effect/ChainClock"
 import * as Devnet from "devnet/effect/Devnet"
 import type * as DevnetError from "devnet/effect/DevnetError"
 import * as Family from "devnet/effect/Family"
@@ -7,8 +8,11 @@ import type * as Sidecar from "devnet/effect/Sidecar"
 import * as Effect from "effect/Effect"
 import type * as Layer from "effect/Layer"
 import { describe, expect, it } from "tstyche"
+import type { Client } from "viem"
 
 import { sidecar } from "../test/fixtures/sidecarModule.fixture.ts"
+
+const labelActions = (client: Client) => ({ label: () => client.uid })
 
 class Local extends Devnet.make("local").add({ l1: Chain.ethereum(), op: Chain.opStack({ parent: "l1" }) }) {}
 
@@ -56,6 +60,19 @@ describe("Devnet.layer and keyed services", () => {
 
     expect(op).type.toBe<Effect.Effect<string, never, ChainServiceId<"mods", "op">>>()
     expect<Effect.Success<typeof l1>>().type.not.toHaveProperty("sidecar")
+  })
+
+  it("a chain service over a union of names requires each chain's service and has one client", () => {
+    const name = "l1" as "l1" | "op"
+    const program = Effect.map(Devnet.chain(Mods, name), (chain) => chain.client.extend(labelActions))
+
+    expect<Effect.Services<typeof program>>().type.toBe<ChainServiceId<"mods", "l1"> | ChainServiceId<"mods", "op">>()
+    expect<Effect.Success<typeof program>["label"]>().type.toBe<() => string>()
+    expect<Layer.Services<ReturnType<typeof Chain.layerCurrent<typeof Mods, "l1" | "op">>>>().type.toBe<
+      ChainServiceId<"mods", "l1"> | ChainServiceId<"mods", "op">
+    >()
+    const simulated = ChainClock.simulateAt(Mods, name, { at: 0n, calls: [] })
+    expect<Effect.Services<typeof simulated>>().type.toBe<ChainServiceId<"mods", "l1"> | ChainServiceId<"mods", "op">>()
   })
 
   it("the layer provides every chain and requires what its modules need", () => {

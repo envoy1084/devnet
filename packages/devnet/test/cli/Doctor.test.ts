@@ -37,7 +37,6 @@ describe("devnet doctor", () => {
 
   it("only warns about Docker when nothing needs it", async () => {
     const result = await run(["doctor", "--json"], { DOCKER_HOST: "unix:///nonexistent/docker.sock" })
-    const docker = checks(result.stdout).get("docker")!
-    assert.include(["warn", "ok"], docker.status)
+    assert.strictEqual(checks(result.stdout).get("docker")?.status, "warn")
   })
 })

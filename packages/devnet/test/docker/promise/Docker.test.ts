@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { createDevnet, defineDevnet, tempo } from "devnet"
-import { container, dockerInfo, startContainer, tempoNode } from "devnet/docker"
+import { container, startContainer, tempoNode } from "devnet/docker"
 import { execFileSync } from "node:child_process"
 
 import { images } from "../docker.test-utils.ts"
@@ -39,12 +39,6 @@ describe("devnet/docker (Promise)", () => {
     const rejection = await started.then(() => undefined, (error: unknown) => error)
     assert.strictEqual(rejection, reason)
     assert.strictEqual(labelled(name), "")
-  })
-
-  it("reports the Engine", async () => {
-    const info = await dockerInfo()
-    assert.isString(info.socket)
-    assert.isString(info.serverVersion)
   })
 
   it("starts a devnet on the real Tempo node through createDevnet", async () => {

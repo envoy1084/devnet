@@ -20,14 +20,4 @@ describe("anvilFlags", () => {
 
     assert.strictEqual(new Set(names).size, names.length)
   })
-
-  it("only names flags of the table in requires and conflicts", () => {
-    const flags = new Set(anvilFlags.flags.map((entry) => entry.flag))
-
-    for (const entry of anvilFlags.flags) {
-      for (const other of [...entry.requires, ...entry.conflicts]) {
-        assert.isTrue(flags.has(other), `${entry.flag} → ${other}`)
-      }
-    }
-  })
 })

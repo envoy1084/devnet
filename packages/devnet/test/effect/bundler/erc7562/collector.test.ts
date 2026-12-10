@@ -14,7 +14,6 @@ import { validationTrace } from "devnet/effect/internal/bundler/erc7562/trace"
 import { simulationCall, simulationOverride, type StateOverride } from "devnet/effect/internal/bundler/simulation"
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import { type Client, concat, type Hex } from "viem"
 import type { UserOperation } from "viem/account-abstraction"
@@ -68,11 +67,18 @@ describe("ERC-7562 collector", () => {
           Effect.gen(function*() {
             const l1 = yield* Devnet.chain(Local, "l1")
             const probes = yield* deployProbes(l1)
+            // Preparing a case mines transactions, one case at a time; tracing only reads, so cases trace at once.
+            const ops = yield* Effect.forEach(
+              unstaked,
+              (scenario, index) => operationFor(l1, probes, scenario, BigInt(0x10000 + index))
+            )
+            const traces = yield* Effect.forEach(
+              ops,
+              (op) => bothTraces({ client: l1.client, url: l1.rpcUrl }, "0.7", op),
+              { concurrency: 4 }
+            )
             for (const [index, scenario] of unstaked.entries()) {
-              const op = yield* operationFor(l1, probes, scenario, BigInt(0x10000 + index))
-              const { js, struct } = yield* bothTraces({ client: l1.client, url: l1.rpcUrl }, "0.7", op)
-              if (JSON.stringify(js) !== JSON.stringify(struct)) {
-              }
+              const { js, struct } = traces[index]!
               assert.deepStrictEqual(js, struct, caseName(scenario))
 
               const trace = validationTrace(js, entryPoints["0.7"].address)
@@ -99,10 +105,11 @@ describe("ERC-7562 collector", () => {
         { timeout: 120_000 }
       )
 
-      it.effect("matches over SimpleAccount deployments on EntryPoints v0.6, v0.7 and v0.9", () =>
-        Effect.gen(function*() {
-          const l1 = yield* Devnet.chain(Local, "l1")
-          for (const version of ["0.6", "0.7", "0.9"] as const) {
+      it.effect.each(["0.6", "0.7", "0.9"] as const satisfies ReadonlyArray<Version>)(
+        "matches over a SimpleAccount deployment on EntryPoint v%s",
+        (version) =>
+          Effect.gen(function*() {
+            const l1 = yield* Devnet.chain(Local, "l1")
             const op = yield* l1.use(async (client) => {
               const account = await simpleAccount(client, version, privateKeyToAccount(`0x${"7a".repeat(32)}`))
               return signedOperation(account, version, l1.chainId, { to: account.address })
@@ -110,11 +117,11 @@ describe("ERC-7562 collector", () => {
             const { js, struct } = yield* bothTraces({ client: l1.client, url: l1.rpcUrl }, version, op)
             const trace = validationTrace(js, entryPoints[version].address)
 
-            assert.deepStrictEqual(js, struct, version)
-            assert.deepStrictEqual(trace.phases.map((phase) => phase.entity), ["factory", "account"], version)
+            assert.deepStrictEqual(js, struct)
+            assert.deepStrictEqual(trace.phases.map((phase) => phase.entity), ["factory", "account"])
             assert.isAbove(trace.keccak.length, 0)
-          }
-        }))
+          })
+      )
 
       it.effect("flags an EIP-7702 delegated sender, the same in both collectors", () =>
         Effect.gen(function*() {
@@ -145,15 +152,12 @@ describe("ERC-7562 collector", () => {
             "frame.steps++",
             "frame.steps++; if (op === \"TIMESTAMP\") throw new Error(\"probe tracer failure\")"
           )
-          const exit = yield* Effect.exit(
-            traceJs(l1.client, callOf("0.7", op), {
-              stateOverride: yield* overrideOf(l1.client, "0.7"),
-              tracer: throwing
-            })
-          )
+          const cause = yield* traceJs(l1.client, callOf("0.7", op), {
+            stateOverride: yield* overrideOf(l1.client, "0.7"),
+            tracer: throwing
+          }).pipe(Effect.sandbox, Effect.flip)
+          const defect = Cause.squash(cause)
 
-          assert.isTrue(Exit.isFailure(exit))
-          const defect = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined
           assert.instanceOf(defect, CollectorFailed)
           assert.include((defect as CollectorFailed).message, "probe tracer failure")
         }).pipe(Effect.scoped))

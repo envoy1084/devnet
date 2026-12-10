@@ -57,6 +57,26 @@ describe("Alto patches", () => {
       }
     }))
 
+  it.effect("fail with VersionUnsupported when the project overrides Alto's fastify to another major", () =>
+    Effect.gen(function*() {
+      const { root } = yield* preflight()
+      const project = copyOf(root, () => undefined)
+      const installed = { fastify: "5.12.8", "@fastify/cors": "8.4.2", "@fastify/websocket": "10.0.1" }
+      for (const [name, version] of Object.entries(installed)) {
+        const directory = Path.join(project, "node_modules", name)
+        Fs.mkdirSync(directory, { recursive: true })
+        Fs.writeFileSync(Path.join(directory, "package.json"), JSON.stringify({ name, version }))
+      }
+      try {
+        const error = yield* Effect.flip(preflight(project))
+
+        assert.deepInclude(error.reason, { _tag: "VersionUnsupported", binary: "fastify", version: "5.12.8" })
+        assert.include(error.message, "\"@pimlico/alto>fastify\"")
+      } finally {
+        Fs.rmSync(project, { recursive: true, force: true })
+      }
+    }))
+
   it.effect("serve the patched files to a real Alto process through the load hooks", () =>
     Effect.gen(function*() {
       const install = yield* preflight()

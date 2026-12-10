@@ -9,7 +9,8 @@ describe("docker-images", () => {
     Effect.gen(function*() {
       const list = yield* images(process.cwd())
       assert.isAtLeast(list.length, 8)
-      for (const image of list) assert.match(image, /^[a-z0-9./_-]+:[\w.-]+@sha256:[0-9a-f]{64}$/)
+      const pinned = /^[a-z0-9./_-]+:[\w.-]+@sha256:[0-9a-f]{64}$/
+      assert.deepStrictEqual(list.filter((image) => !pinned.test(image)), [])
       assert.strictEqual(new Set(list).size, list.length)
       assert.isTrue(list.some((image) => image.startsWith("ghcr.io/foundry-rs/foundry:")))
       assert.isTrue(list.some((image) => image.startsWith("busybox:")))

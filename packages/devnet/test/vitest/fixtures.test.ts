@@ -12,7 +12,7 @@ describe("devnetTest fixtures", () => {
     assert.strictEqual(state("reads")?.state, "pass")
     assert.strictEqual(byTest("reads").holder, "0")
     assert.notStrictEqual(byTest("writes").account, byTest("reads").account)
-    assert.strictEqual(byTest("writes").funded, (10n ** 20n).toString())
+    assert.strictEqual(byTest("writes").funded, "100000000000000000000")
     assert.strictEqual(byTest("writes").block, "0")
 
     const concurrent = [state("concurrent one"), state("concurrent two")]
@@ -48,6 +48,22 @@ describe("DevnetTest with the plugin", () => {
     assert.deepInclude(record("effect-snapshots"), { reverted: "0", dropped: "SnapshotNotFound", reset: "0" })
     assert.strictEqual(failed.state, "fail")
     assert.include(failed.annotations.find((annotation) => annotation.type === "devnet")?.message, "eth_blockNumber")
+  })
+
+  it.each(["plugin", "explicit"])("keeps what a test wrote when isolation is none (%s setup)", async (setup) => {
+    const { records, tests } = await runFixture("effect", {
+      env: { DEVNET_FIXTURE_ISOLATION: "none", DEVNET_FIXTURE_SETUP: setup }
+    })
+
+    assert.deepStrictEqual(tests.map((test) => test.state), ["pass", "pass", "pass", "fail"])
+    assert.strictEqual(records.find((entry) => entry.test === "effect-reads")!.holder, "3")
+  })
+
+  it("runs the tests one at a time under sequence.concurrent", async () => {
+    const { records, tests } = await runFixture("effect", { env: { DEVNET_FIXTURE_CONCURRENT: "1" } })
+
+    assert.deepStrictEqual(tests.map((test) => test.state), ["pass", "pass", "pass", "fail"])
+    assert.strictEqual(records.find((entry) => entry.test === "effect-reads")!.holder, "0")
   })
 })
 

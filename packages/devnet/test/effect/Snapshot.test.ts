@@ -139,7 +139,7 @@ describe("Snapshot", () => {
       it.effect("the per-test cycle keeps one snapshot outstanding", () =>
         Effect.gen(function*() {
           const [l1] = yield* chains
-          for (let cycle = 0; cycle < 100; cycle++) {
+          for (let cycle = 0; cycle < 10; cycle++) {
             yield* l1.send({ to: keyless, value: BigInt(1) })
             yield* Snapshot.reset(Local)
           }

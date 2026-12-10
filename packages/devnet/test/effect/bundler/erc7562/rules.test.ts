@@ -30,20 +30,27 @@ describe("ERC-7562 rules", () => {
             const l1 = yield* Devnet.chain(Local, "l1")
             const probes = yield* deployProbes(l1)
             const bundler = yield* DevBundler.make({ rpc: l1, validation: "full", bundling: "manual", http: false })
-            const mismatches: Array<string> = []
-            for (const [index, scenario] of cases.entries()) {
-              const op = yield* operationFor(l1, probes, scenario, BigInt(0x20000 + index))
-              const exit = yield* Effect.exit(DevBundler.validate(bundler, op, entryPoint))
-              const found = Exit.isFailure(exit)
-                ? "entrypoint"
-                : exit.value.violations[0]?.rule ?? "ok"
-              if (found !== scenario.expect) {
-                const all = Exit.isSuccess(exit) ? exit.value.violations.map((violation) => violation.message) : []
-                mismatches.push(`${caseName(scenario)}: got ${found} ${JSON.stringify(all)}`)
-              }
-            }
+            // Preparing a case mines transactions, so it runs one case at a time; validation only reads, so the
+            // cases validate at once.
+            const ops = yield* Effect.forEach(
+              cases,
+              (scenario, index) => operationFor(l1, probes, scenario, BigInt(0x20000 + index))
+            )
+            const mismatches = yield* Effect.forEach(cases, (scenario, index) =>
+              Effect.exit(DevBundler.validate(bundler, ops[index]!, entryPoint)).pipe(Effect.map((exit) => {
+                const found = Exit.isFailure(exit) ? "entrypoint" : exit.value.violations[0]?.rule ?? "ok"
+                if (found === scenario.expect) {
+                  return []
+                }
+                const all = Exit.isSuccess(exit)
+                  ? exit.value.violations.map((violation) =>
+                    violation.message
+                  )
+                  : []
+                return [`${caseName(scenario)}: got ${found} ${JSON.stringify(all)}`]
+              })), { concurrency: 8 })
 
-            assert.deepStrictEqual(mismatches, [])
+            assert.deepStrictEqual(mismatches.flat(), [])
           }).pipe(Effect.scoped),
         { timeout: 180_000 }
       )

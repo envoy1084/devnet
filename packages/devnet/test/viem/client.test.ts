@@ -107,7 +107,6 @@ describe("mirrorChain", () => {
 
     assert.strictEqual(chain.id, 8453)
     assert.strictEqual(chain.formatters, base.formatters)
-    assert.deepStrictEqual(Object.keys(chain.contracts?.portal ?? {}), [])
     assert.isUndefined(chain.contracts?.portal)
     assert.isDefined(chain.contracts?.multicall3)
     assert.deepStrictEqual(

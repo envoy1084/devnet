@@ -178,9 +178,8 @@ describe("Logs", () => {
       assert.deepStrictEqual(exit, { _tag: "Exited", code: ChildProcessSpawner.ExitCode(0) })
       assert.strictEqual(lines.length, 200)
       assert.deepStrictEqual(lines.map((line) => line.sequence), Array.from({ length: 200 }, (_, index) => index))
-      for (const line of lines) {
-        assert.strictEqual(line.line.split(" ")[0], line.stream)
-      }
+      // Each line names the stream the fixture printed it on.
+      assert.deepStrictEqual(lines.filter((line) => line.line.split(" ")[0] !== line.stream), [])
       assert.deepStrictEqual(
         lines.map((line) => Number(line.line.split(" ")[1])).sort((a, b) => a - b),
         Array.from({ length: 200 }, (_, index) => index)

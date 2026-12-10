@@ -81,9 +81,7 @@ describe("startChain", () => {
       const status = yield* Fiber.join(crashed)
 
       assert.strictEqual(yield* Queue.take(invalidations), "crash")
-      assert.strictEqual(status._tag, "Crashed")
-      if (status._tag !== "Crashed") return
-      assert.strictEqual(status.signal, "SIGKILL")
+      assert.deepInclude(status as object, { _tag: "Crashed", signal: "SIGKILL" })
     }).pipe(Effect.scoped, Effect.provide(anvilServices)))
 
   it.live("restart keeps the URL and the client, with a new node", () =>
@@ -128,10 +126,8 @@ describe("startChain", () => {
         Effect.provideService(Tracer.Tracer, recording),
         Effect.provideService(RpcTracing, true)
       )
-      const request = spans.find((span) => span.name === "rpc eth_chainId")
-      const parent = request === undefined ? undefined : Option.getOrUndefined(request.parent)
+      const parent = spans.find((span) => span.name === "rpc eth_chainId")?.parent.pipe(Option.getOrUndefined)
 
-      assert.isDefined(request)
       assert.strictEqual((parent as Tracer.Span | undefined)?.name, "viem.use")
     }).pipe(Effect.scoped, Effect.provide(anvilServices)))
 })

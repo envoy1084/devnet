@@ -157,7 +157,8 @@ export const file = <const D extends Devnet.Devnet.Any>(
 /**
  * One test's isolation, for `it.layer(DevnetTest.isolated(config), { buildPerTest: true })`: a snapshot of every chain
  * and participant before the test and a revert after it, with `TestAccount` funded in between. Two tests at once on
- * one devnet fail with `Unsupported`.
+ * one devnet fail with `Unsupported`. With the plugin's `isolation: "none"`, nothing is reverted: each test still
+ * gets a funded `TestAccount` of its own.
  *
  * @stability unstable
  * @category layers
@@ -183,8 +184,10 @@ export const isolated = <const D extends Devnet.Devnet.Any>(
       }
       yield* Effect.acquireRelease(Effect.sync(() => (info.leased = true)), () =>
         Effect.sync(() => (info.leased = false)))
+      // The plugin's `isolation: "none"` keeps what earlier tests wrote, as it does for `devnetTest`.
+      const isolate = inject("devnet:tests")?.isolation !== "none"
       const control = info.control
-      if (control === undefined) {
+      if (isolate && control === undefined) {
         const snapshot = yield* handle.snapshot
         // A test that reset the devnet dropped this snapshot: reset again, so the next test starts at the baseline.
         yield* Effect.addFinalizer(() =>
@@ -194,7 +197,8 @@ export const isolated = <const D extends Devnet.Devnet.Any>(
             Effect.orDie
           )
         )
-      } else {
+      }
+      if (isolate && control !== undefined) {
         // A test that resets the slot drops this snapshot too: reverting then resets again, to the baseline.
         const revert = yield* Effect.promise(() => snapshotSlot(control))
         yield* Effect.addFinalizer(() => Effect.promise(revert))

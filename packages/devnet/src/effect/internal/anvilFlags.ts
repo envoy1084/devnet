@@ -5,8 +5,7 @@ import type { FieldPath } from "../AnvilOptions.ts"
 
 // Data only, with type imports only: `node scripts/bin.ts anvil-flags` loads this file directly to check it
 // against `anvil --markdown-help`. Sources: anvil 1.10.1 `--markdown-help` (headings, short forms, visible
-// aliases, possible and default values) and `crates/anvil/src/cmd.rs` at v1.10.1 (hidden aliases, requires,
-// conflicts, feature gates).
+// aliases, possible and default values) and `crates/anvil/src/cmd.rs` at v1.10.1 (hidden aliases, feature gates).
 
 /**
  * How a flag takes its value: `flag` is a bare switch, `value` takes one value, `optional-value` may take one,
@@ -46,8 +45,6 @@ export interface FlagSpec {
   readonly values: ReadonlyArray<string> | undefined
   /** The help's "Default value". */
   readonly default: string | undefined
-  readonly requires: ReadonlyArray<`--${string}`>
-  readonly conflicts: ReadonlyArray<`--${string}`>
   readonly hidden: boolean
   readonly deprecated: boolean
   /** The cargo feature the flag needs; release builds have every feature. */
@@ -72,15 +69,11 @@ const flag = (
   arity,
   values: undefined,
   default: undefined,
-  requires: [],
-  conflicts: [],
   hidden: false,
   deprecated: false,
   feature: undefined,
   ...overrides
 })
-
-const forkOnly = { requires: ["--fork-url"] } as const
 
 /**
  * Every option of anvil 1.10.1, in the order devnet emits them.
@@ -98,8 +91,8 @@ export const anvilFlags: {
     // Server
     flag("--port", "server.port", "Options", "value", { short: "-p", default: "8545" }),
     flag("--host", "server.host", "Server options", "value", { default: "127.0.0.1" }),
-    flag("--allow-origin", "server.cors", "Server options", "value", { default: "*", conflicts: ["--no-cors"] }),
-    flag("--no-cors", "server.cors", "Server options", "flag", { conflicts: ["--allow-origin"] }),
+    flag("--allow-origin", "server.cors", "Server options", "value", { default: "*" }),
+    flag("--no-cors", "server.cors", "Server options", "flag"),
     flag("--no-request-size-limit", "server.noRequestSizeLimit", "Server options", "flag"),
     flag("--ipc", "server.ipc", "Options", "optional-value", { aliases: ["--ipcpath"] }),
     flag("--cache-path", "server.cachePath", "Server options", "value"),
@@ -110,83 +103,64 @@ export const anvilFlags: {
     flag("--accounts", "accounts.count", "Options", "value", { short: "-a", default: "10" }),
     flag("--balance", "accounts.balance", "Options", "value", { default: "10000" }),
     flag("--mnemonic", "accounts.mnemonic", "Options", "value", {
-      short: "-m",
-      conflicts: ["--mnemonic-random", "--mnemonic-seed-unsafe"]
+      short: "-m"
     }),
-    flag("--mnemonic-random", "accounts.mnemonic", "Options", "optional-value", {
-      conflicts: ["--mnemonic", "--mnemonic-seed-unsafe"]
-    }),
-    flag("--mnemonic-seed-unsafe", "accounts.mnemonic", "Options", "value", {
-      conflicts: ["--mnemonic", "--mnemonic-random"]
-    }),
+    flag("--mnemonic-random", "accounts.mnemonic", "Options", "optional-value"),
+    flag("--mnemonic-seed-unsafe", "accounts.mnemonic", "Options", "value"),
     flag("--derivation-path", "accounts.derivationPath", "Options", "value"),
     flag("--fund-accounts", "accounts.fund", "Options", "multi"),
     flag("--auto-impersonate", "accounts.autoImpersonate", "EVM options", "flag", { aliases: ["--auto-unlock"] }),
     // Chain
     flag("--chain-id", "chain.id", "Environment config", "value", { hiddenAliases: ["--chain"] }),
     flag("--hardfork", "chain.hardfork", "Options", "value"),
-    flag("--init", "chain.genesis", "Options", "value", {
-      conflicts: ["--state", "--load-state", "--dump-state", "--preserve-historical-states"]
-    }),
+    flag("--init", "chain.genesis", "Options", "value"),
     flag("--timestamp", "chain.genesisTimestamp", "Options", "value"),
     flag("--number", "chain.genesisNumber", "Options", "value"),
     flag("--slots-in-an-epoch", "chain.slotsInAnEpoch", "Options", "value", { default: "32" }),
     // Mining
     flag("--block-time", "mining.blockTime", "Options", "value", {
       short: "-b",
-      aliases: ["--blockTime"],
-      conflicts: ["--no-mining"]
+      aliases: ["--blockTime"]
     }),
-    flag("--no-mining", "mining.mode", "Options", "flag", { aliases: ["--no-mine"], conflicts: ["--block-time"] }),
-    flag("--mixed-mining", "mining.mixed", "Options", "flag", { requires: ["--block-time"] }),
+    flag("--no-mining", "mining.mode", "Options", "flag", { aliases: ["--no-mine"] }),
+    flag("--mixed-mining", "mining.mixed", "Options", "flag"),
     flag("--transaction-coalescing-window", "mining.window", "Options", "value", { default: "0" }),
     flag("--order", "mining.order", "Options", "value", { default: "fees" }),
     flag("--max-transactions", "mining.maxTransactions", "Options", "value"),
     // Fork
     flag("--fork-url", "fork.url", "Fork config", "repeat", { short: "-f", aliases: ["--rpc-url"] }),
-    flag("--fork-block-number", "fork.blockNumber", "Fork config", "value", forkOnly),
-    flag("--fork-transaction-hash", "fork.transactionHash", "Fork config", "value", {
-      ...forkOnly,
-      conflicts: ["--fork-block-number"]
-    }),
-    flag("--fork-chain-id", "fork.chainId", "Fork config", "value", {
-      requires: ["--fork-url", "--fork-block-number"]
-    }),
-    flag("--fork-header", "fork.headers", "Fork config", "repeat", forkOnly),
-    flag("--timeout", "fork.timeout", "Fork config", "value", forkOnly),
-    flag("--retries", "fork.retries", "Fork config", "value", forkOnly),
-    flag("--fork-retry-backoff", "fork.retryBackoff", "Fork config", "value", forkOnly),
+    flag("--fork-block-number", "fork.blockNumber", "Fork config", "value"),
+    flag("--fork-transaction-hash", "fork.transactionHash", "Fork config", "value"),
+    flag("--fork-chain-id", "fork.chainId", "Fork config", "value"),
+    flag("--fork-header", "fork.headers", "Fork config", "repeat"),
+    flag("--timeout", "fork.timeout", "Fork config", "value"),
+    flag("--retries", "fork.retries", "Fork config", "value"),
+    flag("--fork-retry-backoff", "fork.retryBackoff", "Fork config", "value"),
     flag("--compute-units-per-second", "fork.rateLimit", "Fork config", "value", {
-      ...forkOnly,
       hiddenAliases: ["--cups"]
     }),
-    flag("--no-rate-limit", "fork.rateLimit", "Fork config", "flag", { ...forkOnly, aliases: ["--no-rpc-rate-limit"] }),
-    flag("--no-storage-caching", "fork.noStorageCaching", "Fork config", "flag", forkOnly),
-    flag("--fork-state-by-number", "fork.stateByNumber", "Fork config", "flag", forkOnly),
-    flag("--no-fork-node-info", "fork.noNodeInfo", "Fork config", "flag", forkOnly),
+    flag("--no-rate-limit", "fork.rateLimit", "Fork config", "flag", { aliases: ["--no-rpc-rate-limit"] }),
+    flag("--no-storage-caching", "fork.noStorageCaching", "Fork config", "flag"),
+    flag("--fork-state-by-number", "fork.stateByNumber", "Fork config", "flag"),
+    flag("--no-fork-node-info", "fork.noNodeInfo", "Fork config", "flag"),
     flag("--no-bal", "fork.noBal", "Fork config", "flag"),
     // State
-    flag("--state", "state.path", "Options", "value", { conflicts: ["--init", "--load-state", "--dump-state"] }),
-    flag("--load-state", "state.load", "Options", "value", { conflicts: ["--init"] }),
-    flag("--dump-state", "state.dump", "Options", "value", { conflicts: ["--init"] }),
+    flag("--state", "state.path", "Options", "value"),
+    flag("--load-state", "state.load", "Options", "value"),
+    flag("--dump-state", "state.dump", "Options", "value"),
     flag("--state-interval", "state.interval", "Options", "value", { short: "-s" }),
     flag("--preserve-historical-states", "state.preserveHistorical", "Options", "flag", {
-      default: "false",
-      conflicts: ["--init"]
+      default: "false"
     }),
-    flag("--prune-history", "state.pruneHistory", "Options", "optional-value", {
-      conflicts: ["--max-persisted-states"]
-    }),
-    flag("--max-persisted-states", "state.maxPersistedStates", "Options", "value", { conflicts: ["--prune-history"] }),
+    flag("--prune-history", "state.pruneHistory", "Options", "optional-value"),
+    flag("--max-persisted-states", "state.maxPersistedStates", "Options", "value"),
     flag("--transaction-block-keeper", "state.transactionBlockKeeper", "Options", "value"),
     // EVM
     flag("--gas-limit", "evm.gasLimit", "Environment config", "value", {
-      hiddenAliases: ["--block-gas-limit"],
-      conflicts: ["--disable-block-gas-limit"]
+      hiddenAliases: ["--block-gas-limit"]
     }),
     flag("--disable-block-gas-limit", "evm.gasLimit", "Environment config", "flag", {
-      hiddenAliases: ["--disable-gas-limit"],
-      conflicts: ["--gas-limit"]
+      hiddenAliases: ["--disable-gas-limit"]
     }),
     flag("--enable-tx-gas-limit", "evm.txGasLimit", "Environment config", "flag", { aliases: ["--tx-gas-limit"] }),
     flag("--gas-price", "evm.gasPrice", "Environment config", "value"),
@@ -194,12 +168,8 @@ export const anvilFlags: {
     flag("--disable-min-priority-fee", "evm.disableMinPriorityFee", "Environment config", "flag", {
       aliases: ["--no-priority-fee"]
     }),
-    flag("--code-size-limit", "evm.codeSizeLimit", "Environment config", "value", {
-      conflicts: ["--disable-code-size-limit"]
-    }),
-    flag("--disable-code-size-limit", "evm.codeSizeLimit", "Environment config", "flag", {
-      conflicts: ["--code-size-limit"]
-    }),
+    flag("--code-size-limit", "evm.codeSizeLimit", "Environment config", "value"),
+    flag("--disable-code-size-limit", "evm.codeSizeLimit", "Environment config", "flag"),
     flag("--memory-limit", "evm.memoryLimit", "EVM options", "value"),
     flag("--steps-tracing", "evm.stepsTracing", "EVM options", "flag", { aliases: ["--tracing"] }),
     flag("--disable-default-create2-deployer", "evm.disableCreate2Deployer", "EVM options", "flag", {
@@ -209,35 +179,31 @@ export const anvilFlags: {
     // Network
     flag("--network", "network", "Networks", "value", {
       short: "-n",
-      values: ["ethereum", "base", "optimism", "tempo", "monad"],
-      conflicts: ["--celo", "--optimism", "--tempo", "--monad"]
+      values: ["ethereum", "base", "optimism", "tempo", "monad"]
     }),
-    flag("--celo", "network", "Networks", "flag", { conflicts: ["--network", "--tempo"] }),
+    flag("--celo", "network", "Networks", "flag"),
     flag("--optimism", "network", undefined, "flag", {
       hidden: true,
       deprecated: true,
-      feature: "optimism",
-      conflicts: ["--network"]
+      feature: "optimism"
     }),
-    flag("--tempo", "network", undefined, "flag", { hidden: true, deprecated: true, conflicts: ["--network"] }),
+    flag("--tempo", "network", undefined, "flag", { hidden: true, deprecated: true }),
     flag("--monad", "network", undefined, "flag", {
       hidden: true,
       deprecated: true,
-      feature: "monad",
-      conflicts: ["--network"]
+      feature: "monad"
     }),
     flag("--tempo.fee-payer", "tempo.feePayer", "Options", "value"),
     flag("--tempo.epoch-length", "tempo.epochLength", "Options", "value"),
     flag("--tempo.consensus-seed", "tempo.consensusSeed", "Options", "value"),
     flag("--base-activation-admin", "base.activationAdmin", "Options", "value", { feature: "base" }),
     // Logging
-    flag("--verbosity", "logging.verbosity", "Display options", "count", { short: "-v", conflicts: ["--quiet"] }),
+    flag("--verbosity", "logging.verbosity", "Display options", "count", { short: "-v" }),
     flag("--quiet", "logging.quiet", "Display options", "flag", { short: "-q", hiddenAliases: ["--silent"] }),
     flag("--json", "logging.format", "Display options", "flag", {
-      hiddenAliases: ["--format-json"],
-      conflicts: ["--md"]
+      hiddenAliases: ["--format-json"]
     }),
-    flag("--md", "logging.format", "Display options", "flag", { hiddenAliases: ["--markdown"], conflicts: ["--json"] }),
+    flag("--md", "logging.format", "Display options", "flag", { hiddenAliases: ["--markdown"] }),
     flag("--color", "logging.color", "Display options", "value", { values: ["auto", "always", "never"] }),
     flag("--print-traces", "logging.printTraces", "EVM options", "flag", { aliases: ["--enable-trace-printing"] }),
     flag("--disable-console-log", "logging.disableConsoleLog", "EVM options", "flag", {

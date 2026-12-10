@@ -18,12 +18,29 @@ await devnet.clock.now({ chain: "op" }) // => 1767312000n
 
 ## Time moves with blocks
 
-Every fresh chain starts at a pinned genesis time, 2026-01-01T00:00:00Z, and each block adds a fixed interval: 12
+By default, every fresh chain starts at a pinned genesis time, 2026-01-01T00:00:00Z, and each block adds a fixed interval: 12
 seconds on an `ethereum` chain, 2 on an `opStack` chain. Block `n` is at the genesis time plus `n` intervals, whatever
 the date is and however long the test took. See the families table in
 [Declarations and chains](declarations-and-chains.md#families).
 
 A chain started from a state file keeps its head's time. A fork starts from its upstream block's time.
+
+## Starting at the wall clock
+
+`genesisTimestamp: "now"` in the declaration starts every fresh chain at the wall clock instead. devnet reads it once,
+when the devnet starts, so all chains share one genesis time, and a restarted chain starts there again. From then on,
+time moves with blocks as before.
+
+The start is the only part that follows the wall clock:
+
+- A revert or `reset` takes time back with the blocks, so a long test run falls behind the wall clock again.
+- Setup modules run on every start and are never cached. A cached layer was recorded at an earlier wall clock, and
+  loading it would take the chains back to that time.
+- Workers attach to the running chains, and isolated copies start from the original's baseline, so both keep its
+  time.
+
+A `genesisTimestamp` in seconds pins every fresh chain to that time, cache included. A chain's own
+`empty({ timestamp })` source wins over both.
 
 ## One clock for every chain
 
@@ -72,8 +89,8 @@ To go back in time, revert to a snapshot: a revert restores the blocks, and with
 
 ## No wall clock
 
-Nothing in the devnet reads the wall clock. Chain time stays put while your test waits, and the dev bundler checks
-validity windows on chain time. A chain declared with `timestampInterval: "wall-clock"` gives that up and follows the
+Apart from `genesisTimestamp: "now"`, nothing in the devnet reads the wall clock. Chain time stays put while your test
+waits, and the dev bundler checks validity windows on chain time. A chain declared with `timestampInterval: "wall-clock"` gives that up and follows the
 machine's clock, block by block.
 
 The Playwright integration starts the page's clock at chain time and moves it with `advance` and `warp`. See

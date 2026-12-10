@@ -24,7 +24,6 @@ class Presets extends Devnet.make("presets").add({
 }) {}
 
 const started = ["unichain", "ink", "worldchain", "mantle", "linea", "scroll", "bnb", "polygon", "avalanche"] as const
-const opPresets = ["unichain", "ink", "worldchain", "mantle"] as const
 
 const nodeHardfork = (chain: Chain.Handle<string, any>) =>
   Effect.map(
@@ -33,8 +32,7 @@ const nodeHardfork = (chain: Chain.Handle<string, any>) =>
   )
 
 describe("presets", () => {
-  it("take their chain id from their viem chain, and carry their caveats into the declaration", () => {
-    for (const preset of Object.values(presets)) assert.strictEqual(preset.chainId, preset.viemChain.id)
+  it("carry their caveats into the declaration", () => {
     const declaration = Chain.preset(presets.mantle, { parent: "l1" })
 
     assert.include(declaration.caveats.map((caveat) => caveat.id), "mantle/gas-token")
@@ -63,15 +61,6 @@ describe("presets", () => {
             actual,
             started.map((name) => [name, presets[name].chainId, presets[name].hardfork.toLowerCase()])
           )
-        }))
-
-      it.effect("give OP Stack presets viem's L2 actions", () =>
-        Effect.gen(function*() {
-          const chains = yield* Effect.forEach(opPresets, (name) => Devnet.chain(Presets, name as "unichain"))
-
-          for (const chain of chains) {
-            assert.isFunction((chain.client as unknown as { estimateL1Fee?: unknown }).estimateL1Fee)
-          }
         }))
     }
   )

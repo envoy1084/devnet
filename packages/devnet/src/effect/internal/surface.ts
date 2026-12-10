@@ -283,6 +283,13 @@ export interface ChainServiceId<out Id extends string, out K extends string> {
   readonly "~devnet/Chain/Service": { readonly devnet: Id; readonly chain: K }
 }
 
+/**
+ * The keys of the chains named `K`: one `ChainServiceId` per name, so a union of names asks for each chain's service.
+ *
+ * @since 0.0.1
+ */
+export type ChainServiceIds<Id extends string, K extends string> = { readonly [N in K]: ChainServiceId<Id, N> }[K]
+
 /** @since 0.0.1 */
 export interface ModuleServiceId<out Id extends string, out K extends string, out M extends string> {
   readonly "~devnet/Module/Service": { readonly devnet: Id; readonly chain: K; readonly module: M }

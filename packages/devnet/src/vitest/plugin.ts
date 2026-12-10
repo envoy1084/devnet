@@ -34,7 +34,10 @@ export interface DevnetPluginOptions {
   readonly slots?: number | "auto" | undefined
   /** How the worker budget is sized: the cores to count (all) and the cores kept for the main process (1). */
   readonly budget?: { readonly cores?: number | undefined; readonly reserve?: number | undefined } | undefined
-  /** `"snapshot"` (default) reverts every chain after each test; `"none"` keeps what a test wrote. */
+  /**
+   * `"snapshot"` (default) reverts every chain after each test; `"none"` keeps what a test wrote. `devnetTest` and
+   * `DevnetTest.isolated` both follow it.
+   */
   readonly isolation?: "snapshot" | "none" | undefined
   /** In watch mode, revert slots to their baseline on a rerun instead of restarting them (default `true`). */
   readonly reuse?: boolean | undefined
@@ -57,6 +60,11 @@ export interface DevnetPluginOptions {
 declare module "vitest" {
   interface ProvidedContext {
     "devnet:options": DevnetPluginOptions
+    /** What workers follow, from the plugin or `setupDevnet` alike. */
+    "devnet:tests": {
+      readonly isolation: "snapshot" | "none"
+      readonly attachments: "on-failure" | "always" | "never"
+    }
     "devnet:descriptor": Descriptor
     "devnet:attached": {
       readonly session: string
@@ -88,7 +96,8 @@ const globalSetupFile = fileURLToPath(new URL(`./globalSetup${import.meta.url.sl
  *
  * The global setup imports `options.config`, starts `min(slots, maxWorkers)` devnets before any worker runs, lowers
  * `maxWorkers` to that count so every worker has a devnet, and gives workers their slot's manifest through
- * `inject("devnet:descriptor")`. Nothing else in the user's config changes.
+ * `inject("devnet:descriptor")`. It also sets `sequence.concurrent` to `false`, since tests on one slot run one at a
+ * time. Nothing else in the user's config changes.
  *
  * @stability unstable
  * @category constructors

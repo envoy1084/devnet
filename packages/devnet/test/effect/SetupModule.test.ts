@@ -41,7 +41,7 @@ describe("SetupModule", () => {
       assert.strictEqual(renamed.name, "other")
       assert.strictEqual(renamed.identifier, "counter")
       assert.deepStrictEqual(renamed.chains, ["l1"])
-      assert.strictEqual(runtimeOf(renamed).setup, runtimeOf(counter).setup)
+      assert.strictEqual(renamed.version, counter.version)
       assert.strictEqual(counter.name, "counter")
     })
 
@@ -66,17 +66,6 @@ describe("SetupModule", () => {
 
     it("throws at the call when options do not decode", () => {
       assert.throws(() => token({ chains: ["l1"], symbol: 1 } as never), /symbol/)
-    })
-
-    it("gives a ref that names the module", () => {
-      assert.strictEqual(token.ref.name, "token")
-    })
-  })
-
-  describe("optional", () => {
-    it("marks a dependency as optional", () => {
-      assert.isTrue(SetupModule.optional(token.ref).optional)
-      assert.isUndefined(token.ref.optional)
     })
   })
 

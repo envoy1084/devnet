@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   oldest-node:
-    name: Test (Node 22.19.0)
+    name: Test (Node 22.19.0, lowest viem)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,9 +28,18 @@ jobs:
           cache: pnpm
           # The oldest Node the packages support (`engines`).
           node-version: "22.19.0"
+      # The lowest viem devnet's peer range allows: viem's formatters changed within 2.58, and a user on the floor
+      # once lost EIP-7702 delegations that the pinned viem kept.
+      - name: Install the lowest viem in devnet's peer range
+        run: |
+          floor=$(node -p "require('./packages/devnet/package.json').peerDependencies.viem.match(/>=([0-9.]+)/)[1]")
+          printf '\noverrides:\n  viem: %s\n' "$floor" >> pnpm-workspace.yaml
+          pnpm install --no-frozen-lockfile
+          pnpm why viem | grep -F "viem@$floor"
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.10.1
+      - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm test:processes
 

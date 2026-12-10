@@ -163,7 +163,7 @@ describe("replay withdrawals", () => {
         const l1Balance = yield* devnet.l1.use((client) =>
           client.readContract({ address: l1Token, abi: tokenAbi, functionName: "balanceOf", args: [account] })
         )
-        assert.strictEqual(l1Balance, BigInt(1000 - 400 + 150))
+        assert.strictEqual(l1Balance, BigInt(750))
       }))
 
     it.effect("reports a withdrawal whose target reverts, with the decoded revert", () =>
@@ -180,14 +180,9 @@ describe("replay withdrawals", () => {
           functionName: "initiateWithdrawal",
           args: [reverter, BigInt(100_000), "0x"]
         })
-        const exit = yield* Effect.exit(devnet.relayer.flush({ route: "op->l1" }))
-        assert.isTrue(Exit.isFailure(exit))
-        const failure = Exit.isFailure(exit) ? exit.cause.reasons.find((reason) => reason._tag === "Fail") : undefined
-        const reason = (failure as { readonly error: { readonly reason: Record<string, any> } } | undefined)?.error
-          .reason
-        assert.strictEqual(reason?._tag, "RelayFailed")
-        assert.strictEqual(reason?.phase, "deliver")
-        assert.strictEqual(reason?.revert?.selector, "0xdeadbeef")
+        const error = yield* Effect.flip(devnet.relayer.flush({ route: "op->l1" }))
+        assert.deepInclude(error.reason, { _tag: "RelayFailed", phase: "deliver" })
+        assert.nestedPropertyVal(error.reason, "revert.selector", "0xdeadbeef")
         // The portal's l2Sender is reset even though the call failed.
         assert.strictEqual(
           yield* devnet.l1.use((client) => client.getStorageAt({ address: contracts.portal, slot: pad("0x32") })),

@@ -16,6 +16,7 @@ import * as Path from "node:path"
 import * as Devnet from "../../effect/Devnet.ts"
 import type * as DevnetError from "../../effect/DevnetError.ts"
 import type { SnapshotValue } from "../../effect/internal/snapshotStore.ts"
+import { formatFailure } from "../formatError.ts"
 
 /**
  * One running slot: its devnet, the manifest workers attach with, its log file, and the snapshots workers took
@@ -60,14 +61,23 @@ export const startSlot = <D extends Devnet.Devnet.Any>(
   Effect.gen(function*() {
     const scope = yield* Scope.fork(yield* Effect.scope)
     const close = Scope.close(scope, Exit.void)
+    const logFile = Path.join(options.logsDir, `slot-${options.poolId}.log`)
     return yield* Effect.gen(function*() {
       const context = yield* Layer.buildWithScope(Layer.fresh(Devnet.layer(devnet)), scope)
       const handle = Context.get(context, Devnet.tag(devnet)) as unknown as Devnet.Handle<Devnet.Devnet.Any>
-      const logFile = Path.join(options.logsDir, `slot-${options.poolId}.log`)
       yield* writeLogs(handle, logFile).pipe(Scope.provide(scope))
       const manifest = yield* handle.manifest
       return { poolId: options.poolId, handle, manifest, logFile, snapshots: new Map(), close }
-    }).pipe(Effect.onError(() => close))
+    }).pipe(
+      Effect.onError(() => close),
+      // The slot's logs only reach its file once the devnet is up: a failed start leaves why there instead.
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          Fs.mkdirSync(options.logsDir, { recursive: true })
+          Fs.appendFileSync(logFile, `${formatFailure(error).join("\n")}\n`)
+        })
+      )
+    )
   })
 
 /**

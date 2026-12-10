@@ -2,7 +2,6 @@ import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import { candidates, contextHost, runtimeOf } from "devnet/effect/internal/docker/socket"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 import * as FileSystem from "effect/FileSystem"
 import * as Path from "effect/Path"
 import * as Crypto from "node:crypto"
@@ -50,7 +49,7 @@ describe("Docker socket discovery", () => {
 
   it.effect("refuses a tcp:// host with a hint", () =>
     Effect.gen(function*() {
-      const exit = yield* Effect.exit(
+      const error = yield* Effect.flip(
         candidates({
           option: undefined,
           environment: environment({ DOCKER_HOST: "tcp://10.0.0.2:2375" }),
@@ -58,12 +57,8 @@ describe("Docker socket discovery", () => {
         })
       )
 
-      assert.isTrue(Exit.isFailure(exit))
-      const reason = Exit.isFailure(exit)
-        ? (exit.cause.reasons[0] as { readonly error: { readonly reason: unknown } }).error.reason
-        : undefined
-      assert.deepInclude(reason as object, { _tag: "DockerUnavailable", detail: "unsupported-host" })
-      assert.include(String((reason as Error).message), "unix sockets only")
+      assert.deepInclude(error.reason as object, { _tag: "DockerUnavailable", detail: "unsupported-host" })
+      assert.include(error.reason.message, "unix sockets only")
     }))
 
   it.effect("reads the current context's endpoint from a real config directory", () =>

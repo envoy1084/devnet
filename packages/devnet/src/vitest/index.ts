@@ -154,6 +154,6 @@ export const devnetTest = <const D extends Devnet.Devnet.Any>(
   }) as never
 
 const withReports = <T extends object>(test: T, options: DevnetTestOptions): T => {
-  const attachments = options.attachments ?? inject("devnet:options")?.attachments ?? "on-failure"
+  const attachments = options.attachments ?? inject("devnet:tests")?.attachments ?? "on-failure"
   return attachments === "never" ? test : wrapTest(test, reportingBody(annotateReport, attachments === "always"))
 }

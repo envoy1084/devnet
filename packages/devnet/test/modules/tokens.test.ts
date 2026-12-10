@@ -95,6 +95,7 @@ describe("tokens", () => {
       it.effect("keeps totalSupply consistent under concurrent funding", () =>
         onL1((l1) =>
           Effect.gen(function*() {
+            // 10 holders, each funded twice at once: funding sets a balance, so the supply is 10 × 5.
             const holders = Array.from(
               { length: 20 },
               (_, index) => privateKeyToAccount(`0x${"1".padStart(64, String(index % 10))}`).address
@@ -103,10 +104,7 @@ describe("tokens", () => {
               concurrency: "unbounded"
             })
 
-            assert.strictEqual(
-              yield* l1.use(() => l1.tokens.USDC.read.totalSupply()),
-              BigInt(5 * new Set(holders).size)
-            )
+            assert.strictEqual(yield* l1.use(() => l1.tokens.USDC.read.totalSupply()), BigInt(50))
           })
         ))
 

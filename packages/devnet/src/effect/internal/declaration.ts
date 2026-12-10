@@ -9,7 +9,7 @@ import type { AnyModule } from "./moduleTypes.ts"
 import { validateChains, validateModules } from "./names.ts"
 import type {
   ChainNames,
-  ChainServiceId,
+  ChainServiceIds,
   EffectChain,
   EffectModuleOutput,
   IdOf,
@@ -30,6 +30,11 @@ export interface DevnetOptions {
   readonly anvil?: { readonly binary?: string | undefined } | undefined
   /** Dev accounts for every chain that does not set its own `anvil.accounts`. */
   readonly accounts?: Pick<AccountsOptions, "count" | "mnemonic" | "balance"> | undefined
+  /**
+   * The genesis time, in seconds, of every chain with an `empty` source and no `timestamp` of its own, or `"now"` for
+   * the wall clock when the devnet starts. `Anvil.defaults.genesisTimestamp` (2026-01-01T00:00:00Z) by default.
+   */
+  readonly genesisTimestamp?: bigint | "now" | undefined
 }
 
 /** @since 0.0.1 */
@@ -115,8 +120,13 @@ export const defineDevnet = <
   readonly modules?: (Ms & CheckModules<Chains, Ms[number], Ms>) | undefined
   readonly anvil?: DevnetOptions["anvil"]
   readonly accounts?: DevnetOptions["accounts"]
+  readonly genesisTimestamp?: DevnetOptions["genesisTimestamp"]
 }): Devnet<Id, Chains, Ms[number]> => {
-  const declared = (make(config.id ?? "devnet", { anvil: config.anvil, accounts: config.accounts }) as AnyDevnet)
+  const declared = (make(config.id ?? "devnet", {
+    anvil: config.anvil,
+    accounts: config.accounts,
+    genesisTimestamp: config.genesisTimestamp
+  }) as AnyDevnet)
     .add(config.chains as never)
   const modules = (config.modules ?? []) as ReadonlyArray<AnyModule>
   return (modules.length === 0 ? declared : declared.enable(...(modules as never))) as never
@@ -153,14 +163,15 @@ export const chainKey = (devnet: string, chain: string) => `devnet/Chain/${devne
 export const moduleKey = (devnet: string, chain: string, module: string) => `devnet/Module/${devnet}/${chain}/${module}`
 
 /**
- * The keyed Effect service of one chain of a declaration.
+ * The keyed Effect service of one chain of a declaration. A union of names requires each named chain's service, so
+ * `Devnet.layer` provides it; the mapped form keeps a generic `K` as `ChainServiceId<Id, K>`.
  *
  * @since 0.0.1
  */
 export const chain = <D extends AnyDevnet, const K extends ChainNames<D>>(
   devnet: D,
   name: K
-): Context.Service<ChainServiceId<IdOf<D>, K>, EffectChain<D, K>> => keyFor(chainKey(devnet.identifier, name)) as never
+): Context.Service<ChainServiceIds<IdOf<D>, K>, EffectChain<D, K>> => keyFor(chainKey(devnet.identifier, name)) as never
 
 /**
  * The keyed Effect service of one module's outputs on one chain.

@@ -82,7 +82,8 @@ Since 0.0.1. Stability: unstable.
 
 One test's isolation, for `it.layer(DevnetTest.isolated(config), { buildPerTest: true })`: a snapshot of every chain
 and participant before the test and a revert after it, with `TestAccount` funded in between. Two tests at once on
-one devnet fail with `Unsupported`.
+one devnet fail with `Unsupported`. With the plugin's `isolation: "none"`, nothing is reverted: each test still
+gets a funded `TestAccount` of its own.
 
 ```ts
 declare function isolated<const D extends Devnet.Devnet.Any>(

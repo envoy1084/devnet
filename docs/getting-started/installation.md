@@ -80,7 +80,8 @@ pnpm add -D vitest
 ```
 
 The `aa` module's `alto()` bundler runs your own copy of `@pimlico/alto`, version 0.0.21: `pnpm add -D
-@pimlico/alto@0.0.21`. It is not a peer dependency.
+@pimlico/alto@0.0.21`. It is not a peer dependency. Alto 0.0.21 runs on fastify 4: do not override its `fastify`,
+`@fastify/cors` or `@fastify/websocket` to a newer major.
 
 ## Check your machine
 
@@ -133,6 +134,14 @@ anvil 1.10.1 or unset it.
 
 `devnet doctor` reports `node fail … is outside >=22.19.0`. Install Node 22.19 or later, or Node 24 to run the
 examples' `await using` without a build step.
+
+### Two copies of viem in a workspace (TS2883)
+
+TypeScript reports that a type "cannot be named without a reference to" a viem inside another package's
+`node_modules`. pnpm resolved two viem copies that differ only in viem's optional `zod` peer: one for devnet, and one
+for your packages. This happens when a root dependency such as `@pimlico/alto` brings `zod` 3 while your workspace
+uses `zod` 4. Add the `zod` your workspace uses to the root `devDependencies`, run `pnpm install`, and check that
+`pnpm why viem` lists one version.
 
 ### `SyntaxError: Unexpected identifier` at `await using`
 

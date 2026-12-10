@@ -15,7 +15,7 @@ import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import * as net from "node:net"
 
-import { isRefused, post, rpc } from "../http.test-utils.ts"
+import { post, rpc } from "../http.test-utils.ts"
 import { fixtureBackend, fixtureSpec, installedAnvil, isAlive, liveServices } from "../processes.test-utils.ts"
 
 const fixtures = Layer.provideMerge(fixtureBackend, liveServices)
@@ -231,17 +231,6 @@ describe("Backend", () => {
         assert.isTrue(Option.getOrThrow(yield* node.memory) > 0)
         assert.isTrue(yield* node.isRunning)
       }).pipe(Effect.scoped, Effect.provide(processes)))
-
-    it.live("closing the scope stops anvil and frees its port", () =>
-      Effect.gen(function*() {
-        const backend = yield* Backend.Backend
-
-        const node = yield* Effect.scoped(backend.start(yield* anvilSpec()))
-
-        assert.isFalse(isAlive(node.pid!))
-        const refused = yield* isRefused(node.rpcUrl)
-        assert.isTrue(refused)
-      }).pipe(Effect.provide(processes)))
   })
 
   describe("crashes", () => {

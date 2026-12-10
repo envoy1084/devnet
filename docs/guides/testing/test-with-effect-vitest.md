@@ -232,7 +232,9 @@ it by hand.
 | `attachments`         | `"on-failure"` | `"never"` turns failure reports off                         |
 | `memoMap`             | none           | `@effect/vitest`'s memo map, to share layers between blocks |
 
-`DevnetTest.isolated(config, { fund })` takes `fund.native` and, on Tempo chains, `fund.feeToken`. See
+`DevnetTest.isolated(config, { fund })` takes `fund.native` and, on Tempo chains, `fund.feeToken`. With the plugin's
+`isolation: "none"`, it reverts nothing: tests keep what earlier tests wrote, and each still gets its own funded
+`TestAccount`. See
 [`devnet/vitest/DevnetTest`](../../reference/vitest/DevnetTest.md) for every export.
 
 ## Troubleshooting
@@ -250,7 +252,8 @@ The isolated layer sits over a devnet from `Devnet.layer`. Provide the devnet wi
 ### `Unsupported`: concurrent tests on one devnet
 
 Two isolated tests ran at once on one devnet, for example in a block with `concurrent: true`. Tests on one slot run
-one at a time; see [Keep parallel tests reliable](keep-parallel-tests-reliable.md).
+one at a time; see [Keep parallel tests reliable](keep-parallel-tests-reliable.md). The plugin already sets
+`sequence.concurrent` to `false` in its project, so only a block or test marked concurrent gets this.
 
 ### Tests share an account or see each other's writes
 

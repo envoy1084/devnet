@@ -117,14 +117,16 @@ A **slot** is one devnet a Vitest worker attaches to. The plugin starts `min(slo
 `slots` defaults to the worker budget, the number of slots the machine's cores carry:
 
 ```text
-slots = floor((cores - reserve) / (1 + 0.5 per local chain + 0.75 per forked chain))
+slots = min(cores, floor((cores - reserve) / (0.5 + 0.25 per local chain + 0.5 per forked chain)))
 ```
 
-`reserve` is 1 core by default. On 11 cores, a one-chain declaration gets `floor(10 / 1.5)`, that is 6 slots. Pass
-`budget: { cores, reserve }` to change the inputs, or `slots: 2` to fix the number.
+`reserve` is 1 core by default. On a 4-core CI runner, a two-chain declaration gets `floor(3 / 1)`, that is 3 slots.
+A slot costs little because its worker and its anvils mostly wait on each other's requests. Vitest still caps the run
+at its own `maxWorkers`. Pass `budget: { cores, reserve }` to change the inputs, or `slots: 2` to fix the number.
 
-Parallelism comes from slots, never from tests sharing a slot. Tests on one slot run one at a time. See
-[Keep parallel tests reliable](keep-parallel-tests-reliable.md) for why.
+Parallelism comes from slots, never from tests sharing a slot. Tests on one slot run one at a time, so the plugin
+sets `sequence.concurrent` to `false` in its project, even when a shared config turns it on. A test marked
+`test.concurrent` still fails. See [Keep parallel tests reliable](keep-parallel-tests-reliable.md) for why.
 
 ## Isolate each test
 
@@ -135,7 +137,8 @@ so the revert covers what lives there too.
 Inside a test, `devnet.isolate()`, `snapshot()`, `revert()` and `reset()` work the same way through that channel. A
 test that calls `reset()` drops the outer snapshot, so its revert resets to the **baseline** again.
 
-To keep what tests write, turn **isolation** off for the run or for one test function:
+To keep what tests write, turn **isolation** off for the run (the plugin's `isolation: "none"`, which
+`DevnetTest.isolated` follows too) or for one test function:
 
 ```ts
 // test/sequence.test.ts
@@ -360,7 +363,16 @@ project its own plugin, or raise `slots`.
 
 Starting the slots failed or took longer than `startupTimeout`. The message carries the cause, such as
 `BinaryNotFound` when anvil is missing; run `devnet doctor` (see
-[Check your machine](../command-line/check-your-machine.md)).
+[Check your machine](../command-line/check-your-machine.md)). When a process crashed during startup, such as a
+bundler, the message ends with its last output and the folder of the slot logs, which keep the same text:
+
+```text
+devnet: the global setup could not start 2 slot(s): module "aa" failed during start
+  caused by: alto (pid 81234) exited with code 1 during startup
+  last output of alto:
+    FastifyError: logger options only accepts a configuration object.
+  slot logs: .devnet/vitest/<session>/0
+```
 
 ### `FixtureParseError`
 

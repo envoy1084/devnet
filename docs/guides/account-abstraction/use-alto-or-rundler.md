@@ -7,7 +7,8 @@ what a production bundler accepts: its ERC-7562 rules, its reputation and its ow
 
 - A chain with the `aa` module. See [Send user operations](send-user-operations.md).
 - For Alto: `@pimlico/alto` 0.0.21 in your project, `pnpm add -D @pimlico/alto@0.0.21`. devnet does not install it,
-  and supports this version only.
+  and supports this version only. Alto 0.0.21 runs on fastify 4, so keep its `fastify`, `@fastify/cors` and
+  `@fastify/websocket` at the majors it declares: an override to fastify 5 crashes it.
 - For Rundler: nothing to install on macOS (arm64, x64) or Linux with glibc (arm64, x64). devnet downloads the Rundler
   0.11.0 release on first use, checks its sha256 against a pinned digest, and keeps it in `DEVNET_CACHE_DIR`. On
   another system, build Rundler 0.11 and set `DEVNET_RUNDLER_BINARY`, or run it in Docker.
@@ -90,7 +91,8 @@ flushes first.
 
 A real bundler keeps its own state, which a devnet revert does not rewind. devnet resyncs a bundler a test used before
 its next use, after the chains have reverted, so the same operation lands again and no receipt outlives its
-operation. A bundler nobody used is left alone.
+operation. A bundler nobody used is left alone. The resync runs before the first request that reaches the bundler's URL,
+whether it comes from the devnet's process, a Vitest worker or a client of your own.
 
 | Bundler     | `onRevert` default | Other choice                       |
 | ----------- | ------------------ | ---------------------------------- |
@@ -157,6 +159,17 @@ Alto is not installed where devnet looks: your project, then devnet's own locati
 ### `VersionUnsupported` for `@pimlico/alto`
 
 Another Alto version is installed. devnet patches 0.0.21 only; install that version.
+
+### `VersionUnsupported` for `fastify`
+
+```text
+fastify 5.12.8 is not supported (requires ^4.25.2); Alto 0.0.21 runs on this range only; remove your override of @pimlico/alto's fastify ("@pimlico/alto>fastify" in pnpm.overrides) and reinstall
+```
+
+Your project overrides one of Alto's fastify packages to another major, often to fix a security alert. Alto 0.0.21
+crashes on fastify 5, so devnet refuses to start it. Remove the override named in the error, here
+`"@pimlico/alto>fastify"`, and those of `@fastify/cors` and `@fastify/websocket` if you have them, then reinstall. Alto
+binds `127.0.0.1` and runs only in tests.
 
 ### `PatchFailed`
 

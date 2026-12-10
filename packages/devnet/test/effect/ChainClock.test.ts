@@ -1,4 +1,4 @@
-import { assert, describe, layer } from "@effect/vitest"
+import { assert, describe, it, layer } from "@effect/vitest"
 import * as Chain from "devnet/effect/Chain"
 import * as ChainClock from "devnet/effect/ChainClock"
 import * as Devnet from "devnet/effect/Devnet"
@@ -18,7 +18,29 @@ class Local extends Devnet.make("clock").add({ l1: Chain.ethereum(), l2: Chain.e
 
 const latest = (chain: Chain.Handle) => chain.use((client) => client.getBlock())
 
+class Now extends Devnet.make("clock-now", { genesisTimestamp: "now" }).add({
+  l1: Chain.ethereum(),
+  op: Chain.opStack({ parent: "l1" })
+}) {}
+
 describe("ChainClock", () => {
+  it.live("genesisTimestamp: \"now\" starts every chain at the wall clock of the start", () =>
+    Effect.gen(function*() {
+      const before = BigInt(Math.floor((yield* Clock.currentTimeMillis) / 1000))
+      const starts = yield* Effect.gen(function*() {
+        const chains = yield* Effect.all([Devnet.chain(Now, "l1"), Devnet.chain(Now, "op")])
+        return yield* Effect.forEach(chains, (chain) =>
+          Effect.map(
+            chain.use((client) => client.getBlock({ blockNumber: BigInt(0) })),
+            (block) => block.timestamp
+          ))
+      }).pipe(Effect.provide(Layer.provideMerge(Devnet.layer(Now), anvilServices)))
+      const after = BigInt(Math.floor((yield* Clock.currentTimeMillis) / 1000))
+
+      assert.strictEqual(starts[1], starts[0])
+      assert.isTrue(before <= starts[0]! && starts[0]! <= after)
+    }))
+
   layer(Layer.provideMerge(Devnet.layer(Local), anvilServices), { timeout: "60 seconds", excludeTestServices: true })(
     (it) => {
       it.effect("time starts at the pinned genesis and moves by the interval per block, not with the wall clock", () =>

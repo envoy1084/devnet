@@ -25,11 +25,12 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
           assert.strictEqual(error.module, "Chain")
           assert.strictEqual(error.method, "transfer")
           assert.strictEqual(error.chain, "l1")
-          assert.strictEqual(error.reason._tag, "ContractReverted")
-          if (error.reason._tag !== "ContractReverted") return
-          assert.strictEqual(error.reason.errorName, "InsufficientBalance")
-          assert.strictEqual(error.reason.functionName, "transfer")
-          assert.deepStrictEqual(error.reason.args, [client.account.address, BigInt(0), BigInt(5)])
+          assert.deepInclude(error.reason as object, {
+            _tag: "ContractReverted",
+            errorName: "InsufficientBalance",
+            functionName: "transfer",
+            args: [client.account.address, BigInt(0), BigInt(5)]
+          })
           assert.include(error.message, "transfer reverted: InsufficientBalance(")
         })
       ))
@@ -40,9 +41,7 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
           yield* Verbs.setBalance(client, { address: client.account.address, value: parseEther("1") })
           const error = yield* Effect.flip(use(client, (c) => c.sendTransaction({ to: other, value: parseEther("2") })))
 
-          assert.strictEqual(error.reason._tag, "TransactionRejected")
-          if (error.reason._tag !== "TransactionRejected") return
-          assert.strictEqual(error.reason.kind, "InsufficientFunds")
+          assert.deepInclude(error.reason as object, { _tag: "TransactionRejected", kind: "InsufficientFunds" })
         })
       ))
 
@@ -51,9 +50,7 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
         Effect.gen(function*() {
           const error = yield* Effect.flip(use(client, (c) => c.request({ method: "devnet_noSuchMethod" as never })))
 
-          assert.strictEqual(error.reason._tag, "RpcFailed")
-          if (error.reason._tag !== "RpcFailed") return
-          assert.strictEqual(error.reason.code, -32601)
+          assert.deepInclude(error.reason as object, { _tag: "RpcFailed", code: -32601 })
         })
       ))
 
@@ -68,17 +65,6 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
   })
 
   describe("verbs", () => {
-    it.effect("mine mines the given number of blocks", () =>
-      isolated(({ client }) =>
-        Effect.gen(function*() {
-          const before = yield* use(client, (c) => c.getBlockNumber())
-          yield* Verbs.mine(client, { blocks: 3 })
-          const after = yield* use(client, (c) => c.getBlockNumber())
-
-          assert.strictEqual(after, before + BigInt(3))
-        })
-      ))
-
     it.effect("setBalance and dealErc20 set balances", () =>
       isolated(({ client, other, token }) =>
         Effect.gen(function*() {

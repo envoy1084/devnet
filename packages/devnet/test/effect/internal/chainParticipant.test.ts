@@ -35,11 +35,15 @@ describe("chain snapshots", () => {
           const { l1, revert, snapshot } = yield* setup
           const token = yield* snapshot
           const start = yield* head(l1)
-          for (let round = 0; round < 3; round++) {
-            yield* l1.mine({ blocks: 2 })
-            yield* revert(token)
-            assert.strictEqual((yield* head(l1)).hash, start.hash)
-          }
+          yield* l1.mine({ blocks: 2 })
+          yield* revert(token)
+          const first = yield* head(l1)
+          yield* l1.mine({ blocks: 2 })
+          yield* revert(token)
+          const second = yield* head(l1)
+
+          assert.strictEqual(first.hash, start.hash)
+          assert.strictEqual(second.hash, start.hash)
         }))
 
       it.effect("a snapshot dropped by reverting to an earlier one fails without a request", () =>

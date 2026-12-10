@@ -50,14 +50,14 @@ describe("Family", () => {
 
   it("presets pin their viem chain's id and a hardfork of their family", () => {
     const table = Hardfork.tables.at(-1)!
+    const presets = Object.values(Family.presets)
+    const resolves = (preset: typeof presets[number]) =>
+      Result.isSuccess(Hardfork.resolve({ namespace: preset.family.hardforkNamespace, input: preset.hardfork, table }))
 
-    for (const preset of Object.values(Family.presets)) {
-      assert.strictEqual(preset.chainId, preset.viemChain.id, preset.name)
-      const resolved = Hardfork.resolve({ namespace: preset.family.hardforkNamespace, input: preset.hardfork, table })
-      assert.isTrue(Result.isSuccess(resolved), preset.name)
-    }
+    assert.deepStrictEqual(presets.filter((preset) => preset.chainId !== preset.viemChain.id), [])
+    assert.deepStrictEqual(presets.filter((preset) => !resolves(preset)), [])
+    assert.deepStrictEqual(presets.filter((preset) => !preset.source.startsWith("https://")), [])
     assert.isTrue(Family.presets.arbitrum.forkOnly)
-    for (const preset of Object.values(Family.presets)) assert.match(preset.source, /^https:\/\//)
   })
 
   it("guards tell families and presets apart", () => {

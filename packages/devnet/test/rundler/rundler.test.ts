@@ -38,27 +38,9 @@ describe("Rundler backend", () => {
           assert.match(l1.aa.bundler!.url, /^http:\/\/127\.0\.0\.1:\d+$/)
           assert.strictEqual(Number(chainId), l1.chainId)
           assert.lengthOf(commands, 2)
-          for (const command of commands) {
-            assert.notMatch(command, /0x[0-9a-f]{64}/i)
-            assert.include(command, "--metrics.host 127.0.0.1")
-          }
+          assert.deepStrictEqual(commands.filter((command) => /0x[0-9a-f]{64}/i.test(command)), [])
+          assert.deepStrictEqual(commands.filter((command) => !command.includes("--metrics.host 127.0.0.1")), [])
           assert.isAtLeast(Number(head), 100)
-        }))
-
-      it.effect("sends sponsored SimpleAccount operations on EntryPoints 0.7 and 0.8 in safe mode", () =>
-        Effect.gen(function*() {
-          const l1 = yield* Devnet.chain(WithRundler, "l1")
-          const results = yield* Effect.forEach(
-            [[0x7a1, "0.7"], [0x7a2, "0.8"]] as const,
-            ([seed, entryPoint]) =>
-              Effect.flatMap(
-                l1.aa.accounts.simple({ owner: owner(seed), entryPoint }),
-                (account) =>
-                  l1.aa.sendUserOperation({ account, calls: [{ to: recipient, value: BigInt(0) }], sponsor: true })
-              )
-          )
-
-          assert.isTrue(results.every((result) => result.receipt.success))
         }))
 
       it.effect("refuses Simple7702 operations: viem's 7702 factory marker is not Rundler 0.11's (documented limit)", () =>

@@ -6,7 +6,6 @@ import { module } from "devnet"
 import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
 import type * as DevnetError from "devnet/effect/DevnetError"
-import { deployerOf } from "devnet/effect/internal/deployer"
 import * as Module from "devnet/effect/Module"
 import * as SetupModule from "devnet/effect/SetupModule"
 import * as Snapshot from "devnet/effect/Snapshot"
@@ -133,7 +132,7 @@ describe("SetupModule pipeline", () => {
           assert.strictEqual(app.tokens.USDC.address, l1.tokens.USDC.address)
           assert.strictEqual(
             yield* app.use(() => app.contracts.vault.read.owner()),
-            deployerOf("vault").address
+            "0x3dAd94372105b4de3B51905D30be7952F3E2c4cC"
           )
         }))
 
@@ -151,8 +150,8 @@ describe("SetupModule pipeline", () => {
         Effect.gen(function*() {
           const l1 = yield* Devnet.chain(Local, "l1")
 
-          assert.strictEqual(l1.pinger.ping, `pong from ${deployerOf("pinger").address}`)
-          assert.strictEqual(l1.pinger.deployer, deployerOf("pinger").address)
+          assert.strictEqual(l1.pinger.ping, "pong from 0x07059C5D7f772117A72D48baDe9F47b06C122889")
+          assert.strictEqual(l1.pinger.deployer, "0x07059C5D7f772117A72D48baDe9F47b06C122889")
         }))
 
       it.effect("keeps module state in the baseline, so reset does not run setup again", () =>

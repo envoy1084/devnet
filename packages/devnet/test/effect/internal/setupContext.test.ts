@@ -1,12 +1,12 @@
 import { assert, describe, layer } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
-import { getContractAddress, keccak256, toHex } from "viem"
+import { keccak256 } from "viem"
 
 import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
-import { create2Factory, create2FactoryCode, deployerOf } from "devnet/effect/internal/deployer"
-import { ensureCreate2Factory, make, toPromiseContext, valueHash } from "devnet/effect/internal/setupContext"
+import { create2Factory, create2FactoryCode } from "devnet/effect/internal/deployer"
+import { ensureCreate2Factory, make, toPromiseContext } from "devnet/effect/internal/setupContext"
 
 import { anvilServices } from "../../anvil.test-utils.ts"
 import { outerAbi, outerBytecode } from "../../fixtures/contracts/revert.ts"
@@ -40,24 +40,13 @@ const codeOf = (handle: Chain.Handle, address: `0x${string}`) => handle.use((cli
 describe("setupContext", () => {
   layer(Layer.provideMerge(Devnet.layer(Local), anvilServices), { timeout: "60 seconds", excludeTestServices: true })(
     (it) => {
-      it.effect("finds anvil's CREATE2 factory with the code devnet installs", () =>
-        isolated((l1) =>
-          Effect.gen(function*() {
-            assert.strictEqual(yield* codeOf(l1, create2Factory), create2FactoryCode)
-          })
-        ))
-
       it.effect("deploys with CREATE2 at an address only the module and label decide", () =>
         isolated((l1) =>
           Effect.gen(function*() {
             const { context } = yield* contextOn(l1, "tokens")
             const token = yield* context.deploy({ label: "USDC", abi: tokenAbi, bytecode: tokenBytecode })
 
-            const salt = keccak256(toHex("devnet/tokens/USDC"))
-            assert.strictEqual(
-              token.address,
-              getContractAddress({ opcode: "CREATE2", from: create2Factory, salt, bytecode: tokenBytecode })
-            )
+            assert.strictEqual(token.address, "0x9da78aa147e4025eE27296b4155fc04C99D1292F")
             assert.strictEqual(token.label, "USDC")
             assert.strictEqual(token.codeHash, keccak256((yield* codeOf(l1, token.address))!))
 
@@ -74,10 +63,7 @@ describe("setupContext", () => {
             const { context } = yield* contextOn(l1, "plain")
             const token = yield* context.deploy({ label: "T", abi: tokenAbi, bytecode: tokenBytecode, salt: "none" })
 
-            assert.strictEqual(
-              token.address,
-              getContractAddress({ from: deployerOf("plain").address, nonce: BigInt(0) })
-            )
+            assert.strictEqual(token.address, "0xF5611DE8074590Dd0D612f5094EC8943Ca1D6E6D")
           })
         ))
 
@@ -166,7 +152,7 @@ describe("setupContext", () => {
             ])
             assert.strictEqual(
               recorded()[2]!.sha256,
-              valueHash({ usd: BigInt(3000) })
+              "bd21d1618f38e61e85b7384221453ce0da67483c4436a927ff695d10680044aa"
             )
           })
         ))

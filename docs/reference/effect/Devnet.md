@@ -41,7 +41,8 @@ Devnet.reservedNames.has("l1") // => false
 
 Since 0.0.1. Stability: unstable.
 
-Declares a devnet from a record: `id` (`"devnet"` by default), `chains`, `modules`, `anvil` and `accounts`.
+Declares a devnet from a record: `id` (`"devnet"` by default), `chains`, `modules`, `anvil`, `accounts` and
+`genesisTimestamp`.
 
 ```ts
 declare function define<
@@ -55,6 +56,7 @@ declare function define<
     readonly modules?: (Ms & CheckModules<Chains, Ms[number], Ms>) | undefined
     readonly anvil?: Declaration.DevnetOptions["anvil"]
     readonly accounts?: Declaration.DevnetOptions["accounts"]
+    readonly genesisTimestamp?: Declaration.DevnetOptions["genesisTimestamp"]
   }
 ): Declaration.Devnet<Id, Chains, Ms[number]>
 ```
@@ -308,10 +310,30 @@ type Manifest = ManifestInternal.Manifest
 
 Since 0.0.1. Stability: unstable.
 
-Which anvil a devnet runs and the dev accounts of its chains.
+Which anvil a devnet runs, the dev accounts of its chains, and the genesis time of its fresh chains.
+
+**Details**
+
+`genesisTimestamp: "now"` reads the wall clock (Effect's `Clock`) once when the devnet starts, and starts every
+chain with an `empty` source and no `timestamp` of its own there. Time then moves with blocks, as with the pinned
+default. Setup modules of such a devnet are never cached: a cached layer would bring back the time it was recorded
+at.
+
+**Gotchas**
+
+`"now"` is the time of the `Clock` the layer is built with. Under `TestClock` (`@effect/vitest`'s `layer` without
+`excludeTestServices`) that is the test clock's time, 1970-01-01 unless the test sets it.
 
 ```ts
 type Options = Declaration.DevnetOptions
+```
+
+**Example** (Starting at the wall clock)
+
+```ts
+import { Chain, Devnet } from "devnet/effect"
+
+class Local extends Devnet.make("local", { genesisTimestamp: "now" }).add({ l1: Chain.ethereum() }) {}
 ```
 
 ### Requirements
@@ -435,11 +457,17 @@ Since 0.0.1. Stability: unstable.
 
 The service of one running chain, keyed by devnet and chain name.
 
+**Details**
+
+The service is an `Effect` of the chain, so `yield*`, `Effect.map` and `Effect.flatMap` take it directly. A union
+of names (`"l1" | "op"`) gives one service that requires each named chain, which `layer` provides; its client
+has the actions every named chain shares, so `client.extend(…)` works on it.
+
 ```ts
 declare function chain<D extends Devnet.Any, const K extends Devnet.ChainName<D>>(
   self: D,
   chain: K
-): Context.Service<ChainServiceId<Devnet.Identifier<D>, K>, EffectChain<D, K>>
+): Context.Service<ChainServiceIds<Devnet.Identifier<D>, K>, EffectChain<D, K>>
 ```
 
 **Example** (Using a chain)
