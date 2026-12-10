@@ -1,4 +1,5 @@
 import * as Chain from "devnet/effect/Chain"
+import * as ChainClock from "devnet/effect/ChainClock"
 import * as Devnet from "devnet/effect/Devnet"
 import type * as DevnetError from "devnet/effect/DevnetError"
 import * as Family from "devnet/effect/Family"
@@ -67,6 +68,11 @@ describe("Devnet.layer and keyed services", () => {
 
     expect<Effect.Services<typeof program>>().type.toBe<ChainServiceId<"mods", "l1"> | ChainServiceId<"mods", "op">>()
     expect<Effect.Success<typeof program>["label"]>().type.toBe<() => string>()
+    expect<Layer.Services<ReturnType<typeof Chain.layerCurrent<typeof Mods, "l1" | "op">>>>().type.toBe<
+      ChainServiceId<"mods", "l1"> | ChainServiceId<"mods", "op">
+    >()
+    const simulated = ChainClock.simulateAt(Mods, name, { at: 0n, calls: [] })
+    expect<Effect.Services<typeof simulated>>().type.toBe<ChainServiceId<"mods", "l1"> | ChainServiceId<"mods", "op">>()
   })
 
   it("the layer provides every chain and requires what its modules need", () => {
