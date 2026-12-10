@@ -9,11 +9,12 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as ManagedRuntime from "effect/ManagedRuntime"
 import * as Scope from "effect/Scope"
+import * as Crypto from "node:crypto"
 import * as Fs from "node:fs"
 import * as Path from "node:path"
 
 import type * as Devnet from "../../effect/Devnet.ts"
-import { startSession } from "../../internal/testing/session.ts"
+import { startSession, startupError } from "../../internal/testing/session.ts"
 import { nodePlatform } from "../../promise/internal/platform.ts"
 
 /**
@@ -22,8 +23,6 @@ import { nodePlatform } from "../../promise/internal/platform.ts"
  * @internal
  */
 export const descriptorVariable = "DEVNET_PLAYWRIGHT_DESCRIPTOR"
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
  * Starts `slots` slots and publishes the descriptor; resolves to the teardown.
@@ -41,8 +40,9 @@ export const startHost = async (devnet: Devnet.Devnet.Any, options: {
     await runtime.runPromise(Scope.close(scope, Exit.void))
     await runtime.dispose()
   }
+  const id = Crypto.randomUUID()
   const session = await runtime.runPromise(
-    startSession(devnet, { slots: options.slots, logsDir: options.logsDir }).pipe(
+    startSession(devnet, { session: id, slots: options.slots, logsDir: options.logsDir }).pipe(
       Effect.timeoutOrElse({
         duration: Duration.millis(options.startupTimeout),
         orElse: () => Effect.die(new Error(`the devnet slots did not start within ${options.startupTimeout} ms`))
@@ -51,7 +51,7 @@ export const startHost = async (devnet: Devnet.Devnet.Any, options: {
     ) as Effect.Effect<Effect.Success<ReturnType<typeof startSession>>, unknown>
   ).catch(async (error: unknown) => {
     await close()
-    throw new Error(`devnet: the global setup could not start ${options.slots} slot(s): ${message(error)}`)
+    throw startupError(error, { slots: options.slots, logsDir: options.logsDir, session: id })
   })
   const descriptor = session.descriptor()
   const sessionDir = Path.join(options.logsDir, descriptor.session)

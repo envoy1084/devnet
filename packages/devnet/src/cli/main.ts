@@ -11,8 +11,8 @@ import * as Console from "effect/Console"
 import * as Effect from "effect/Effect"
 import { createRequire } from "node:module"
 
+import { formatError } from "../internal/formatError.ts"
 import { cli } from "./internal/command.ts"
-import { formatError } from "./internal/errors.ts"
 
 // `src/cli` and `dist/cli` are both two levels below the package root.
 const { version } = createRequire(import.meta.url)("../../package.json") as { readonly version: string }

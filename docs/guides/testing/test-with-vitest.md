@@ -360,7 +360,16 @@ project its own plugin, or raise `slots`.
 
 Starting the slots failed or took longer than `startupTimeout`. The message carries the cause, such as
 `BinaryNotFound` when anvil is missing; run `devnet doctor` (see
-[Check your machine](../command-line/check-your-machine.md)).
+[Check your machine](../command-line/check-your-machine.md)). When a process crashed during startup, such as a
+bundler, the message ends with its last output and the folder of the slot logs, which keep the same text:
+
+```text
+devnet: the global setup could not start 2 slot(s): module "aa" failed during start
+  caused by: alto (pid 81234) exited with code 1 during startup
+  last output of alto:
+    FastifyError: logger options only accepts a configuration object.
+  slot logs: .devnet/vitest/<session>/0
+```
 
 ### `FixtureParseError`
 

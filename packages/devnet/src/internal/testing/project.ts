@@ -19,7 +19,7 @@ import * as Devnet from "../../effect/Devnet.ts"
 import { nodePlatform } from "../../promise/internal/platform.ts"
 import type { DevnetPluginOptions } from "../../vitest/plugin.ts"
 import { budgetOf } from "./budget.ts"
-import { startSession } from "./session.ts"
+import { startSession, startupError } from "./session.ts"
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -86,8 +86,9 @@ export const runSession = async (
     await runtime.dispose()
   }
   const logsDir = options.logsDir ?? Path.join(project.config.root, ".devnet", "vitest")
+  const id = Crypto.randomUUID()
   const session = await runtime.runPromise(
-    startSession(devnet, { slots, logsDir }).pipe(
+    startSession(devnet, { session: id, slots, logsDir }).pipe(
       Effect.timeoutOrElse({
         duration: Duration.millis(options.startupTimeout ?? 60_000),
         orElse: () =>
@@ -97,7 +98,7 @@ export const runSession = async (
     ) as Effect.Effect<Effect.Success<ReturnType<typeof startSession>>, unknown>
   ).catch(async (error: unknown) => {
     await close()
-    throw new Error(`devnet: the global setup could not start ${slots} slot(s): ${message(error)}`)
+    throw startupError(error, { slots, logsDir, session: id })
   })
   project.provide("devnet:descriptor", session.descriptor())
   const sessionLogs = Path.join(logsDir, session.descriptor().session)

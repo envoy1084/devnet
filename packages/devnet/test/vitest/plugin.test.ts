@@ -41,7 +41,7 @@ describe("devnet vite plugin", () => {
       assert.include(unhandled[0], "caused by: crasher")
       assert.include(unhandled[0], "FastifyError: logger options only accepts a configuration object")
       assert.isDefined(logFile)
-      assert.include(unhandled[0], Path.join(logs, logFile!))
+      assert.include(unhandled[0], `slot logs: ${Path.dirname(Path.join(logs, logFile!))}`)
       assert.include(Fs.readFileSync(Path.join(logs, logFile!), "utf8"), "FastifyError: logger options")
     } finally {
       Fs.rmSync(logs, { recursive: true, force: true })

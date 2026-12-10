@@ -11,16 +11,19 @@ import * as Os from "node:os"
 
 import * as Devnet from "../../effect/Devnet.ts"
 import type * as DevnetError from "../../effect/DevnetError.ts"
+import { formatFailure } from "../formatError.ts"
 import { budgetOf, type BudgetOptions } from "./budget.ts"
 import { serveControl } from "./control.ts"
 import type { Descriptor } from "./descriptor.ts"
 import { type Slot, startSlots } from "./slots.ts"
 
 /**
- * The options of a session: the slot count (the worker budget by default), how the budget is sized, and where log
+ * The options of a session: its id, the slot count (the worker budget by default), how the budget is sized, and where log
  * files go.
  */
 interface SessionOptions {
+  /** The session's id, part of its log paths; a random one by default. */
+  readonly session?: string | undefined
   readonly slots?: number | undefined
   readonly budget?: BudgetOptions | undefined
   readonly logsDir: string
@@ -52,7 +55,7 @@ export const startSession = <D extends Devnet.Devnet.Any>(
   options: SessionOptions
 ): Effect.Effect<Session, DevnetError.DevnetError, Devnet.Requirements<D> | Scope.Scope> =>
   Effect.gen(function*() {
-    const session = Crypto.randomUUID()
+    const session = options.session ?? Crypto.randomUUID()
     const token = Crypto.randomBytes(32).toString("hex")
     const count = options.slots ?? budgetOf(devnet, options.budget)
     let generation = 0
@@ -91,3 +94,25 @@ export const startSession = <D extends Devnet.Devnet.Any>(
         }) as never
     } satisfies Session
   })
+
+/**
+ * The error a host throws when its session could not start: why, each cause, the output of a process that crashed,
+ * and where the slot logs are.
+ *
+ * @internal
+ */
+export const startupError = (error: unknown, options: {
+  readonly slots: number
+  readonly logsDir: string
+  readonly session: string
+}): Error => {
+  const [first, ...causes] = formatFailure(error)
+  return new Error(
+    [
+      `devnet: the global setup could not start ${options.slots} slot(s): ${first!.replace(/^devnet: /, "")}`,
+      ...causes,
+      `  slot logs: ${options.logsDir}/${options.session}/0`
+    ].join("\n"),
+    { cause: error }
+  )
+}
