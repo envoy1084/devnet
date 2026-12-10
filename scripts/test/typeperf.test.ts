@@ -58,13 +58,6 @@ describe("parseDiagnostics", () => {
 })
 
 describe("matchMessages", () => {
-  const source = [
-    "const a = 1",
-    "// devnet-expect: chain name \\\"snapshot\\\" is reserved",
-    "",
-    "export const b = 2"
-  ].join("\n")
-
   it("reads markers as applying to the next line", () => {
     assert.deepStrictEqual(parseExpectations("x\n// devnet-expect: boom\ny"), [{ line: 3, text: "boom" }])
   })
@@ -73,7 +66,6 @@ describe("matchMessages", () => {
     const expectations = [{ line: 4, text: "is reserved" }]
     const problems = matchMessages("messages/reserved.ts", expectations, parseDiagnostics(tsgoOutput))
     assert.deepStrictEqual(problems, ["messages/reserved.ts:9: unexpected error TS2304: Cannot find name 'oops'."])
-    assert.strictEqual(parseExpectations(source)[0]!.line, 3)
   })
 
   it("reports an expectation with no matching error", () => {

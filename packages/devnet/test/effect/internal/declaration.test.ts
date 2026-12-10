@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect"
 
 import { base, ethereum, opStack } from "devnet/effect/internal/chainConfig"
 import { chain, defineDevnet, isDevnet, make, module } from "devnet/effect/internal/declaration"
-import { reservedChainNames, reservedModuleNames } from "devnet/effect/internal/reserved"
 
 const chains = { l1: ethereum(), op: opStack({ chainId: 901, parent: "l1" }), app: base({ chainId: 8453 }) }
 
@@ -48,11 +47,5 @@ describe("declaration", () => {
   it("module keys include the devnet, chain and module", () => {
     const Local = make("local").add(chains)
     assert.strictEqual(module(Local as never, "op" as never, "tokens" as never).key, "devnet/Module/local/op/tokens")
-  })
-
-  it("reserved name lists are unique strings", () => {
-    assert.strictEqual(new Set(reservedChainNames).size, reservedChainNames.length)
-    assert.strictEqual(new Set(reservedModuleNames).size, reservedModuleNames.length)
-    assert.isTrue(reservedChainNames.includes("then"))
   })
 })

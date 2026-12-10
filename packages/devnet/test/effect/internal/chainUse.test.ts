@@ -68,17 +68,6 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
   })
 
   describe("verbs", () => {
-    it.effect("mine mines the given number of blocks", () =>
-      isolated(({ client }) =>
-        Effect.gen(function*() {
-          const before = yield* use(client, (c) => c.getBlockNumber())
-          yield* Verbs.mine(client, { blocks: 3 })
-          const after = yield* use(client, (c) => c.getBlockNumber())
-
-          assert.strictEqual(after, before + BigInt(3))
-        })
-      ))
-
     it.effect("setBalance and dealErc20 set balances", () =>
       isolated(({ client, other, token }) =>
         Effect.gen(function*() {

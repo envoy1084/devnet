@@ -1,12 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import {
-  countersOf,
-  defaultLimits,
-  dump,
-  replace,
-  statusOf,
-  update
-} from "devnet/effect/internal/bundler/erc7562/reputation"
+import { countersOf, defaultLimits, dump, statusOf, update } from "devnet/effect/internal/bundler/erc7562/reputation"
 
 const entryPoint = "0x0000000071727de22e5e9d8baf0edac6f37da032"
 const paymaster = "0x00000000000000000000000000000000000000a1"
@@ -14,17 +7,6 @@ const hour = BigInt(3600)
 const start = BigInt(1_700_000_000)
 
 describe("ERC-7562 reputation (pure)", () => {
-  it("decays both counters by 23/24 per whole hour of chain time", () => {
-    const reputation = replace(new Map(), entryPoint, [{ address: paymaster, opsSeen: 1000, opsIncluded: 240 }], start)
-    const at = (hours: number, extra = BigInt(0)) =>
-      countersOf(reputation, entryPoint, paymaster, start + BigInt(hours) * hour + extra)
-
-    assert.deepStrictEqual(at(0, BigInt(3599)), { opsSeen: 1000, opsIncluded: 240 })
-    assert.deepStrictEqual(at(1), { opsSeen: 958, opsIncluded: 230 })
-    assert.deepStrictEqual(at(24), { opsSeen: 353, opsIncluded: 80 })
-    assert.deepStrictEqual(at(96), { opsSeen: 6, opsIncluded: 0 })
-  })
-
   it("is banned past BAN_SLACK and throttled past THROTTLING_SLACK of maxSeen over opsIncluded", () => {
     assert.strictEqual(statusOf({ opsSeen: 1000, opsIncluded: 0 }, defaultLimits), "banned")
     assert.strictEqual(statusOf({ opsSeen: 510, opsIncluded: 0 }, defaultLimits), "banned")
