@@ -9,7 +9,7 @@ import type { AnyModule } from "./moduleTypes.ts"
 import { validateChains, validateModules } from "./names.ts"
 import type {
   ChainNames,
-  ChainServiceId,
+  ChainServiceIds,
   EffectChain,
   EffectModuleOutput,
   IdOf,
@@ -171,8 +171,7 @@ export const moduleKey = (devnet: string, chain: string, module: string) => `dev
 export const chain = <D extends AnyDevnet, const K extends ChainNames<D>>(
   devnet: D,
   name: K
-): Context.Service<{ readonly [N in K]: ChainServiceId<IdOf<D>, N> }[K], EffectChain<D, K>> =>
-  keyFor(chainKey(devnet.identifier, name)) as never
+): Context.Service<ChainServiceIds<IdOf<D>, K>, EffectChain<D, K>> => keyFor(chainKey(devnet.identifier, name)) as never
 
 /**
  * The keyed Effect service of one module's outputs on one chain.

@@ -178,7 +178,7 @@ Provides `Current` from one chain of a running devnet.
 declare function layerCurrent<D extends AnyDevnet, const K extends ChainNames<D>>(
   devnet: D,
   chain: K
-): Layer.Layer<Current, never, ChainServiceId<IdOf<D>, K>>
+): Layer.Layer<Current, never, ChainServiceIds<IdOf<D>, K>>
 ```
 
 ## Models

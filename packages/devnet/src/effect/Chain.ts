@@ -28,7 +28,7 @@ import * as ChainConfig from "./internal/chainConfig.ts"
 import { type AnyDevnet, chain as chainService } from "./internal/declaration.ts"
 import { reservedModuleNames } from "./internal/reserved.ts"
 import type { SnapshotValue } from "./internal/snapshotStore.ts"
-import type { ChainNames, ChainServiceId, IdOf } from "./internal/surface.ts"
+import type { ChainNames, ChainServiceIds, IdOf } from "./internal/surface.ts"
 import type * as Logs from "./Logs.ts"
 
 /**
@@ -323,7 +323,7 @@ export class Current extends Context.Service<Current, Handle>()("devnet/Chain/Cu
 export const layerCurrent = <D extends AnyDevnet, const K extends ChainNames<D>>(
   devnet: D,
   chain: K
-): Layer.Layer<Current, never, ChainServiceId<IdOf<D>, K>> =>
+): Layer.Layer<Current, never, ChainServiceIds<IdOf<D>, K>> =>
   Layer.effect(Current, chainService(devnet, chain) as never) as never
 
 /** @internal */

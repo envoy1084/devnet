@@ -467,7 +467,7 @@ has the actions every named chain shares, so `client.extend(…)` works on it.
 declare function chain<D extends Devnet.Any, const K extends Devnet.ChainName<D>>(
   self: D,
   chain: K
-): Context.Service<{ readonly [N in K]: ChainServiceId<Devnet.Identifier<D>, N> }[K], EffectChain<D, K>>
+): Context.Service<ChainServiceIds<Devnet.Identifier<D>, K>, EffectChain<D, K>>
 ```
 
 **Example** (Using a chain)

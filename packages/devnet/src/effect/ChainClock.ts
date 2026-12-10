@@ -19,7 +19,7 @@ import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simula
 import * as Devnet from "./Devnet.ts"
 import type * as DevnetError from "./DevnetError.ts"
 import type { Span } from "./internal/chainClock.ts"
-import type { ChainServiceId, DevnetServiceId } from "./internal/surface.ts"
+import type { ChainServiceIds, DevnetServiceId } from "./internal/surface.ts"
 
 type Service<D extends Devnet.Devnet.Any> = DevnetServiceId<Devnet.Devnet.Identifier<D>>
 
@@ -154,5 +154,5 @@ export const simulateAt = <
   devnet: D,
   chain: K,
   options: SimulateAtOptions<calls>
-): Effect.Effect<SimulateAtResult<calls>, DevnetError.DevnetError, ChainServiceId<Devnet.Devnet.Identifier<D>, K>> =>
+): Effect.Effect<SimulateAtResult<calls>, DevnetError.DevnetError, ChainServiceIds<Devnet.Devnet.Identifier<D>, K>> =>
   Effect.flatMap(Devnet.chain(devnet, chain), (handle) => handle.simulateAt(options))

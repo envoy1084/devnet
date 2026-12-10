@@ -59,7 +59,7 @@ declare function simulateAt<
   devnet: D,
   chain: K,
   options: SimulateAtOptions<calls>
-): Effect.Effect<SimulateAtResult<calls>, DevnetError.DevnetError, ChainServiceId<Devnet.Devnet.Identifier<D>, K>>
+): Effect.Effect<SimulateAtResult<calls>, DevnetError.DevnetError, ChainServiceIds<Devnet.Devnet.Identifier<D>, K>>
 ```
 
 ### sync

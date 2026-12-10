@@ -37,7 +37,7 @@ import type { SnapshotValue } from "./internal/snapshotStore.ts"
 import * as Startup from "./internal/startup.ts"
 import type {
   ChainNames,
-  ChainServiceId,
+  ChainServiceIds,
   DevnetServiceId,
   DevnetSurface,
   EffectChain,
@@ -372,8 +372,7 @@ export const tag = <D extends Devnet.Any>(
 export const chain: <D extends Devnet.Any, const K extends Devnet.ChainName<D>>(
   self: D,
   chain: K
-) => Context.Service<{ readonly [N in K]: ChainServiceId<Devnet.Identifier<D>, N> }[K], EffectChain<D, K>> =
-  Declaration.chain
+) => Context.Service<ChainServiceIds<Devnet.Identifier<D>, K>, EffectChain<D, K>> = Declaration.chain
 
 /**
  * The service of one setup module's outputs on one chain.
