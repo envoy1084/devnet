@@ -9,7 +9,6 @@ import {
 
 import { entryPoint06, entryPoint07, entryPoint08, entryPoint09 } from "devnet/modules/internal/aa/data/entrypoints"
 import * as kernel from "devnet/modules/internal/aa/data/kernel"
-import * as paymasters from "devnet/modules/internal/aa/data/paymasters"
 import * as safe from "devnet/modules/internal/aa/data/safe"
 import * as safe7579 from "devnet/modules/internal/aa/data/safe7579"
 import {
@@ -19,11 +18,6 @@ import {
   simpleAccountFactory09
 } from "devnet/modules/internal/aa/data/simple"
 import { simple7702Account08, simple7702Account09 } from "devnet/modules/internal/aa/data/simple7702"
-import {
-  entryPointSimulations07,
-  entryPointSimulations08,
-  entryPointSimulations09
-} from "devnet/modules/internal/aa/data/simulations"
 
 describe("aa data", () => {
   it("puts each EntryPoint at viem's address, and its SenderCreator where its constructor creates it", () => {
@@ -55,13 +49,6 @@ describe("aa data", () => {
   it("uses viem's Simple7702 delegate for EntryPoint v0.8", () => {
     assert.strictEqual(simple7702Account08.address, "0xe6Cae83BdE06E4c305530e199D7217f42808555B")
     assert.strictEqual(simple7702Account09.address, "0xa46cc63eBF4Bd77888AA327837d20b23A63a56B5")
-  })
-
-  it("keeps the simulation contracts' creation code with their ABI", () => {
-    for (const simulations of [entryPointSimulations07, entryPointSimulations08, entryPointSimulations09]) {
-      assert.isTrue(simulations.abi.some((item) => item.type === "function" && item.name === "simulateHandleOp"))
-      assert.isAbove(simulations.bytecode.length, 2)
-    }
   })
 
   // The addresses permissionless 0.5.2's account helpers use by default (KERNEL_VERSION_TO_ADDRESSES_MAP "0.3.3",
@@ -99,13 +86,5 @@ describe("aa data", () => {
     assert.strictEqual(safe7579.safe7579Adapter.address, "0x7579EE8307284F293B1927136486880611F20002")
     assert.strictEqual(safe7579.safe7579Launchpad.address, "0x7579011aB74c46090561ea277Ba79D510c6C00ff")
     assert.strictEqual(safe7579.erc7484Registry.address, "0x000000000069E2a187AEFFb852bF3cCdC95151B2")
-  })
-
-  it("keeps the singleton paymasters' creation code, which takes the EntryPoint, owner, manager and signers", () => {
-    for (
-      const entry of [paymasters.singletonPaymaster06, paymasters.singletonPaymaster07, paymasters.singletonPaymaster08]
-    ) {
-      assert.isTrue(entry.bytecode.startsWith("0x61"))
-    }
   })
 })

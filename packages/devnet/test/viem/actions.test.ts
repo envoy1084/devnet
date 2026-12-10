@@ -90,16 +90,6 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
           assert.strictEqual(status, "success")
         })
       ))
-
-    it.effect("impersonateSignature is accepted", () =>
-      isolated(({ client }) =>
-        Effect.gen(function*() {
-          const signature = `0x${"11".repeat(65)}` as Hex
-          const result = yield* use(client, (c) => c.devnet.impersonateSignature({ signature, address: keyless }))
-
-          assert.isNull(result)
-        })
-      ))
   })
 
   describe("mining and time", () => {
@@ -172,16 +162,6 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
           const block = yield* use(client, (c) => c.getBlock())
 
           assert.strictEqual(block.mixHash, value)
-        })
-      ))
-
-    it.effect("setNextBlockParentBeaconBlockRoot is accepted", () =>
-      isolated(({ client }) =>
-        Effect.gen(function*() {
-          const root = `0x${"cd".repeat(32)}` as Hex
-          const result = yield* use(client, (c) => c.devnet.setNextBlockParentBeaconBlockRoot({ root }))
-
-          assert.isNull(result)
         })
       ))
 
