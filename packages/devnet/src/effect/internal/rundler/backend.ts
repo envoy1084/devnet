@@ -40,6 +40,19 @@ const call = (url: string, method: string, params: ReadonlyArray<unknown> = []) 
 // Rundler's pool keeps 64 blocks of history; on a shorter chain it walks past genesis and never syncs.
 const minimumHead = 100
 
+// Two refusals of Rundler 0.11 whose messages do not say that Rundler, not the operation, is the cause.
+const explainRundler = (message: string): string | undefined => {
+  if (message.includes("account uses banned opcode: CREATE2")) {
+    return "devnet: Rundler 0.11 refuses a CREATE2 that a factory behind the operation's factory makes (ZeroDev's " +
+      "FactoryStaker for Kernel); use rundler({ safeMode: false }), Alto or the dev bundler"
+  }
+  if (/expired or has an invalid time range/i.test(message)) {
+    return "devnet: Rundler checks validity windows against the wall clock, not the chain's time; use Alto " +
+      "(timeSource \"chain\") or the dev bundler for tests that move the devnet clock"
+  }
+  return undefined
+}
+
 const bundleTimeout = Duration.seconds(10)
 
 type EntryPoint = Bundler.BackendInput["entryPoints"][number]
@@ -240,7 +253,8 @@ export const start = (
         flushOnReceipt: Effect.suspend(() => held ? Effect.void : flush),
         onBundlingMode: (mode) => {
           held = mode === "manual"
-        }
+        },
+        explain: explainRundler
       }
     )
 

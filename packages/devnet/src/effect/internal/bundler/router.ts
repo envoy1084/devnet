@@ -126,7 +126,8 @@ const answer = (bundlers: ReadonlyArray<RoutedBundler>, request: Request): Effec
  * With `flushOnReceipt`, a receipt request for an operation still queued flushes the bundlers and is answered again,
  * unless it comes from devnet's own transports (`ownClientHeaders`): a client of the user's cannot call `flush`, so
  * waiting for its operation bundles it, while devnet's clients keep operations queued until `flush`.
- * `onBundlingMode` hears each bundling mode a client sets.
+ * `onBundlingMode` hears each bundling mode a client sets, and `explain` adds a note to error messages that hide their
+ * cause.
  *
  * @internal
  */
@@ -136,6 +137,8 @@ export const serveRouter = (
   options?: {
     readonly flushOnReceipt?: Effect.Effect<void, DevnetError.DevnetError> | undefined
     readonly onBundlingMode?: ((mode: unknown) => void) | undefined
+    /** A note to append to a bundler's error message, for errors whose cause the message does not say. */
+    readonly explain?: ((message: string) => string | undefined) | undefined
   }
 ): Effect.Effect<string, never, Scope.Scope> =>
   listen(
@@ -152,7 +155,16 @@ export const serveRouter = (
       }
       gate.touch()
       const flush = request.headers["x-devnet-client"] === undefined ? options?.flushOnReceipt : undefined
-      const reply = (item: Request): Effect.Effect<Reply> => {
+      const explained = (answered: Reply): Reply => {
+        const error = answered.error as { readonly message?: unknown } | null | undefined
+        if (typeof error?.message !== "string") return answered
+        const note = options?.explain?.(error.message)
+        return note === undefined
+          ? answered
+          : { ...answered, error: { ...error, message: `${error.message}. ${note}` } }
+      }
+      const reply = (item: Request): Effect.Effect<Reply> => Effect.map(replyRaw(item), explained)
+      const replyRaw = (item: Request): Effect.Effect<Reply> => {
         if (item.method === "debug_bundler_setBundlingMode") {
           return Effect.tap(answer(bundlers, item), (answered) =>
             Effect.sync(() => {
