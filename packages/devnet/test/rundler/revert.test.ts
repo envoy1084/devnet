@@ -97,3 +97,34 @@ describe("Rundler after a revert (onRevert: restart)", () => {
     }
   )
 })
+
+// A test worker reaches the bundler through its URL (and flushes through the main process), never through the main
+// process's transport; the slot owner reverts every participant after each test.
+describe("Rundler from a test worker, one revert per test", () => {
+  layer(Layer.provideMerge(Devnet.layer(Reverting), services), { timeout: "60 seconds", excludeTestServices: true })(
+    (it) => {
+      const perTest = Layer.effectDiscard(
+        Effect.acquireRelease(
+          Snapshot.take(Reverting),
+          (snapshot) => Effect.orDie(Snapshot.revert(Reverting, snapshot))
+        )
+      )
+      const asWorker = <A, E, R>(self: Effect.Effect<A, E, R>) =>
+        Effect.flatMap(
+          Devnet.describe(Reverting),
+          (manifest) => Effect.provide(self, Devnet.layerAttach(Reverting, structuredClone(manifest)))
+        )
+
+      it.layer(perTest, { buildPerTest: true })((it) => {
+        for (const seed of [0xd1, 0xd2, 0xd3]) {
+          it.effect(`lands the operation of test ${seed - 0xd0}`, () =>
+            Effect.gen(function*() {
+              const { receipt } = yield* asWorker(send(seed))
+
+              assert.isTrue(receipt.success)
+            }))
+        }
+      })
+    }
+  )
+})
