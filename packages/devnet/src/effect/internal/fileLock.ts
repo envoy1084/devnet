@@ -40,7 +40,7 @@ export const acquire: (path: string) => Effect.Effect<
     Effect.as(true),
     Effect.catchReason("PlatformError", "AlreadyExists", () =>
       fs.readFileString(ownerFile).pipe(
-        Effect.map((text) => JSON.parse(text) as Owner),
+        Effect.flatMap((text) => Effect.try(() => JSON.parse(text) as Owner)),
         // A lock directory without a readable owner is being created right now, or was left half-written.
         Effect.orElseSucceed((): Owner | undefined => undefined),
         Effect.flatMap((holder) =>
