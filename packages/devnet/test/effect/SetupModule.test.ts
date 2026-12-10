@@ -41,7 +41,7 @@ describe("SetupModule", () => {
       assert.strictEqual(renamed.name, "other")
       assert.strictEqual(renamed.identifier, "counter")
       assert.deepStrictEqual(renamed.chains, ["l1"])
-      assert.strictEqual(runtimeOf(renamed).setup, runtimeOf(counter).setup)
+      assert.strictEqual(renamed.version, counter.version)
       assert.strictEqual(counter.name, "counter")
     })
 

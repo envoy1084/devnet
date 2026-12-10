@@ -162,7 +162,7 @@ describe("Tempo", () => {
           const pay = yield* Devnet.chain(Local, "pay")
           yield* Tempo.withFeePayer(pay, sponsorA)
           const snapshot = yield* Snapshot.take(Local)
-          pay.transport.feePayer.current = sponsorB
+          yield* Tempo.withFeePayer(pay, sponsorB)
           yield* Snapshot.revert(Local, snapshot)
 
           assert.strictEqual((yield* Tempo.feePayer(pay))?.address, sponsorA.address)

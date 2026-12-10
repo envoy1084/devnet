@@ -84,11 +84,9 @@ describe("Several Tempo chains", () => {
             chain.use(async (client) =>
               (await client.getBlock() as { readonly timestamp: bigint }).timestamp
             ))
-          const before = yield* timestamps
-          yield* ChainClock.advance(Local, "2 hours")
-          const after = yield* timestamps
+          const target = yield* ChainClock.advance(Local, "2 hours")
 
-          after.forEach((time, index) => assert.isAtLeast(Number(time - before[index]!), 7200))
+          assert.deepStrictEqual(yield* timestamps, [target, target, target])
         }))
 
       it.effect("keep balances, fee tokens and access keys through a slim state file", () =>

@@ -100,7 +100,8 @@ describe("Anvil", () => {
         readonly timestamp: string
       }
 
-      assert.strictEqual(BigInt(block.timestamp), Anvil.defaults.genesisTimestamp + BigInt(4))
+      // Two blocks of 2 seconds after devnet's pinned genesis, 2026-01-01T00:00:00Z.
+      assert.strictEqual(BigInt(block.timestamp), BigInt(1_767_225_604))
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("nodeInfo verification accepts the real node and names a mismatch", () =>

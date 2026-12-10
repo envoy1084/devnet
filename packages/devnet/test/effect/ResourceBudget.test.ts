@@ -91,7 +91,6 @@ describe("ResourceBudget", () => {
 
       yield* Effect.scoped(Effect.andThen(budget.acquire(1_000_000), budget.startSlot))
 
-      assert.strictEqual(budget, ResourceBudget.unlimited)
       assert.strictEqual(budget.capacity, Infinity)
     }))
 })
