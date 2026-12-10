@@ -68,11 +68,18 @@ describe("ERC-7562 collector", () => {
           Effect.gen(function*() {
             const l1 = yield* Devnet.chain(Local, "l1")
             const probes = yield* deployProbes(l1)
+            // Preparing a case mines transactions, one case at a time; tracing only reads, so cases trace at once.
+            const ops = yield* Effect.forEach(
+              unstaked,
+              (scenario, index) => operationFor(l1, probes, scenario, BigInt(0x10000 + index))
+            )
+            const traces = yield* Effect.forEach(
+              ops,
+              (op) => bothTraces({ client: l1.client, url: l1.rpcUrl }, "0.7", op),
+              { concurrency: 4 }
+            )
             for (const [index, scenario] of unstaked.entries()) {
-              const op = yield* operationFor(l1, probes, scenario, BigInt(0x10000 + index))
-              const { js, struct } = yield* bothTraces({ client: l1.client, url: l1.rpcUrl }, "0.7", op)
-              if (JSON.stringify(js) !== JSON.stringify(struct)) {
-              }
+              const { js, struct } = traces[index]!
               assert.deepStrictEqual(js, struct, caseName(scenario))
 
               const trace = validationTrace(js, entryPoints["0.7"].address)
