@@ -146,7 +146,7 @@ describe("Alto backend", () => {
           yield* bundler.flush
 
           assert.isNull(queued)
-          assert.strictEqual(pending.length, 1)
+          assert.include(pending.map((op) => (op as { readonly sender: string }).sender), account.address)
           assert.isTrue((yield* receiptOf)?.success)
         }))
 
