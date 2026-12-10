@@ -117,11 +117,12 @@ A **slot** is one devnet a Vitest worker attaches to. The plugin starts `min(slo
 `slots` defaults to the worker budget, the number of slots the machine's cores carry:
 
 ```text
-slots = floor((cores - reserve) / (1 + 0.5 per local chain + 0.75 per forked chain))
+slots = min(cores, floor((cores - reserve) / (0.5 + 0.25 per local chain + 0.5 per forked chain)))
 ```
 
-`reserve` is 1 core by default. On 11 cores, a one-chain declaration gets `floor(10 / 1.5)`, that is 6 slots. Pass
-`budget: { cores, reserve }` to change the inputs, or `slots: 2` to fix the number.
+`reserve` is 1 core by default. On a 4-core CI runner, a two-chain declaration gets `floor(3 / 1)`, that is 3 slots.
+A slot costs little because its worker and its anvils mostly wait on each other's requests. Vitest still caps the run
+at its own `maxWorkers`. Pass `budget: { cores, reserve }` to change the inputs, or `slots: 2` to fix the number.
 
 Parallelism comes from slots, never from tests sharing a slot. Tests on one slot run one at a time, so the plugin
 sets `sequence.concurrent` to `false` in its project, even when a shared config turns it on. A test marked
