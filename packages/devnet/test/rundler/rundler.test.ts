@@ -69,6 +69,7 @@ describe("Rundler backend", () => {
           )
 
           assert.include(refused.message, "account uses banned opcode: CREATE2")
+          assert.include(refused.message, "rundler({ safeMode: false })")
         }))
 
       it.effect("flushes queued operations on two EntryPoints", () =>
@@ -151,5 +152,6 @@ describe("Rundler backend", () => {
       }).pipe(Effect.provide(Devnet.layer(Windowed)))
 
       assert.match(refused.message, /expire|valid/i)
+      assert.include(refused.message, "Rundler checks validity windows against the wall clock")
     }).pipe(Effect.provide(services)))
 })
