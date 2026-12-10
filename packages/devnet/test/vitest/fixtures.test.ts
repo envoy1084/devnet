@@ -50,8 +50,10 @@ describe("DevnetTest with the plugin", () => {
     assert.include(failed.annotations.find((annotation) => annotation.type === "devnet")?.message, "eth_blockNumber")
   })
 
-  it("keeps what a test wrote when the plugin's isolation is none", async () => {
-    const { records, tests } = await runFixture("effect", { env: { DEVNET_FIXTURE_ISOLATION: "none" } })
+  it.each(["plugin", "explicit"])("keeps what a test wrote when isolation is none (%s setup)", async (setup) => {
+    const { records, tests } = await runFixture("effect", {
+      env: { DEVNET_FIXTURE_ISOLATION: "none", DEVNET_FIXTURE_SETUP: setup }
+    })
 
     assert.deepStrictEqual(tests.map((test) => test.state), ["pass", "pass", "pass", "fail"])
     assert.strictEqual(records.find((entry) => entry.test === "effect-reads")!.holder, "3")
