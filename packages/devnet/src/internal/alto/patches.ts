@@ -201,14 +201,14 @@ export const altoPatches: ReadonlyArray<FilePatch> = [
   {
     "file": "esm/rpc/methods/debug_bundler_clearState.js",
     "before": "04c659f5293f1c67077a7b9905ad0ba054b6ec25130041103b4fdd6ea5701ce8",
-    "after": "899d1b8a031f6e51c551aa1f8056655f5be798542ad10020f00ec96994258ddb",
+    "after": "8d326ce2fb70d66e45234d8e04855067ef392a75c90647aa0c8c6731cf1c90ba",
     "hunks": [
       {
         "patch": "full-reset",
         "find":
           "    handler: ({ rpcHandler }) => {\n        rpcHandler.ensureDebugEndpointsAreEnabled(\"debug_bundler_clearState\");\n        rpcHandler.mempool.clear();\n        rpcHandler.reputationManager.clearEntityCount();\n        return \"ok\";",
         "replace":
-          "    handler: async ({ rpcHandler }) => {\n        rpcHandler.ensureDebugEndpointsAreEnabled(\"debug_bundler_clearState\");\n        rpcHandler.mempool.clear();\n        rpcHandler.reputationManager.clearEntityCount();\n        if (globalThis.__devnetAlto?.fullReset === true) {\n            // devnet: the chain reverted, so nothing Alto submitted or saw since is real any more.\n            for (const bundle of Array.from(rpcHandler.bundleManager.pendingBundles.values())) {\n                await rpcHandler.bundleManager.freeSubmittedBundle(bundle);\n            }\n            for (const entryPoint of rpcHandler.config.entrypoints) {\n                await rpcHandler.mempool.store.clearAllProcessing(entryPoint);\n            }\n            rpcHandler.bundleManager.cachedLatestBlock = undefined;\n            await rpcHandler.bundleManager.receiptCache.clear?.();\n        }\n        return \"ok\";"
+          "    handler: async ({ rpcHandler }) => {\n        rpcHandler.ensureDebugEndpointsAreEnabled(\"debug_bundler_clearState\");\n        rpcHandler.mempool.clear();\n        rpcHandler.reputationManager.clearEntityCount();\n        if (globalThis.__devnetAlto?.fullReset === true) {\n            // devnet: the chain reverted, so nothing Alto submitted or saw since is real any more.\n            for (const bundle of Array.from(rpcHandler.bundleManager.pendingBundles.values())) {\n                await rpcHandler.bundleManager.freeSubmittedBundle(bundle);\n            }\n            for (const entryPoint of rpcHandler.config.entrypoints) {\n                await rpcHandler.mempool.store.clearAllProcessing(entryPoint);\n            }\n            rpcHandler.bundleManager.cachedLatestBlock = undefined;\n            // Alto's block watcher only reports blocks above the highest it saw, so after the chain went back it would\n            // never confirm a bundle again and keep its executors busy: the next bundle starts a new watcher.\n            rpcHandler.executorManager.stopWatchingBlocks();\n            await rpcHandler.bundleManager.receiptCache.clear?.();\n        }\n        return \"ok\";"
       }
     ]
   },
