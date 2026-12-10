@@ -10,6 +10,7 @@ import * as Exit from "effect/Exit"
 import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Scope from "effect/Scope"
+import * as Semaphore from "effect/Semaphore"
 import * as Fs from "node:fs"
 import * as Os from "node:os"
 import * as Path from "node:path"
@@ -214,47 +215,83 @@ export const start = (
     // A revert resyncs only a bundler a test used, and only before its next use (see `resyncGate`), whoever uses it:
     // the router passes every request through the gate.
     const gate = yield* makeResyncGate(resync)
-    const url = yield* serveRouter(
-      instances.map((instance) => ({ entryPoint: instance.entryPoint.address, url: instance.url })),
-      gate
-    )
+
+    const dumpOf = (instance: Instance) =>
+      Effect.map(
+        call(instance.url(), "debug_bundler_dumpMempool", [instance.entryPoint.address]),
+        (pending) => pending as ReadonlyArray<Record<string, unknown>>
+      )
+
+    // Whether Alto bundled anything: under auto bundling it may have bundled the queue itself since the last dump.
+    const bundleNow = (instance: Instance) =>
+      jsonRpc.call(instance.url(), "debug_bundler_sendBundleNow", [], (description, cause) => ({ description, cause }))
+        .pipe(
+          Effect.as(true),
+          Effect.catch(({ cause, description }) =>
+            description === "no userOps in mempool"
+              ? Effect.succeed(false)
+              : Effect.fail(failed("debug_bundler_sendBundleNow", description, cause))
+          ),
+          Effect.timeoutOrElse({
+            duration: receiptTimeout,
+            orElse: () => Effect.fail(failed("flush", "sendBundleNow did not return within 10 seconds"))
+          })
+        )
+
+    // A receipt, or a failure as soon as Alto says it dropped the operation, instead of waiting out the timeout.
+    const receiptOf = Effect.fnUntraced(function*(instance: Instance, hash: string) {
+      const receipt = yield* call(instance.url(), "eth_getUserOperationReceipt", [hash])
+      if (receipt !== null) return receipt
+      const { status } = (yield* call(instance.url(), "pimlico_getUserOperationStatus", [hash])) as {
+        readonly status: string
+      }
+      if (status === "rejected" || status === "failed") {
+        return yield* failed("flush", `alto dropped ${hash} (status "${status}"); its log on the devnet says why`)
+      }
+      return null
+    })
 
     const flushOne = Effect.fnUntraced(function*(instance: Instance) {
-      const pending =
-        (yield* call(instance.url(), "debug_bundler_dumpMempool", [instance.entryPoint.address])) as ReadonlyArray<
-          Record<string, unknown>
-        >
-      if (pending.length === 0) return
-      gate.touch()
-      yield* call(instance.url(), "debug_bundler_sendBundleNow").pipe(
-        Effect.timeoutOrElse({
-          duration: receiptTimeout,
-          orElse: () => Effect.fail(failed("flush", "sendBundleNow did not return within 10 seconds"))
-        })
-      )
-      const automine = yield* chain.use((client) => client.request({ method: "anvil_getAutomine" as never }))
-      if (automine !== true) yield* chain.mine()
-      yield* Effect.forEach(pending, (op) => {
-        const hash = getUserOperationHash({
+      const seen = new Set<string>()
+      const hashOf = (op: Record<string, unknown>) =>
+        getUserOperationHash({
           chainId: chain.chainId,
           entryPointAddress: instance.entryPoint.address,
           entryPointVersion: instance.entryPoint.version,
           userOperation: fromRpc(op as never) as never
         })
-        return call(instance.url(), "eth_getUserOperationReceipt", [hash]).pipe(
+      // Alto puts one operation per sender in a bundle, so one account's operations on several nonce keys take one
+      // sendBundleNow each: bundle until the queue is empty or Alto finds nothing left to bundle.
+      while (true) {
+        const pending = yield* dumpOf(instance)
+        if (pending.length === 0) break
+        for (const op of pending) seen.add(hashOf(op))
+        gate.touch()
+        if (!(yield* bundleNow(instance))) break
+        const automine = yield* chain.use((client) => client.request({ method: "anvil_getAutomine" as never }))
+        if (automine !== true) yield* chain.mine()
+      }
+      yield* Effect.forEach(seen, (hash) =>
+        receiptOf(instance, hash).pipe(
           Effect.repeat({ until: (receipt) => receipt !== null, schedule: Schedule.spaced(receiptInterval) }),
           Effect.timeoutOrElse({
             duration: receiptTimeout,
             orElse: () => Effect.fail(failed("flush", `no receipt for ${hash} within 10 seconds of sendBundleNow`))
           })
-        )
-      }, { discard: true })
+        ), { discard: true })
     })
 
-    // An empty flush changes nothing in the bundler, so only one that bundles counts as a use.
-    const flush = Effect.andThen(
+    // One flush at a time: two at once would race for the same queue, and the loser would find it empty. An empty
+    // flush changes nothing in the bundler, so only one that bundles counts as a use.
+    const flushLock = yield* Semaphore.make(1)
+    const flush = flushLock.withPermit(Effect.andThen(
       gate.ready,
       Effect.forEach(instances, flushOne, { concurrency: "unbounded", discard: true })
+    ))
+
+    const url = yield* serveRouter(
+      instances.map((instance) => ({ entryPoint: instance.entryPoint.address, url: instance.url })),
+      gate
     )
 
     const participant: Isolation.Participant = {
