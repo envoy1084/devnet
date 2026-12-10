@@ -1,5 +1,31 @@
 # devnet
 
+## 0.0.3
+
+### Patch Changes
+
+- [#8](https://github.com/envoy1084/devnet/pull/8) [`6238495`](https://github.com/envoy1084/devnet/commit/6238495ecc0c7e49cd2c909cc3e63d9d35acd97f) Thanks [@envoy1084](https://github.com/envoy1084)! - With `Bundler.alto()`, user operations no longer stall after a test reverted the chain. Alto stopped confirming its bundles until the chain grew past its old height, so after three bundles `sendUserOperation` and `flush` waited for a free executor and timed out, often in tests that send many operations.
+
+- [#8](https://github.com/envoy1084/devnet/pull/8) [`6238495`](https://github.com/envoy1084/devnet/commit/6238495ecc0c7e49cd2c909cc3e63d9d35acd97f) Thanks [@envoy1084](https://github.com/envoy1084)! - With `Bundler.alto()`, `flush` now lands every queued user operation. Before, operations from one account on several nonce keys timed out with "no receipt … within 10 seconds of sendBundleNow", because Alto puts one operation per sender in a bundle. Two flushes at once, or a flush under `bundling: "auto"` after Alto already bundled, no longer fail with "no userOps in mempool", and a flush fails at once, naming the operation, when Alto drops one.
+
+- [#8](https://github.com/envoy1084/devnet/pull/8) [`6238495`](https://github.com/envoy1084/devnet/commit/6238495ecc0c7e49cd2c909cc3e63d9d35acd97f) Thanks [@envoy1084](https://github.com/envoy1084)! - Alto's log lines are now part of the devnet's logs (source `alto-0.7` and so on, under the chain), so a Vitest slot's log and a failing test's devnet report show them. The report now keeps the last 200 lines of each process, so anvil's request lines no longer push a bundler's out.
+
+- [#8](https://github.com/envoy1084/devnet/pull/8) [`122cf88`](https://github.com/envoy1084/devnet/commit/122cf885111387738e5e2bf160b46626005e4f49) Thanks [@envoy1084](https://github.com/envoy1084)! - With `Bundler.alto()` or `Bundler.rundler()`, an operation sent through a bundler client of your own (any client of `chain.aa.bundler.url` that is not devnet's) now lands when the client waits for its receipt, instead of waiting forever for a `flush` it cannot call. After `setBundling("manual")`, every client's operations wait for `flush` again until the devnet reverts, so a test can still hold operations on purpose. devnet's own clients are unchanged.
+
+- [#8](https://github.com/envoy1084/devnet/pull/8) [`86dcaad`](https://github.com/envoy1084/devnet/commit/86dcaad1a3e24d7ae01a18a7779eec025974b544) Thanks [@envoy1084](https://github.com/envoy1084)! - A slot no longer fails to start with "Unexpected end of JSON input" when it finds a lock whose owner file another process is still writing: it waits for that lock as it does for any held lock.
+
+- [#8](https://github.com/envoy1084/devnet/pull/8) [`33e2617`](https://github.com/envoy1084/devnet/commit/33e26178a71c685f82a3c98557cba2e68e6b8dae) Thanks [@envoy1084](https://github.com/envoy1084)! - The Vitest plugin now keeps the slot logs of a run that did not pass, in `<logsDir>/<session>/`, and prints where they are. Before, it deleted them at the end of every run, so after a failure only the reports' last lines were left. A run whose tests all passed still deletes them.
+
+- [#8](https://github.com/envoy1084/devnet/pull/8) [`240715b`](https://github.com/envoy1084/devnet/commit/240715b6b13b6033af0cbfc7fbede85e89c9262a) Thanks [@envoy1084](https://github.com/envoy1084)! - A Vitest test that times out now gets its devnet report, with the slot's log lines and the JSON-RPC calls since the test began. Before, `devnetTest` and `DevnetTest.layer` reported nothing for it. Vitest takes no annotation once a test timed out, so the report is written to `<logsDir>/reports/<file>/<test>.log`, and the path is printed, as for a failing hook.
+
+- [#8](https://github.com/envoy1084/devnet/pull/8) [`10ecc8d`](https://github.com/envoy1084/devnet/commit/10ecc8d6d306f6e0d7b93924cfa6c07787a28c0c) Thanks [@envoy1084](https://github.com/envoy1084)! - Document two Rundler limits and their workarounds. In safe mode, Rundler 0.11 refuses the first operation of a Kernel 3.3 account with "account uses banned opcode: CREATE2", because Kernel deploys through its FactoryStaker. Use `rundler({ safeMode: false })`, Alto, or the dev bundler. Rundler checks validity windows against the wall clock and has no option to use chain time. Run tests that move the chain's clock on Alto or the dev bundler.
+  
+  Rundler's two refusals now end with a devnet note naming the cause and the workaround: the Kernel `CREATE2` refusal points to `rundler({ safeMode: false })`, and an expired validity window says Rundler uses the wall clock.
+
+- [#8](https://github.com/envoy1084/devnet/pull/8) [`00955c3`](https://github.com/envoy1084/devnet/commit/00955c3bcc11569d877a40b0ae66c5bbfa7aedc5) Thanks [@envoy1084](https://github.com/envoy1084)! - A Rundler that just started or restarted no longer refuses `eth_sendUserOperation` with "should get priority fee": devnet now waits until Rundler can price an operation before using it. With `onRevert: "restart"`, each restart opens about 35 connections to the chain instead of about 130, so far fewer local ports stay in TIME_WAIT. A revert that goes back further than Rundler's block history now restarts Rundler even when no test used it, because its pool would otherwise stop following the chain.
+
+- [#8](https://github.com/envoy1084/devnet/pull/8) [`00955c3`](https://github.com/envoy1084/devnet/commit/00955c3bcc11569d877a40b0ae66c5bbfa7aedc5) Thanks [@envoy1084](https://github.com/envoy1084)! - `Bundler.rundler()` now clears Rundler after a revert instead of restarting it (`onRevert: "clear"` is the default; `"restart"` is still available). `"clear"` used to time out once a reverted test had bundled: Rundler kept the signer's old nonce in memory, so its next bundle had a nonce gap and never mined. devnet now puts the nonce back after clearing. Without the restarts, a suite no longer runs out of local ports on macOS ("connect EADDRNOTAVAIL") when run twice in a row.
+
 ## 0.0.2
 
 ### Patch Changes
