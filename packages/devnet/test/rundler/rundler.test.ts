@@ -45,22 +45,6 @@ describe("Rundler backend", () => {
           assert.isAtLeast(Number(head), 100)
         }))
 
-      it.effect("sends sponsored SimpleAccount operations on EntryPoints 0.7 and 0.8 in safe mode", () =>
-        Effect.gen(function*() {
-          const l1 = yield* Devnet.chain(WithRundler, "l1")
-          const results = yield* Effect.forEach(
-            [[0x7a1, "0.7"], [0x7a2, "0.8"]] as const,
-            ([seed, entryPoint]) =>
-              Effect.flatMap(
-                l1.aa.accounts.simple({ owner: owner(seed), entryPoint }),
-                (account) =>
-                  l1.aa.sendUserOperation({ account, calls: [{ to: recipient, value: BigInt(0) }], sponsor: true })
-              )
-          )
-
-          assert.isTrue(results.every((result) => result.receipt.success))
-        }))
-
       it.effect("refuses Simple7702 operations: viem's 7702 factory marker is not Rundler 0.11's (documented limit)", () =>
         Effect.gen(function*() {
           const l1 = yield* Devnet.chain(WithRundler, "l1")

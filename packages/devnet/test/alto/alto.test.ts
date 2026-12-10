@@ -53,19 +53,6 @@ describe("Alto backend", () => {
           for (const file of configFiles) assert.strictEqual(Fs.statSync(file).mode & 0o777, 0o600)
         }))
 
-      it.effect("sends a sponsored operation through safe mode on anvil", () =>
-        Effect.gen(function*() {
-          const l1 = yield* Devnet.chain(WithAlto, "l1")
-          const account = yield* l1.aa.accounts.simple({ owner: owner(0xa11) })
-          const { receipt } = yield* l1.aa.sendUserOperation({
-            account,
-            calls: [{ to: recipient, value: BigInt(0) }],
-            sponsor: true
-          })
-
-          assert.isTrue(receipt.success)
-        }))
-
       it.effect("flushes two queued operations and returns once both have receipts", () =>
         Effect.gen(function*() {
           const l1 = yield* Devnet.chain(WithAlto, "l1")

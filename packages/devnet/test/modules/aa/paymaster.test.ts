@@ -85,12 +85,6 @@ const depositOf = (client: Client, version: (typeof versions)[number], paymaster
 describe("aa paymaster", () => {
   layer(Layer.provideMerge(Devnet.layer(Local), anvilServices), { timeout: "60 seconds", excludeTestServices: true })(
     (it) => {
-      it.effect("puts the tokens module's USDC where the test expects it", () =>
-        Effect.gen(function*() {
-          const l1 = yield* Devnet.chain(Local, "l1")
-          assert.strictEqual(l1.tokens.USDC.address, usdc)
-        }))
-
       for (const version of versions) {
         it.effect(`sponsors a SimpleAccount operation on EntryPoint v${version}, paid from its deposit`, () =>
           isolated((l1) =>

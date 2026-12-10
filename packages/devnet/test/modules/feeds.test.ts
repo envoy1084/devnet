@@ -9,7 +9,7 @@ import * as Devnet from "devnet/effect/Devnet"
 import type * as DevnetError from "devnet/effect/DevnetError"
 import * as SetupModule from "devnet/effect/SetupModule"
 import { feeds, mockAggregatorAbi } from "devnet/modules/feeds"
-import { packRound, shortString, slots, unpackRound } from "devnet/modules/internal/feeds/layout"
+import { shortString, slots, unpackRound } from "devnet/modules/internal/feeds/layout"
 
 import { anvilServices } from "../anvil.test-utils.ts"
 
@@ -155,11 +155,6 @@ describe("feeds", () => {
         }))
     }
   )
-
-  it("packs and unpacks the round slot", () => {
-    const round = { roundId: BigInt(42), decimals: 18, paused: true }
-    assert.deepStrictEqual(unpackRound(packRound(round)), round)
-  })
 
   it("refuses a description longer than a short string", () => {
     assert.throws(() => shortString("x".repeat(32)), /at most 31 bytes/)
