@@ -244,8 +244,8 @@ await devnet.l1.setBalance({ address: "0x…", value: 10n ** 18n })
 
 Since 0.0.1. Stability: unstable.
 
-Declares a devnet from a record: `id` (`"devnet"` by default), `chains` by name, `modules`, `anvil` and
-`accounts`.
+Declares a devnet from a record: `id` (`"devnet"` by default), `chains` by name, `modules`, `anvil`, `accounts`
+and `genesisTimestamp` (`"now"` starts every fresh chain at the wall clock).
 
 **Details**
 
@@ -265,6 +265,7 @@ declare function defineDevnet<
     readonly modules?: (Ms & CheckModules<Chains, Ms[number], Ms>) | undefined
     readonly anvil?: DevnetOptions["anvil"]
     readonly accounts?: DevnetOptions["accounts"]
+    readonly genesisTimestamp?: DevnetOptions["genesisTimestamp"]
   }
 ): Devnet<Id, Chains, Ms[number]>
 ```

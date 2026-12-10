@@ -30,6 +30,11 @@ export interface DevnetOptions {
   readonly anvil?: { readonly binary?: string | undefined } | undefined
   /** Dev accounts for every chain that does not set its own `anvil.accounts`. */
   readonly accounts?: Pick<AccountsOptions, "count" | "mnemonic" | "balance"> | undefined
+  /**
+   * The genesis time, in seconds, of every chain with an `empty` source and no `timestamp` of its own, or `"now"` for
+   * the wall clock when the devnet starts. `Anvil.defaults.genesisTimestamp` (2026-01-01T00:00:00Z) by default.
+   */
+  readonly genesisTimestamp?: bigint | "now" | undefined
 }
 
 /** @since 0.0.1 */
@@ -115,8 +120,13 @@ export const defineDevnet = <
   readonly modules?: (Ms & CheckModules<Chains, Ms[number], Ms>) | undefined
   readonly anvil?: DevnetOptions["anvil"]
   readonly accounts?: DevnetOptions["accounts"]
+  readonly genesisTimestamp?: DevnetOptions["genesisTimestamp"]
 }): Devnet<Id, Chains, Ms[number]> => {
-  const declared = (make(config.id ?? "devnet", { anvil: config.anvil, accounts: config.accounts }) as AnyDevnet)
+  const declared = (make(config.id ?? "devnet", {
+    anvil: config.anvil,
+    accounts: config.accounts,
+    genesisTimestamp: config.genesisTimestamp
+  }) as AnyDevnet)
     .add(config.chains as never)
   const modules = (config.modules ?? []) as ReadonlyArray<AnyModule>
   return (modules.length === 0 ? declared : declared.enable(...(modules as never))) as never

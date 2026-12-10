@@ -36,8 +36,8 @@ export {
    */
   DeclarationError,
   /**
-   * Declares a devnet from a record: `id` (`"devnet"` by default), `chains` by name, `modules`, `anvil` and
-   * `accounts`.
+   * Declares a devnet from a record: `id` (`"devnet"` by default), `chains` by name, `modules`, `anvil`, `accounts`
+   * and `genesisTimestamp` (`"now"` starts every fresh chain at the wall clock).
    *
    * **Details**
    *

@@ -23,6 +23,31 @@ block adds the chain's interval, whatever the wall clock says. Block `n` is at t
 `"wall-clock"` lets anvil stamp blocks with the real time. See [The devnet clock](../../concepts/the-devnet-clock.md)
 for why time works this way.
 
+## Start at the wall clock
+
+Set `genesisTimestamp: "now"` when the code under test compares times with the wall clock, such as a `validUntil`
+that must not be in the past:
+
+```ts
+// now.ts
+import { createDevnet, defineDevnet, ethereum } from "devnet"
+
+await using devnet = await createDevnet(defineDevnet({ genesisTimestamp: "now", chains: { l1: ethereum() } }))
+
+const start = await devnet.clock.now()
+console.log(new Date(Number(start) * 1000).toISOString())
+```
+
+Output:
+
+```text
+2026-12-10T09:30:00.000Z
+```
+
+devnet reads the wall clock once, when the devnet starts, and every fresh chain starts there. After that, time moves
+with blocks as before. Setup modules run on every start, because a cached layer would bring back the time it was
+recorded at. A `genesisTimestamp` in seconds pins every fresh chain to that time instead.
+
 ## Advance every chain
 
 `devnet.clock.advance` mines one block on every chain at one shared timestamp, and returns it:

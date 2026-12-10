@@ -2,8 +2,9 @@
 
 The devnet clock: chain time as a pure function of what tests do.
 
-Every chain starts at a pinned timestamp and advances a fixed interval per block, so block `n` is at the genesis
-time plus `n` intervals, whatever the wall clock says. `advance` and `warp` move every chain of a devnet to one
+Every chain starts at a pinned timestamp (or at the wall clock of the start, with the devnet option
+`genesisTimestamp: "now"`) and advances a fixed interval per block, so block `n` is at the genesis time plus `n`
+intervals, whatever the wall clock says. `advance` and `warp` move every chain of a devnet to one
 shared timestamp by mining a block on each. `layerFollowChain` gives Effect code a `Clock` that reads chain time,
 so `DateTime.now` in the code under test agrees with `block.timestamp`.
 

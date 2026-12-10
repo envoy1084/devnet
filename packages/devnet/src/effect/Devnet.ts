@@ -97,7 +97,27 @@ export declare namespace Devnet {
 }
 
 /**
- * Which anvil a devnet runs and the dev accounts of its chains.
+ * Which anvil a devnet runs, the dev accounts of its chains, and the genesis time of its fresh chains.
+ *
+ * **Details**
+ *
+ * `genesisTimestamp: "now"` reads the wall clock (Effect's `Clock`) once when the devnet starts, and starts every
+ * chain with an `empty` source and no `timestamp` of its own there. Time then moves with blocks, as with the pinned
+ * default. Setup modules of such a devnet are never cached: a cached layer would bring back the time it was recorded
+ * at.
+ *
+ * **Gotchas**
+ *
+ * `"now"` is the time of the `Clock` the layer is built with. Under `TestClock` (`@effect/vitest`'s `layer` without
+ * `excludeTestServices`) that is the test clock's time, 1970-01-01 unless the test sets it.
+ *
+ * **Example** (Starting at the wall clock)
+ *
+ * ```ts
+ * import { Chain, Devnet } from "devnet/effect"
+ *
+ * class Local extends Devnet.make("local", { genesisTimestamp: "now" }).add({ l1: Chain.ethereum() }) {}
+ * ```
  *
  * @stability unstable
  * @category models
@@ -138,7 +158,8 @@ export const DeclarationError = DeclarationErrorClass
 export const make = Declaration.make
 
 /**
- * Declares a devnet from a record: `id` (`"devnet"` by default), `chains`, `modules`, `anvil` and `accounts`.
+ * Declares a devnet from a record: `id` (`"devnet"` by default), `chains`, `modules`, `anvil`, `accounts` and
+ * `genesisTimestamp`.
  *
  * **Example** (The record form equals the builder)
  *
