@@ -10,9 +10,10 @@ import * as Effect from "effect/Effect"
 import * as HttpRouter from "effect/http/HttpRouter"
 import type * as Layer from "effect/Layer"
 import { type Address, concat, type Hex, toHex, type Transport } from "viem"
-import { formatUserOperation, type RpcUserOperation, toPackedUserOperation } from "viem/account-abstraction"
+import { type RpcUserOperation, toPackedUserOperation } from "viem/account-abstraction"
 
 import type * as Chain from "../../../../effect/Chain.ts"
+import { fromRpc } from "../../../../effect/internal/bundler/codec.ts"
 import { BundlerRpcError, internal, invalidParams } from "../../../../effect/internal/bundler/errors.ts"
 import { answer, transportOf } from "../../../../effect/internal/bundler/rpc.ts"
 import { jsonRpcApp } from "../../../../effect/internal/httpListen.ts"
@@ -118,7 +119,7 @@ export const make = Effect.fnUntraced(function*(input: Input) {
         account: target.paymaster,
         ...deposit
       })
-      const formatted = formatUserOperation(op as never)
+      const formatted = fromRpc(op)
       const hash = target.version === "0.6"
         ? await client.readContract({
           address: target.paymaster,

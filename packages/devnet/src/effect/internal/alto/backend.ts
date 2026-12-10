@@ -15,7 +15,7 @@ import * as Os from "node:os"
 import * as Path from "node:path"
 import { pathToFileURL } from "node:url"
 import { custom, http, keccak256, parseEther, toHex } from "viem"
-import { formatUserOperation, getUserOperationHash } from "viem/account-abstraction"
+import { getUserOperationHash } from "viem/account-abstraction"
 import { privateKeyToAccount } from "viem/accounts"
 
 import * as Alto from "../../Alto.ts"
@@ -26,6 +26,7 @@ import type * as Isolation from "../../Isolation.ts"
 import * as Readiness from "../../Readiness.ts"
 import * as Sidecar from "../../Sidecar.ts"
 import { backendErrors } from "../bundler/backendErrors.ts"
+import { fromRpc } from "../bundler/codec.ts"
 import { makeResyncGate } from "../bundler/resyncGate.ts"
 import { serveRouter } from "../bundler/router.ts"
 import * as jsonRpc from "../jsonRpc.ts"
@@ -245,7 +246,7 @@ export const start = (
           chainId: chain.chainId,
           entryPointAddress: instance.entryPoint.address,
           entryPointVersion: instance.entryPoint.version,
-          userOperation: formatUserOperation(op as never) as never
+          userOperation: fromRpc(op as never) as never
         })
         return call(instance.url(), "eth_getUserOperationReceipt", [hash]).pipe(
           Effect.repeat({ until: (receipt) => receipt !== null, schedule: Schedule.spaced(receiptInterval) }),

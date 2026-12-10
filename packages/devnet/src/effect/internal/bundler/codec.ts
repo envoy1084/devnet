@@ -47,6 +47,29 @@ const isQuantity = (value: unknown) => typeof value === "string" && /^0x[0-9a-fA
 const isData = (value: unknown) => typeof value === "string" && isHex(value)
 
 /**
+ * viem's `formatUserOperation`, reading `eip7702Auth` into `authorization` as viem does only from 2.58.10: with an
+ * older viem the op loses its delegation, and simulations see an EOA without code (AA20).
+ *
+ * @internal
+ */
+export const fromRpc = (op: RpcUserOperation): Operation => {
+  const { eip7702Auth, ...rest } = op
+  const formatted = formatUserOperation(rest as RpcUserOperation)
+  if (eip7702Auth === undefined || eip7702Auth === null) return formatted
+  return {
+    ...formatted,
+    authorization: {
+      address: eip7702Auth.address,
+      chainId: Number(eip7702Auth.chainId),
+      nonce: Number(eip7702Auth.nonce),
+      r: eip7702Auth.r,
+      s: eip7702Auth.s,
+      yParity: Number(eip7702Auth.yParity)
+    }
+  }
+}
+
+/**
  * Decodes an RPC user operation for `entryPoint`; `estimating` lets gas and fee fields be absent (they count as 0).
  * Anything malformed is `-32602`.
  *
@@ -109,7 +132,7 @@ export const decode = (
     ) {
       op.factory = "0x7702000000000000000000000000000000000000"
     }
-    const decoded = formatUserOperation(op as unknown as RpcUserOperation)
+    const decoded = fromRpc(op as unknown as RpcUserOperation)
     // viem's formatter only converts quantities that are non-zero strings; make every one a bigint.
     for (const field of quantities) {
       const value = (decoded as Record<string, unknown>)[field]
