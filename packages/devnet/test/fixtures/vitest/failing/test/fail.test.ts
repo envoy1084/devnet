@@ -25,3 +25,10 @@ test("throws a plain error", () => {
 test.for([1])("fails in a .for body %i", (_, { l1 }) => {
   throw new Error(`for body on ${l1.name}`)
 })
+
+// The expiry is the behaviour under test: a timed-out test gets the report too.
+// oxlint-disable-next-line landmines/no-flake-masking
+test("times out while a devnet call waits", { timeout: 200 }, async ({ l1 }) => {
+  await l1.client.getBlockNumber()
+  await l1.use((client) => client.waitForTransactionReceipt({ hash: `0x${"ab".repeat(32)}` }))
+})

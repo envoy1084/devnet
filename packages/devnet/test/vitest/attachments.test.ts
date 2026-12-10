@@ -8,7 +8,7 @@ import * as Path from "node:path"
 import { runFixture } from "./fixtures.test-utils.ts"
 
 describe("failure reports", () => {
-  it("annotate failing bodies, write hook failures to a file, and leave passing tests alone", async () => {
+  it("annotate failing bodies, write hook failures and timeouts to a file, and leave passing tests alone", async () => {
     const logs = Fs.mkdtempSync(Path.join(Os.tmpdir(), "devnet-reports-"))
     try {
       const { tests } = await runFixture("failing", { env: { DEVNET_FIXTURE_LOGS: logs } })
@@ -30,8 +30,16 @@ describe("failure reports", () => {
       assert.strictEqual(test("fails without a report").state, "fail")
 
       const files = Fs.readdirSync(Path.join(logs, "reports"), { recursive: true }).map(String)
+      const reportFile = (suffix: string) =>
+        Fs.readFileSync(Path.join(logs, "reports", files.find((file) => file.endsWith(suffix))!), "utf8")
       assert.isTrue(files.some((file) => file.endsWith("fails_after_its_body.log")))
       assert.isFalse(files.some((file) => file.includes("passes")))
+
+      // Vitest refuses annotations once a test timed out, so a timeout's report goes to a file too.
+      assert.strictEqual(test("times out while a devnet call waits").state, "fail")
+      assert.include(reportFile("times_out_while_a_devnet_call_waits.log"), "eth_blockNumber")
+      assert.strictEqual(test("times out in an effect").state, "fail")
+      assert.include(reportFile("times_out_in_an_effect.log"), "eth_blockNumber")
     } finally {
       Fs.rmSync(logs, { recursive: true, force: true })
     }
