@@ -24,11 +24,21 @@ const rundlerPids = () =>
     .map((line) => Number(line.trim().split(/\s+/)[0]))
 
 class Reverting extends Devnet.make("rundler-revert").add({ l1: Chain.ethereum() }).enable(
-  aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"], bundler: rundler() })
+  aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"], bundler: rundler({ onRevert: "restart" }) })
+) {}
+
+class Clearing extends Devnet.make("rundler-revert-clear").add({ l1: Chain.ethereum() }).enable(
+  aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"], bundler: rundler({ onRevert: "clear" }) })
 ) {}
 
 const send = Effect.fnUntraced(function*(seed: number) {
   const l1 = yield* Devnet.chain(Reverting, "l1")
+  const account = yield* l1.aa.accounts.simple({ owner: owner(seed) })
+  return yield* l1.aa.sendUserOperation({ account, calls: [{ to: recipient, value: BigInt(0) }], sponsor: true })
+})
+
+const sendClearing = Effect.fnUntraced(function*(seed: number) {
+  const l1 = yield* Devnet.chain(Clearing, "l1")
   const account = yield* l1.aa.accounts.simple({ owner: owner(seed) })
   return yield* l1.aa.sendUserOperation({ account, calls: [{ to: recipient, value: BigInt(0) }], sponsor: true })
 })
@@ -94,6 +104,20 @@ describe("Rundler after a revert (onRevert: restart)", () => {
           // An empty pool skips sendBundleNow, which Rundler would retry for about three seconds.
           assert.isBelow(emptyFlush, 1_000)
         }))
+
+      it.effect("restarts an unused Rundler after a revert deeper than its chain history", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(Reverting, "l1")
+          yield* l1.aa.bundler!.flush
+          const snapshot = yield* Snapshot.take(Reverting)
+          const initial = rundlerPids()
+          // Rundler keeps 16 blocks of history when it restarts on revert.
+          yield* l1.mine({ blocks: 17 })
+          yield* Snapshot.revert(Reverting, snapshot)
+          yield* l1.aa.bundler!.flush
+
+          assert.notDeepEqual(rundlerPids(), initial)
+        }))
     }
   )
 })
@@ -125,6 +149,26 @@ describe("Rundler from a test worker, one revert per test", () => {
             }))
         }
       })
+    }
+  )
+})
+
+describe("Rundler after a revert (onRevert: clear)", () => {
+  layer(Layer.provideMerge(Devnet.layer(Clearing), services), { timeout: "60 seconds", excludeTestServices: true })(
+    (it) => {
+      it.effect("lands the same sender again after a revert undid its bundle, without a restart", () =>
+        Effect.gen(function*() {
+          const snapshot = yield* Snapshot.take(Clearing)
+          const initial = rundlerPids()
+          const first = yield* sendClearing(0xc1)
+          yield* Snapshot.revert(Clearing, snapshot)
+          const again = yield* sendClearing(0xc1)
+          yield* Snapshot.revert(Clearing, snapshot)
+
+          assert.isTrue(first.receipt.success)
+          assert.isTrue(again.receipt.success)
+          assert.deepStrictEqual(rundlerPids(), initial)
+        }))
     }
   )
 })
