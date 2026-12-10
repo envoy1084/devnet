@@ -8,7 +8,7 @@ import * as Path from "node:path"
 import { runFixture } from "./fixtures.test-utils.ts"
 
 describe("failure reports", () => {
-  it("annotate failing bodies, write hook failures and timeouts to a file, and leave passing tests alone", async () => {
+  it("annotate failing bodies, write hook failures and timeouts to a file, leave passing tests alone, and keep the slot log", async () => {
     const logs = Fs.mkdtempSync(Path.join(Os.tmpdir(), "devnet-reports-"))
     try {
       const { tests } = await runFixture("failing", { env: { DEVNET_FIXTURE_LOGS: logs } })
@@ -40,6 +40,11 @@ describe("failure reports", () => {
       assert.include(reportFile("times_out_while_a_devnet_call_waits.log"), "eth_blockNumber")
       assert.strictEqual(test("times out in an effect").state, "fail")
       assert.include(reportFile("times_out_in_an_effect.log"), "eth_blockNumber")
+
+      // A run with a failed test keeps the slot logs, for what the reports' tails cut off.
+      const slotLog = Fs.readdirSync(logs, { recursive: true }).map(String).find((file) => file.endsWith("slot-1.log"))
+      assert.isDefined(slotLog)
+      assert.include(Fs.readFileSync(Path.join(logs, slotLog!), "utf8"), "[l1/anvil] eth_blockNumber")
     } finally {
       Fs.rmSync(logs, { recursive: true, force: true })
     }

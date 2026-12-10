@@ -7,7 +7,11 @@ import { runFixture } from "./fixtures.test-utils.ts"
 
 describe("devnet vite plugin", () => {
   it("starts the slots before the workers, caps the workers to them, and keeps the user's global setup", async () => {
-    const { records, tests } = await runFixture("basic", { maxWorkers: 3 })
+    const logs = Fs.mkdtempSync(Path.join(Os.tmpdir(), "devnet-basic-"))
+    const { records, tests } = await runFixture("basic", { maxWorkers: 3, env: { DEVNET_FIXTURE_LOGS: logs } })
+    // A run whose tests all passed leaves no slot logs behind.
+    const slotLogs = Fs.readdirSync(logs, { recursive: true }).map(String).filter((file) => file.endsWith(".log"))
+    Fs.rmSync(logs, { recursive: true, force: true })
 
     assert.deepStrictEqual(tests.map((test) => test.state), ["pass", "pass", "pass"])
     assert.deepStrictEqual(records.map(({ slots, user }) => ({ slots, user })), [
@@ -18,6 +22,7 @@ describe("devnet vite plugin", () => {
     assert.includeMembers(["1", "2"], records.map((record) => record.poolId))
     const urls = records[0]!.rpcUrls as ReadonlyArray<string>
     assert.notStrictEqual(urls[0], urls[1])
+    assert.deepStrictEqual(slotLogs, [])
   })
 
   it("works from an explicit global setup with setupDevnet", async () => {
