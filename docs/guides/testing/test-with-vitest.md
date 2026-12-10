@@ -136,7 +136,8 @@ so the revert covers what lives there too.
 Inside a test, `devnet.isolate()`, `snapshot()`, `revert()` and `reset()` work the same way through that channel. A
 test that calls `reset()` drops the outer snapshot, so its revert resets to the **baseline** again.
 
-To keep what tests write, turn **isolation** off for the run or for one test function:
+To keep what tests write, turn **isolation** off for the run (the plugin's `isolation: "none"`, which
+`DevnetTest.isolated` follows too) or for one test function:
 
 ```ts
 // test/sequence.test.ts

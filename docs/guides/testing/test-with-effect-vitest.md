@@ -232,7 +232,9 @@ it by hand.
 | `attachments`         | `"on-failure"` | `"never"` turns failure reports off                         |
 | `memoMap`             | none           | `@effect/vitest`'s memo map, to share layers between blocks |
 
-`DevnetTest.isolated(config, { fund })` takes `fund.native` and, on Tempo chains, `fund.feeToken`. See
+`DevnetTest.isolated(config, { fund })` takes `fund.native` and, on Tempo chains, `fund.feeToken`. With the plugin's
+`isolation: "none"`, it reverts nothing: tests keep what earlier tests wrote, and each still gets its own funded
+`TestAccount`. See
 [`devnet/vitest/DevnetTest`](../../reference/vitest/DevnetTest.md) for every export.
 
 ## Troubleshooting

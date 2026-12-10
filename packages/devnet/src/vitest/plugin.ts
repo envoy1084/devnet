@@ -34,7 +34,10 @@ export interface DevnetPluginOptions {
   readonly slots?: number | "auto" | undefined
   /** How the worker budget is sized: the cores to count (all) and the cores kept for the main process (1). */
   readonly budget?: { readonly cores?: number | undefined; readonly reserve?: number | undefined } | undefined
-  /** `"snapshot"` (default) reverts every chain after each test; `"none"` keeps what a test wrote. */
+  /**
+   * `"snapshot"` (default) reverts every chain after each test; `"none"` keeps what a test wrote. `devnetTest` and
+   * `DevnetTest.isolated` both follow it.
+   */
   readonly isolation?: "snapshot" | "none" | undefined
   /** In watch mode, revert slots to their baseline on a rerun instead of restarting them (default `true`). */
   readonly reuse?: boolean | undefined
