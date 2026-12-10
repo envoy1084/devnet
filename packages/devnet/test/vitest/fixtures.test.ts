@@ -49,6 +49,13 @@ describe("DevnetTest with the plugin", () => {
     assert.strictEqual(failed.state, "fail")
     assert.include(failed.annotations.find((annotation) => annotation.type === "devnet")?.message, "eth_blockNumber")
   })
+
+  it("runs the tests one at a time under sequence.concurrent", async () => {
+    const { records, tests } = await runFixture("effect", { env: { DEVNET_FIXTURE_CONCURRENT: "1" } })
+
+    assert.deepStrictEqual(tests.map((test) => test.state), ["pass", "pass", "pass", "fail"])
+    assert.strictEqual(records.find((entry) => entry.test === "effect-reads")!.holder, "0")
+  })
 })
 
 describe("aa under the plugin", () => {
