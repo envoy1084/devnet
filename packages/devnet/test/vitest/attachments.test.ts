@@ -8,7 +8,7 @@ import * as Path from "node:path"
 import { runFixture } from "./fixtures.test-utils.ts"
 
 describe("failure reports", () => {
-  it("annotate failing bodies, write hook failures to a file, and leave passing tests alone", async () => {
+  it("annotate failing bodies, write hook failures and timeouts to a file, leave passing tests alone, and keep the slot log", async () => {
     const logs = Fs.mkdtempSync(Path.join(Os.tmpdir(), "devnet-reports-"))
     try {
       const { tests } = await runFixture("failing", { env: { DEVNET_FIXTURE_LOGS: logs } })
@@ -30,8 +30,21 @@ describe("failure reports", () => {
       assert.strictEqual(test("fails without a report").state, "fail")
 
       const files = Fs.readdirSync(Path.join(logs, "reports"), { recursive: true }).map(String)
+      const reportFile = (suffix: string) =>
+        Fs.readFileSync(Path.join(logs, "reports", files.find((file) => file.endsWith(suffix))!), "utf8")
       assert.isTrue(files.some((file) => file.endsWith("fails_after_its_body.log")))
       assert.isFalse(files.some((file) => file.includes("passes")))
+
+      // Vitest refuses annotations once a test timed out, so a timeout's report goes to a file too.
+      assert.strictEqual(test("times out while a devnet call waits").state, "fail")
+      assert.include(reportFile("times_out_while_a_devnet_call_waits.log"), "eth_blockNumber")
+      assert.strictEqual(test("times out in an effect").state, "fail")
+      assert.include(reportFile("times_out_in_an_effect.log"), "eth_blockNumber")
+
+      // A run with a failed test keeps the slot logs, for what the reports' tails cut off.
+      const slotLog = Fs.readdirSync(logs, { recursive: true }).map(String).find((file) => file.endsWith("slot-1.log"))
+      assert.isDefined(slotLog)
+      assert.include(Fs.readFileSync(Path.join(logs, slotLog!), "utf8"), "[l1/anvil] eth_blockNumber")
     } finally {
       Fs.rmSync(logs, { recursive: true, force: true })
     }
@@ -56,6 +69,23 @@ describe("failure reports", () => {
       assert.include(text, "https://eth.example.com")
       assert.notInclude(text, "eth_chainId")
       assert.include(text, "… 10 earlier line(s)")
+    } finally {
+      Fs.rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  it("tails each process's lines on its own, so a chatty node leaves the bundler's lines in", async () => {
+    const directory = Fs.mkdtempSync(Path.join(Os.tmpdir(), "devnet-sources-"))
+    try {
+      const logFile = Path.join(directory, "slot.log")
+      const chain = { name: "l1", client: {} as never, transport: { rpcLog: createRpcLog() } }
+      const cursor = cursorOf([chain], logFile)
+      Fs.writeFileSync(logFile, `[l1/alto-0.7] bundle reverted\n${"[l1/anvil] eth_getLogs\n".repeat(300)}`)
+
+      const text = await buildReport({ error: new Error("x"), chains: [chain], cursor, logFile })
+
+      assert.include(text, "[l1/alto-0.7] bundle reverted")
+      assert.include(text, "… 100 earlier line(s)")
     } finally {
       Fs.rmSync(directory, { recursive: true, force: true })
     }

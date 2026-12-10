@@ -159,5 +159,10 @@ interface Started {
   readonly routes?: ((path: string) => Layer.Layer<never, never, HttpRouter.HttpRouter>) | undefined
   readonly url?: string | undefined
   readonly participant?: Isolation.Participant | undefined
+  readonly logs?: Stream.Stream<Logs.LogLine> | undefined
 }
 ```
+
+**Members**
+
+- `logs`: The lines of the processes it runs, merged into the devnet's logs.

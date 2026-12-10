@@ -6,7 +6,8 @@ import { aa, rundler } from "devnet/modules/aa"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { execFileSync } from "node:child_process"
-import { parseEther } from "viem"
+import { http, parseEther } from "viem"
+import { createBundlerClient } from "viem/account-abstraction"
 import { privateKeyToAccount } from "viem/accounts"
 
 import { anvilServices } from "../anvil.test-utils.ts"
@@ -17,7 +18,12 @@ const genesis = 1767225600
 const owner = (seed: number) => privateKeyToAccount(`0x${seed.toString(16).padStart(64, "0")}`)
 
 class WithRundler extends Devnet.make("rundler").add({ l1: Chain.ethereum() }).enable(
-  aa({ chains: ["l1"], entryPoints: ["0.7", "0.8"], accounts: ["simple", "simple7702"], bundler: rundler() })
+  aa({
+    chains: ["l1"],
+    entryPoints: ["0.7", "0.8"],
+    accounts: ["simple", "simple7702", "kernel@3.3"],
+    bundler: rundler()
+  })
 ) {}
 
 const rundlerCommandLines = () =>
@@ -54,6 +60,18 @@ describe("Rundler backend", () => {
           assert.include(refused.message, "Invalid params")
         }))
 
+      it.effect("refuses a Kernel 3.3 deploy through its FactoryStaker: Rundler 0.11 wants the factory's own CREATE2 (documented limit)", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(WithRundler, "l1")
+          const account = yield* l1.aa.accounts.kernel({ owner: owner(0x7a7) })
+          const refused = yield* Effect.flip(
+            l1.aa.sendUserOperation({ account, calls: [{ to: recipient, value: BigInt(0) }], sponsor: true })
+          )
+
+          assert.include(refused.message, "account uses banned opcode: CREATE2")
+          assert.include(refused.message, "rundler({ safeMode: false })")
+        }))
+
       it.effect("flushes queued operations on two EntryPoints", () =>
         Effect.gen(function*() {
           const l1 = yield* Devnet.chain(WithRundler, "l1")
@@ -76,8 +94,43 @@ describe("Rundler backend", () => {
             receipt !== null && receipt.success
           ))
         }))
+
+      it.effect("lands an operation from a client of its own once that client waits for the receipt", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(WithRundler, "l1")
+          const account = yield* l1.aa.accounts.simple({ owner: owner(0x7a5) })
+          yield* l1.setBalance({ address: account.address, value: parseEther("1") })
+          const client = createBundlerClient({
+            account,
+            client: l1.client,
+            transport: http(l1.aa.bundler!.url),
+            pollingInterval: 50
+          })
+
+          const receipt = yield* l1.use(async () =>
+            client.waitForUserOperationReceipt({
+              hash: await client.sendUserOperation({ calls: [{ to: recipient, value: BigInt(0) }] })
+            })
+          )
+
+          assert.isTrue(receipt.success)
+        }))
     }
   )
+
+  it.live("lands a Kernel 3.3 deploy through its FactoryStaker with safeMode: false", () =>
+    Effect.gen(function*() {
+      class Unsafe extends Devnet.make("rundler-unsafe").add({ l1: Chain.ethereum() }).enable(
+        aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["kernel@3.3"], bundler: rundler({ safeMode: false }) })
+      ) {}
+      const sent = yield* Effect.gen(function*() {
+        const l1 = yield* Devnet.chain(Unsafe, "l1")
+        const account = yield* l1.aa.accounts.kernel({ owner: owner(0x7a7) })
+        return yield* l1.aa.sendUserOperation({ account, calls: [{ to: recipient, value: BigInt(0) }], sponsor: true })
+      }).pipe(Effect.provide(Devnet.layer(Unsafe)))
+
+      assert.isTrue(sent.receipt.success)
+    }).pipe(Effect.provide(services)))
 
   it.live("checks validity windows against the wall clock, so chain-time windows are refused (documented limit)", () =>
     Effect.gen(function*() {
@@ -99,5 +152,6 @@ describe("Rundler backend", () => {
       }).pipe(Effect.provide(Devnet.layer(Windowed)))
 
       assert.match(refused.message, /expire|valid/i)
+      assert.include(refused.message, "Rundler checks validity windows against the wall clock")
     }).pipe(Effect.provide(services)))
 })

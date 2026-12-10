@@ -117,9 +117,16 @@ export const runSession = async (
     await runtime.runPromise(session.rebuild(next).pipe(Scope.provide(scope)) as Effect.Effect<void, unknown>)
     project.provide("devnet:descriptor", session.descriptor())
   })
-  // Slot logs serve failure reports while tests run; reports themselves are kept elsewhere in `logsDir`.
+  // Slot logs serve failure reports while tests run, and a run that did not pass keeps them for what the reports' tails
+  // cut off. Reports themselves are kept elsewhere in `logsDir`.
   return async () => {
     await close()
-    Fs.rmSync(sessionLogs, { recursive: true, force: true })
+    const { state } = project.vitest
+    const passed = state.getUnhandledErrors().length === 0 &&
+      state.getTestModules().every((module) =>
+        module.project !== project || module.state() === "passed" || module.state() === "skipped"
+      )
+    if (passed) return Fs.rmSync(sessionLogs, { recursive: true, force: true })
+    process.stderr.write(`devnet: the run did not pass; its slot logs are in ${sessionLogs}\n`)
   }
 }

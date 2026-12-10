@@ -146,7 +146,8 @@ Re-exported from [`devnet/vitest/plugin`](vitest/plugin.md#devnetpluginoptions).
   `DevnetTest.isolated` both follow it.
 - `reuse`: In watch mode, revert slots to their baseline on a rerun instead of restarting them (default `true`).
 - `attachments`: When failing tests get the devnet report: `"on-failure"` (default), `"always"` or `"never"`.
-- `logsDir`: Where slot log files and failure reports go; `<root>/.devnet/vitest` by default.
+- `logsDir`: Where slot log files and failure reports go; `<root>/.devnet/vitest` by default. Slot logs are deleted after a run
+  whose tests all passed, and kept otherwise.
 - `startupTimeout`: How long all slots may take to start, in milliseconds (60 000 by default).
 - `attach`: The manifest of a running devnet (`devnet up` writes `.devnet/manifest.json`), resolved against the Vitest root.
   When set, no slot starts: the run uses that devnet, with one worker (`maxWorkers` becomes 1). The manifest must

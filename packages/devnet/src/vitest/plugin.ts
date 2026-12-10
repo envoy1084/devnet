@@ -43,7 +43,10 @@ export interface DevnetPluginOptions {
   readonly reuse?: boolean | undefined
   /** When failing tests get the devnet report: `"on-failure"` (default), `"always"` or `"never"`. */
   readonly attachments?: "on-failure" | "always" | "never" | undefined
-  /** Where slot log files and failure reports go; `<root>/.devnet/vitest` by default. */
+  /**
+   * Where slot log files and failure reports go; `<root>/.devnet/vitest` by default. Slot logs are deleted after a run
+   * whose tests all passed, and kept otherwise.
+   */
   readonly logsDir?: string | undefined
   /** How long all slots may take to start, in milliseconds (60 000 by default). */
   readonly startupTimeout?: number | undefined

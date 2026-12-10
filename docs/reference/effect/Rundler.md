@@ -8,12 +8,18 @@ sha256-pinned and downloaded on first use (or `DEVNET_RUNDLER_BINARY`), one proc
 Rundler bundles on demand only with a single builder, so devnet runs one Rundler per EntryPoint, each with its own
 signer key, in manual bundling mode, behind a router. Signer keys go in the environment, never on the command line;
 RPC and metrics bind `127.0.0.1`. Rundler keeps 64 blocks of chain history, so a chain shorter than 100 blocks is
-mined up to block 100 before it starts.
+mined up to block 100 before it starts. With `onRevert: "restart"` it keeps 16, since a revert restarts it: each
+start loads the history over one new connection per request.
 
 **Gotchas**
 
-Rundler checks validity windows against the wall clock, not the chain's: an operation whose `validUntil` is
-relative to devnet's chain time can be refused. Alto with `timeSource: "chain"` has no such limit.
+Rundler checks validity windows against the wall clock, not the chain's, and has no option to change it: an
+operation whose window is set on devnet's chain time can be refused with "User Operation expired or has an invalid
+time range". Alto with `timeSource: "chain"` has no such limit.
+
+In safe mode, Rundler 0.11 accepts a `CREATE2` during deployment only from the factory named in the operation. A
+Kernel 3.3 account deploys through ZeroDev's FactoryStaker, which calls Kernel's factory, which runs the `CREATE2`,
+so its first operation is refused with "account uses banned opcode: CREATE2". `safeMode: false` lands it.
 
 ```ts
 import { Rundler } from "devnet/effect"
@@ -128,7 +134,9 @@ interface Options {
 - `runtime`: `"binary"` (default) runs the binary as a local process; `"docker"` runs the pinned image, through
   `Container.layerSidecar` and the `Docker` service, reaching the chain from the container.
 - `safeMode`: ERC-7562 validation (`true` by default; anvil 1.10's JS tracer runs it). `false` passes `--unsafe`.
-- `onRevert`: After the devnet reverts: `"restart"` (default) starts new Rundlers; `"clear"` only clears their pools.
+- `onRevert`: After the devnet reverts: `"clear"` (default) clears their pools and puts each signer's nonce back where Rundler
+  expects it; `"restart"` starts new Rundlers. Either restarts a Rundler that the revert takes back more blocks than
+  its history.
 - `maxVerificationGas`: The gas limit Rundler allows a verification; 10,000,000 by default.
 - `logLevel`: `RUST_LOG`; `"info"` by default.
 - `extraArgs`: Extra arguments, appended after devnet's; one that repeats a generated flag is refused.

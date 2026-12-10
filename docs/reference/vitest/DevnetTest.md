@@ -34,6 +34,12 @@ Since 0.0.1. Stability: unstable.
 
 Attaches the devnet report (decoded revert, trace, slot logs, RPC calls) to the test when `self` fails.
 
+**Details**
+
+A test Vitest aborts (a timeout, a cancelled run) is interrupted, and Vitest takes no annotation for it by then: its report goes to a file
+under the reports folder (`<logsDir>/reports`), and the path is printed to stderr. Other interruptions get no
+report.
+
 ```ts
 declare function annotateOnFailure<const D extends Devnet.Devnet.Any>(
   config: D,
@@ -125,11 +131,18 @@ declare function layer<const D extends Devnet.Devnet.Any>(
 
 Since 0.0.1. Stability: unstable.
 
-What `annotateOnFailure` needs of Vitest's test context: the running test and its `annotate`.
+What `annotateOnFailure` needs of Vitest's test context: the running test, its `annotate`, and its `signal`, which
+Vitest aborts when the test times out.
 
 ```ts
 interface AnnotationTarget {
-  readonly task: { readonly id: string }
+  readonly task: {
+    readonly id: string
+    readonly name?: string | undefined
+    readonly fullName?: string | undefined
+    readonly file?: { readonly name: string } | undefined
+  }
+  readonly signal?: AbortSignal | undefined
   readonly annotate: (message: string, type?: string) => Promise<unknown>
 }
 ```
