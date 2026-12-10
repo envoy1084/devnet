@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { loadFoundryArtifact, loadHardhatArtifact } from "devnet/artifacts"
-import { isLinked, type Libraries, linkBytecode, UnlinkedBytecodeError } from "devnet/viem"
+import { isLinked, linkBytecode, UnlinkedBytecodeError } from "devnet/viem"
 import * as Path from "node:path"
 
 const artifacts = Path.join(import.meta.dirname, "..", "fixtures", "artifacts")
@@ -14,23 +14,24 @@ const thrown = (f: () => unknown) => {
   }
 }
 
-describe("linkBytecode", () => {
-  it("links Foundry's and Hardhat's references by file and name, or by bare name", async () => {
-    const foundry = await loadFoundryArtifact({ out: Path.join(artifacts, "foundry"), contract: "Linked.sol:UsesLib" })
-    const hardhat = await loadHardhatArtifact({
-      artifacts: Path.join(artifacts, "hardhat"),
-      contract: "Linked.sol:UsesLib"
-    })
+const load = {
+  Foundry: () => loadFoundryArtifact({ out: Path.join(artifacts, "foundry"), contract: "Linked.sol:UsesLib" }),
+  Hardhat: () => loadHardhatArtifact({ artifacts: Path.join(artifacts, "hardhat"), contract: "Linked.sol:UsesLib" })
+}
 
-    for (const artifact of [foundry, hardhat]) {
-      const variants: ReadonlyArray<Libraries> = [{ "Linked.sol:MathLib": library }, { MathLib: library }]
-      for (const libraries of variants) {
-        const linked = linkBytecode(artifact.bytecode, artifact.linkReferences, libraries)
-        assert.isTrue(isLinked(linked))
-        assert.include(linked, library.slice(2))
-        assert.strictEqual(linked.length, artifact.bytecode.length)
-      }
-    }
+describe("linkBytecode", () => {
+  it.each<readonly [keyof typeof load, string]>([
+    ["Foundry", "Linked.sol:MathLib"],
+    ["Foundry", "MathLib"],
+    ["Hardhat", "Linked.sol:MathLib"],
+    ["Hardhat", "MathLib"]
+  ])("links %s's reference by %s", async (format, name) => {
+    const artifact = await load[format]()
+    const linked = linkBytecode(artifact.bytecode, artifact.linkReferences, { [name]: library })
+
+    assert.isTrue(isLinked(linked))
+    assert.include(linked, library.slice(2))
+    assert.strictEqual(linked.length, artifact.bytecode.length)
   })
 
   it("names every library left unlinked, and a bare name two libraries share", () => {

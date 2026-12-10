@@ -10,12 +10,12 @@ describe("devnet vite plugin", () => {
     const { records, tests } = await runFixture("basic", { maxWorkers: 3 })
 
     assert.deepStrictEqual(tests.map((test) => test.state), ["pass", "pass", "pass"])
-    assert.lengthOf(records, 3)
-    for (const record of records) {
-      assert.strictEqual(record.slots, 2)
-      assert.strictEqual(record.user, "kept")
-      assert.include(["1", "2"], record.poolId)
-    }
+    assert.deepStrictEqual(records.map(({ slots, user }) => ({ slots, user })), [
+      { slots: 2, user: "kept" },
+      { slots: 2, user: "kept" },
+      { slots: 2, user: "kept" }
+    ])
+    assert.includeMembers(["1", "2"], records.map((record) => record.poolId))
     const urls = records[0]!.rpcUrls as ReadonlyArray<string>
     assert.notStrictEqual(urls[0], urls[1])
   })
@@ -58,7 +58,7 @@ describe("devnet vite plugin attached to a running devnet", () => {
     assert.lengthOf(tests, 5)
     assert.strictEqual(record("writes").poolId, "1")
     assert.strictEqual(record("writes").rpcUrl, record("writes").upUrl)
-    assert.strictEqual(record("writes").funded, (10n ** 20n).toString())
+    assert.strictEqual(record("writes").funded, "100000000000000000000")
     assert.strictEqual(record("reads").holder, "0")
     assert.deepInclude(record("snapshots"), { chainReverted: "0", reset: "0" })
     assert.strictEqual(record("effect").reverted, "0")

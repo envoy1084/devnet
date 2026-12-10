@@ -83,11 +83,8 @@ describe("wallet handler", () => {
       to: reverter,
       data: encodeFunctionData({ abi: innerAbi, functionName: "fail", args: ["nope"] })
     }])
-    assert.isTrue("error" in failed)
-    if ("error" in failed) {
-      assert.strictEqual(failed.error.code, 3)
-      assert.include(failed.error.message, "nope")
-    }
+    assert.nestedPropertyVal(failed, "error.code", 3)
+    assert.include((failed as { readonly error: { readonly message: string } }).error.message, "nope")
   })
 
   it("switches between devnet chains and refuses unknown ones", async () => {
@@ -101,7 +98,7 @@ describe("wallet handler", () => {
     assert.deepStrictEqual(events.at(-1), ["chainChanged", `0x${l2.toString(16)}`])
     const unknown = await request("wallet_switchEthereumChain", [{ chainId: "0x1" }])
     assert.strictEqual("error" in unknown && unknown.error.code, 4902)
-    assert.strictEqual("error" in (await request("eth_sign", [])) ? 4200 : 0, 4200)
+    assert.nestedPropertyVal(await request("eth_sign", []), "error.code", 4200)
   })
 
   it("sends EIP-5792 calls one by one and reports their status", async () => {

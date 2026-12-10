@@ -46,9 +46,8 @@ describe("devnet/playwright/globalSetup", () => {
       }
     })
 
-    assert.lengthOf(rpcUrls, 2)
     assert.isUndefined(process.env.DEVNET_PLAYWRIGHT_DESCRIPTOR)
-    for (const url of rpcUrls) assert.isTrue(await isRefused(url))
+    assert.deepStrictEqual(await Promise.all(rpcUrls.map(isRefused)), [true, true])
   })
 
   it("rejects without DEVNET_CONFIG", async () => {

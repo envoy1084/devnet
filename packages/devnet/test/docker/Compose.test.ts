@@ -3,7 +3,6 @@ import * as Compose from "devnet/effect/Compose"
 import * as Docker from "devnet/effect/Docker"
 import * as Logs from "devnet/effect/Logs"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 import * as Stream from "effect/Stream"
 import * as path from "node:path"
 
@@ -38,11 +37,10 @@ describe("Compose", () => {
 
     it.effect("refuses a service on the host network", () =>
       Effect.gen(function*() {
-        const exit = yield* Effect.exit(Effect.scoped(Compose.run(
+        const error = yield* Effect.flip(Effect.scoped(Compose.run(
           Compose.make("hostnet", { files: [fixture("host-network.yaml")] })
         )))
-        assert.isTrue(Exit.isFailure(exit))
-        assert.include(String(Exit.isFailure(exit) ? exit.cause : ""), "network_mode: host")
+        assert.include(error.message, "network_mode: host")
       }))
   })
 })

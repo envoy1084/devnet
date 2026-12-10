@@ -38,10 +38,8 @@ describe("Rundler backend", () => {
           assert.match(l1.aa.bundler!.url, /^http:\/\/127\.0\.0\.1:\d+$/)
           assert.strictEqual(Number(chainId), l1.chainId)
           assert.lengthOf(commands, 2)
-          for (const command of commands) {
-            assert.notMatch(command, /0x[0-9a-f]{64}/i)
-            assert.include(command, "--metrics.host 127.0.0.1")
-          }
+          assert.deepStrictEqual(commands.filter((command) => /0x[0-9a-f]{64}/i.test(command)), [])
+          assert.deepStrictEqual(commands.filter((command) => !command.includes("--metrics.host 127.0.0.1")), [])
           assert.isAtLeast(Number(head), 100)
         }))
 

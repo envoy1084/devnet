@@ -6,7 +6,7 @@ const spender = "0x00000000000000000000000000000000000c0ffe" as const
 
 test.describe.configure({ mode: "serial" })
 
-let first: string | undefined
+const accounts: Array<string> = []
 
 for (const name of ["first", "second"]) {
   test(`${name} test starts from the baseline and sees it through the routed read`, async ({ account, devnet, page }) => {
@@ -15,7 +15,7 @@ for (const name of ["first", "second"]) {
     await page.goto(`/?address=${spender}`)
     await page.getByRole("button", { name: "Read balance" }).click()
     await expect(page.locator("#balance")).toHaveText(parseEther("5").toString())
-    if (first === undefined) first = account.address
-    else expect(account.address).not.toBe(first)
+    accounts.push(account.address)
+    expect(new Set(accounts).size).toBe(accounts.length)
   })
 }

@@ -38,10 +38,14 @@ describe("aa install", () => {
 
           assert.isTrue(Object.values(l1.aa.installed).every((status) => status === "installed"))
           assert.deepStrictEqual(codes.filter(([, code]) => code === undefined).map(([id]) => id), [])
-          for (const version of versions) {
-            assert.strictEqual(l1.aa.entryPoints[version].address, entryPointAddresses[version])
-            assert.strictEqual(l1.aa.addresses[`entrypoint@${version}/senderCreator`], senderCreatorAddresses[version])
-          }
+          assert.deepStrictEqual(
+            versions.map((version) => l1.aa.entryPoints[version].address),
+            versions.map((version) => entryPointAddresses[version])
+          )
+          assert.deepStrictEqual(
+            versions.map((version) => l1.aa.addresses[`entrypoint@${version}/senderCreator`]),
+            versions.map((version) => senderCreatorAddresses[version])
+          )
           assert.includeMembers(Object.keys(l1.aa.addresses), [
             "kernel@0.3.3",
             "safe-singleton@1.4.1",
@@ -90,11 +94,10 @@ describe("aa install", () => {
             ))
           )
 
-          for (const info of infos) {
-            assert.isTrue(info.staked)
-            assert.strictEqual(info.stake, parseEther("1"))
-            assert.strictEqual(info.unstakeDelaySec, 86_400)
-          }
+          const stakes = infos.map(({ stake, staked, unstakeDelaySec }) => ({ staked, stake, unstakeDelaySec }))
+          const expected = { staked: true, stake: parseEther("1"), unstakeDelaySec: 86_400 }
+
+          assert.deepStrictEqual(stakes, [expected, expected, expected, expected])
         }))
 
       it.effect("deploys a paymaster per version, signed for by devnet's key, with 1,000 ether deposited", () =>
@@ -125,11 +128,9 @@ describe("aa install", () => {
             }))
           )
 
-          for (const state of states) {
-            assert.strictEqual(state.deposit, parseEther("1000"))
-            assert.strictEqual(state.balance, parseEther("1000"))
-            assert.isTrue(state.signer)
-          }
+          const expected = { deposit: parseEther("1000"), signer: true, balance: parseEther("1000") }
+
+          assert.deepStrictEqual(states, [expected, expected, expected, expected])
           assert.strictEqual(new Set(Object.values(l1.aa.paymasters)).size, 4)
         }))
 
@@ -137,10 +138,10 @@ describe("aa install", () => {
         Effect.scoped(Effect.gen(function*() {
           const l1 = yield* Devnet.chain(Local, "l1")
           yield* Effect.acquireRelease(Effect.orDie(l1.snapshot), (snapshot) => Effect.orDie(l1.revert(snapshot)))
-          for (const version of versions) {
+          const results = yield* Effect.forEach(versions, (version) => {
             const entryPoint = entryPointAddresses[version] as Address
             const paymaster = l1.aa.paymasters[version]!
-            const result = yield* l1.use(async (client) => {
+            return l1.use(async (client) => {
               const block = await client.getBlockNumber()
               const before = await client.getBalance({ address: entryPoint })
               const added = await topUp(client, { entryPoint, version, account: paymaster, amount: parseEther("1500") })
@@ -161,13 +162,16 @@ describe("aa install", () => {
                 mined: (await client.getBlockNumber()) - block
               }
             })
-
-            assert.strictEqual(result.added, parseEther("500"), version)
-            assert.strictEqual(result.stored, parseEther("1500"), version)
-            assert.strictEqual(result.deposit, parseEther("1500"), version)
-            assert.strictEqual(result.raised, parseEther("500"), version)
-            assert.strictEqual(result.mined, BigInt(0), version)
+          })
+          const expected = {
+            added: parseEther("500"),
+            stored: parseEther("1500"),
+            deposit: parseEther("1500"),
+            raised: parseEther("500"),
+            mined: BigInt(0)
           }
+
+          assert.deepStrictEqual(results, [expected, expected, expected, expected])
         })))
 
       it.effect("installs nothing on a fork of a chain that has everything", () =>

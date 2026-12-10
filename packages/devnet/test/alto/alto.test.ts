@@ -49,8 +49,11 @@ describe("Alto backend", () => {
           assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/)
           assert.deepStrictEqual(served.result, [l1.aa.entryPoints["0.7"].address, l1.aa.entryPoints["0.8"].address])
           assert.isAtLeast(commands.length, 2)
-          for (const command of commands) assert.notMatch(command, /0x[0-9a-f]{64}/i)
-          for (const file of configFiles) assert.strictEqual(Fs.statSync(file).mode & 0o777, 0o600)
+          assert.deepStrictEqual(commands.filter((command) => /0x[0-9a-f]{64}/i.test(command)), [])
+          assert.deepStrictEqual(
+            configFiles.map((file) => Fs.statSync(file).mode & 0o777),
+            configFiles.map(() => 0o600)
+          )
         }))
 
       it.effect("flushes two queued operations and returns once both have receipts", () =>

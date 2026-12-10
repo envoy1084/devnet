@@ -6,7 +6,6 @@ import * as Devnet from "devnet/effect/Devnet"
 import * as Docker from "devnet/effect/Docker"
 import * as Tempo from "devnet/effect/Tempo"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import { waitForTransactionReceipt } from "viem/actions"
 
@@ -56,15 +55,8 @@ describe("the real Tempo node", () => {
           )
           assert.strictEqual(receipt.status, "success")
 
-          const exit = yield* Effect.exit(devnet.clock.advance("1 hour"))
-          assert.isTrue(Exit.isFailure(exit))
-          const reason = Exit.isFailure(exit)
-            ? (exit.cause.reasons.find((failure) => failure._tag === "Fail") as
-              | { readonly error: { readonly reason: { readonly _tag: string; readonly engine?: string } } }
-              | undefined)?.error.reason
-            : undefined
-          assert.strictEqual(reason?._tag, "Unsupported")
-          assert.strictEqual(reason?.engine, "tempo-node")
+          const error = yield* Effect.flip(devnet.clock.advance("1 hour"))
+          assert.deepInclude(error.reason, { _tag: "Unsupported", engine: "tempo-node" })
         }))
         assert.deepStrictEqual(yield* containers(), [])
       }))

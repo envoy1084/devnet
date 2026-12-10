@@ -5,7 +5,6 @@ import * as Devnet from "devnet/effect/Devnet"
 import * as Docker from "devnet/effect/Docker"
 import * as Stack from "devnet/effect/Stack"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 
 import { anvilServices } from "../anvil.test-utils.ts"
@@ -70,9 +69,8 @@ describe("Stack", () => {
           services: { web, db },
           dependsOn: { web: { db: "started" }, db: { web: "started" } }
         })
-        const exit = yield* Effect.exit(Effect.scoped(Stack.run(stack)))
-        assert.isTrue(Exit.isFailure(exit))
-        assert.include(String(Exit.isFailure(exit) ? exit.cause : ""), "dependency cycle among web, db")
+        const error = yield* Effect.flip(Effect.scoped(Stack.run(stack)))
+        assert.include(error.message, "dependency cycle among web, db")
       }))
   })
 

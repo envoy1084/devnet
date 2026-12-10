@@ -69,17 +69,25 @@ describe("canonical", () => {
             weth: "installed"
           })
           assert.strictEqual(bare.canonical.installed.create2Deployer, "installed")
-          for (
-            const [address, hash] of [
-              [create2Deployer.address, create2Deployer.codeHash],
-              [multicall3.address, multicall3.codeHash],
-              [permit2.address, permit2.codeHash],
-              [safeSingletonFactory.address, safeSingletonFactory.codeHash],
-              [l1.canonical.weth.address, weth.codeHash]
-            ] as const
-          ) {
-            assert.strictEqual(yield* codeHash(bare, address), hash)
-          }
+          assert.deepStrictEqual(
+            yield* Effect.forEach(
+              [
+                create2Deployer.address,
+                multicall3.address,
+                permit2.address,
+                safeSingletonFactory.address,
+                l1.canonical.weth.address
+              ],
+              (address) => codeHash(bare, address)
+            ),
+            [
+              create2Deployer.codeHash,
+              multicall3.codeHash,
+              permit2.codeHash,
+              safeSingletonFactory.codeHash,
+              weth.codeHash
+            ]
+          )
         }))
 
       it.effect("installs without mining a block", () =>

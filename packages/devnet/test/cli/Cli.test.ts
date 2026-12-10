@@ -12,7 +12,8 @@ describe("devnet cli", () => {
 
     const help = await run(["--help"], { PATH: "/nonexistent", DEVNET_ANVIL_BINARY: "/nonexistent/anvil" })
     assert.strictEqual(help.code, 0)
-    for (const command of ["up", "state", "capture", "bundler", "doctor", "sweep"]) assert.include(help.stdout, command)
+    const commands = ["up", "state", "capture", "bundler", "doctor", "sweep"]
+    assert.deepStrictEqual(commands.filter((command) => !help.stdout.includes(command)), [])
   })
 
   it("exits 2 on a usage error", async () => {

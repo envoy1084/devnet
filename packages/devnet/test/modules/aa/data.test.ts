@@ -21,29 +21,33 @@ import { simple7702Account08, simple7702Account09 } from "devnet/modules/interna
 
 describe("aa data", () => {
   it("puts each EntryPoint at viem's address, and its SenderCreator where its constructor creates it", () => {
-    for (
-      const [entry, address] of [
-        [entryPoint06, entryPoint06Address],
-        [entryPoint07, entryPoint07Address],
-        [entryPoint08, entryPoint08Address],
-        [entryPoint09, entryPoint09Address]
-      ] as const
-    ) {
-      assert.strictEqual(entry.address.toLowerCase(), address.toLowerCase())
-      assert.strictEqual(entry.children.senderCreator, getContractAddress({ from: entry.address, nonce: BigInt(1) }))
-    }
+    const entryPoints = [entryPoint06, entryPoint07, entryPoint08, entryPoint09]
+
+    assert.deepStrictEqual(
+      entryPoints.map((entry) => entry.address.toLowerCase()),
+      [entryPoint06Address, entryPoint07Address, entryPoint08Address, entryPoint09Address].map((address) =>
+        address.toLowerCase()
+      )
+    )
+    assert.deepStrictEqual(
+      entryPoints.map((entry) => entry.children.senderCreator),
+      entryPoints.map((entry) => getContractAddress({ from: entry.address, nonce: BigInt(1) }))
+    )
   })
 
   it("deploys every SimpleAccount factory through the CREATE2 deployer, with its implementation as a child", () => {
-    for (
-      const factory of [simpleAccountFactory06, simpleAccountFactory07, simpleAccountFactory08, simpleAccountFactory09]
-    ) {
-      assert.strictEqual(factory.factory, "0x4e59b44847b379578588920ca78fbf26c0b4956c")
-      assert.strictEqual(
-        factory.children.implementation,
-        getContractAddress({ from: factory.address, nonce: BigInt(1) })
-      )
-    }
+    const factories = [simpleAccountFactory06, simpleAccountFactory07, simpleAccountFactory08, simpleAccountFactory09]
+
+    assert.deepStrictEqual(factories.map((factory) => factory.factory), [
+      "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "0x4e59b44847b379578588920ca78fbf26c0b4956c"
+    ])
+    assert.deepStrictEqual(
+      factories.map((factory) => factory.children.implementation),
+      factories.map((factory) => getContractAddress({ from: factory.address, nonce: BigInt(1) }))
+    )
   })
 
   it("uses viem's Simple7702 delegate for EntryPoint v0.8", () => {
@@ -68,17 +72,17 @@ describe("aa data", () => {
   })
 
   it("deploys Safe 1.4.1 through the Safe singleton factory and its 4337 modules through the CREATE2 deployer", () => {
-    const singletonFactory = "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7"
-    for (
-      const entry of [
-        safe.safeSingleton141,
-        safe.safeProxyFactory141,
-        safe.safeMultiSend141,
-        safe.safeMultiSendCallOnly141
+    assert.deepStrictEqual(
+      [safe.safeSingleton141, safe.safeProxyFactory141, safe.safeMultiSend141, safe.safeMultiSendCallOnly141].map((
+        entry
+      ) => entry.factory),
+      [
+        "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+        "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+        "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+        "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7"
       ]
-    ) {
-      assert.strictEqual(entry.factory, singletonFactory)
-    }
+    )
     assert.strictEqual(safe.safeSingleton141.address, "0x41675C099F32341bf84BFc5382aF534df5C7461a")
     assert.strictEqual(safe.safe4337Module06.address, "0xa581c4A4DB7175302464fF3C06380BC3270b4037")
     assert.strictEqual(safe.safe4337Module07.address, "0x75cf11467937ce3F2f357CE24ffc3DBF8fD5c226")

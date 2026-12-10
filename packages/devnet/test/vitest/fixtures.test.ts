@@ -12,7 +12,7 @@ describe("devnetTest fixtures", () => {
     assert.strictEqual(state("reads")?.state, "pass")
     assert.strictEqual(byTest("reads").holder, "0")
     assert.notStrictEqual(byTest("writes").account, byTest("reads").account)
-    assert.strictEqual(byTest("writes").funded, (10n ** 20n).toString())
+    assert.strictEqual(byTest("writes").funded, "100000000000000000000")
     assert.strictEqual(byTest("writes").block, "0")
 
     const concurrent = [state("concurrent one"), state("concurrent two")]

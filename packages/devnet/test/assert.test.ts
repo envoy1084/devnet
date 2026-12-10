@@ -202,9 +202,9 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
 
           assert.strictEqual(new Set(blocks.map((receipt) => receipt.blockNumber)).size, 1)
           yield* Effect.promise(async () => {
-            for (const [index, hash] of hashes.entries()) {
-              await balancesHaveChanged(client, hash, [{ address: other, amount: BigInt(index + 1) }])
-            }
+            await balancesHaveChanged(client, hashes[0]!, [{ address: other, amount: BigInt(1) }])
+            await balancesHaveChanged(client, hashes[1]!, [{ address: other, amount: BigInt(2) }])
+            await balancesHaveChanged(client, hashes[2]!, [{ address: other, amount: BigInt(3) }])
           })
         })
       ))

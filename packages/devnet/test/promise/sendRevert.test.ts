@@ -23,10 +23,10 @@ describe("send without gas", () => {
     }).catch((error: unknown) => error)
 
     assert.instanceOf(failure, DevnetError.DevnetError)
-    const reason = (failure as DevnetError.DevnetError).reason
-    assert.strictEqual(reason._tag, "ContractReverted")
-    if (reason._tag !== "ContractReverted") return
-    assert.strictEqual(reason.errorName, "Insufficient")
-    assert.deepStrictEqual(reason.args, [BigInt(1), BigInt(2)])
+    assert.deepInclude((failure as DevnetError.DevnetError).reason, {
+      _tag: "ContractReverted",
+      errorName: "Insufficient",
+      args: [BigInt(1), BigInt(2)]
+    })
   })
 })
