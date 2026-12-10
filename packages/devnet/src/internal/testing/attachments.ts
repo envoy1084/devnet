@@ -4,7 +4,9 @@
  *
  * @since 0.0.1
  */
+import * as Crypto from "node:crypto"
 import * as Fs from "node:fs"
+import * as Path from "node:path"
 import type { Client } from "viem"
 
 import { deepestRevert, formatTrace, getTrace } from "../../viem/actions/tracing.ts"
@@ -137,4 +139,28 @@ export const buildReport = async (parameters: {
     if (calls.length > 0) sections.push([`rpc (${chain.name}):`, ...tail(calls, rpcEntries)].join("\n"))
   }
   return redactText([], ["devnet report", ...sections].join("\n\n"))
+}
+
+/**
+ * Writes the report of a failure Vitest takes no annotation for (a hook, a timeout) to
+ * `<reportsDir>/<file>/<test>.log`, and says where on stderr.
+ *
+ * @internal
+ */
+export const writeReportFile = (
+  reportsDir: string,
+  test: { readonly file: string | undefined; readonly name: string },
+  report: string
+): void => {
+  const file = Path.join(
+    reportsDir,
+    (test.file ?? "unknown").replace(/[^\w.-]+/g, "_"),
+    `${test.name.replace(/[^\w.-]+/g, "_")}.log`
+  )
+  Fs.mkdirSync(Path.dirname(file), { recursive: true })
+  // Written aside and renamed into place: a rename replaces a symlink at `file` instead of writing through it.
+  const temporary = `${file}.${process.pid}.${Crypto.randomUUID()}.tmp`
+  Fs.writeFileSync(temporary, report, { flag: "wx" })
+  Fs.renameSync(temporary, file)
+  process.stderr.write(`devnet: the report of "${test.name}" is in ${file}\n`)
 }

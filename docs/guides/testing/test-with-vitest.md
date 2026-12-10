@@ -269,8 +269,9 @@ The revert is decoded with the chain's labels, so the mock token shows as `USDC`
 reduced to their host. Each part is bounded: 80 trace lines, the last 200 log lines of each process (so anvil's
 request lines leave a bundler's in) and 50 calls per chain.
 
-A failure outside the test body, such as in a `beforeEach` hook or a fixture, cannot be annotated. Its report is written to
-`<logsDir>/reports/<file>/<test>.log`, and the path is printed:
+A test that times out, or fails outside its body (in a `beforeEach` hook or a fixture), cannot be annotated: Vitest
+takes no annotation once it failed the test. Its report is written to `<logsDir>/reports/<file>/<test>.log`, and the
+path is printed:
 
 ```text
 devnet: the report of "test/conc.test.ts > reads the block number" is in /Users/you/app/.devnet/vitest/reports/test_conc.test.ts/test_conc.test.ts_reads_the_block_number.log

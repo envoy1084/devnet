@@ -13,6 +13,7 @@ const hooks = new Set(["beforeEach", "afterEach", "beforeAll", "afterAll", "arou
  */
 interface ContextLike {
   readonly task: { readonly id: string }
+  readonly signal?: AbortSignal | undefined
   readonly annotate: (message: string, type?: string) => Promise<unknown>
 }
 

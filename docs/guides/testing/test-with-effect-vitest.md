@@ -217,6 +217,9 @@ A failing `it.effect` under `DevnetTest.layer`, in nested `it.layer` blocks too,
 a Promise test: the decoded revert, the deepest reverting frame, the slot's log lines and the JSON-RPC calls since the
 test began. See [Test with Vitest](test-with-vitest.md#read-the-failure-report) for what it holds.
 
+A test that times out is interrupted, and Vitest takes no annotation for it. Its report is written to
+`<logsDir>/reports/<file>/<test>.log` instead, and the path is printed.
+
 `DevnetTest.layer(Local, { attachments: "never" })` turns it off. Outside `DevnetTest.layer`, wrap an effect with
 [`DevnetTest.annotateOnFailure(Local, context)`](../../reference/vitest/DevnetTest.md#annotateonfailure) to annotate
 it by hand.

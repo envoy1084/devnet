@@ -6,7 +6,6 @@
  */
 import * as Result from "effect/Result"
 import * as Crypto from "node:crypto"
-import * as Fs from "node:fs"
 import * as Path from "node:path"
 import type { PrivateKeyAccount } from "viem/accounts"
 import { inject, test as base } from "vitest"
@@ -18,7 +17,7 @@ import type { DevnetHandle } from "../../effect/internal/surface.ts"
 import { createDevnet } from "../../promise/createDevnet.ts"
 import { bindSignal } from "../../promise/handle.ts"
 import { attachWithIsolation, isolatedDevnet } from "../../promise/internal/attach.ts"
-import { buildReport, type Cursor, cursorOf } from "./attachments.ts"
+import { buildReport, type Cursor, cursorOf, writeReportFile } from "./attachments.ts"
 import { workerDevnet } from "./descriptor.ts"
 import { slotIsolation, snapshotSlot } from "./slotHandle.ts"
 
@@ -125,33 +124,28 @@ const reportOf = (test: ActiveTest, error: unknown) =>
 export const annotateReport = async (
   context: {
     readonly task: { readonly id: string }
+    readonly signal?: AbortSignal | undefined
     readonly annotate: (message: string, type?: string) => Promise<unknown>
   },
   error: unknown
 ): Promise<void> => {
   const test = active.get(context.task.id)
-  if (test === undefined || test.reported) return
+  // Vitest aborts a test that timed out and then refuses its annotations: its failure hook writes the report instead.
+  if (test === undefined || test.reported || context.signal?.aborted === true) return
   test.reported = true
   await context.annotate(await reportOf(test, error), "devnet")
 }
 
-// A failure outside the body (a hook, the revert) cannot be annotated: its report goes to a file.
+// A failure outside the body (a hook, the revert, a timeout) cannot be annotated: its report goes to a file.
 const writeReport = async (
   test: ActiveTest,
   task: TaskLike & { readonly result?: { readonly errors?: ReadonlyArray<unknown> } }
-) => {
-  const file = Path.join(
+) =>
+  writeReportFile(
     test.worker.reportsDir,
-    (task.file?.name ?? "unknown").replace(/[^\w.-]+/g, "_"),
-    `${(task.fullName ?? task.name).replace(/[^\w.-]+/g, "_")}.log`
+    { file: task.file?.name, name: task.fullName ?? task.name },
+    await reportOf(test, task.result?.errors?.[0])
   )
-  Fs.mkdirSync(Path.dirname(file), { recursive: true })
-  // Written aside and renamed into place: a rename replaces a symlink at `file` instead of writing through it.
-  const temporary = `${file}.${process.pid}.${Crypto.randomUUID()}.tmp`
-  Fs.writeFileSync(temporary, await reportOf(test, task.result?.errors?.[0]), { flag: "wx" })
-  Fs.renameSync(temporary, file)
-  process.stderr.write(`devnet: the report of "${task.fullName ?? task.name}" is in ${file}\n`)
-}
 
 // Snapshots the worker's devnet and returns what reverts to it.
 const snapshot = async (worker: Worker): Promise<() => Promise<void>> => {

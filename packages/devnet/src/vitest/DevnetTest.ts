@@ -33,6 +33,7 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import * as Result from "effect/Result"
+import * as Path from "node:path"
 import type { PrivateKeyAccount } from "viem/accounts"
 import { inject } from "vitest"
 
@@ -40,7 +41,7 @@ import * as Accounts from "../effect/Accounts.ts"
 import * as Devnet from "../effect/Devnet.ts"
 import * as DevnetError from "../effect/DevnetError.ts"
 import { AttachedIsolation } from "../effect/internal/attachedIsolation.ts"
-import { buildReport, cursorOf } from "../internal/testing/attachments.ts"
+import { buildReport, cursorOf, writeReportFile } from "../internal/testing/attachments.ts"
 import { workerDevnet } from "../internal/testing/descriptor.ts"
 import { slotIsolation, snapshotSlot } from "../internal/testing/slotHandle.ts"
 import { effectBody, wrapTest } from "../internal/testing/wrapTest.ts"
@@ -59,10 +60,15 @@ interface Attached {
   readonly session: string
   readonly control: { readonly url: string; readonly token: string; readonly slot: number } | undefined
   readonly logFile: string | undefined
+  /** Where reports of timed-out tests are written. */
+  readonly reportsDir: string
   leased: boolean
 }
 
-// What `attach` learned about each devnet handle it built: its slot's control channel and log file.
+// Without devnet's global setup, reports go where the plugin would put them by default.
+const defaultReportsDir = () => Path.resolve(".devnet", "vitest", "reports")
+
+// What `attach` learned about each devnet handle it built: its slot's control channel, log file and reports folder.
 const attached = new WeakMap<object, Attached>()
 let accounts = 0
 
@@ -112,7 +118,12 @@ export const attach = <const D extends Devnet.Devnet.Any>(
     if (source === undefined) {
       return Devnet.layer(config).pipe(
         Layer.provide(nodePlatform as never),
-        register(config, { session: crypto.randomUUID(), control: undefined, logFile: undefined })
+        register(config, {
+          session: crypto.randomUUID(),
+          control: undefined,
+          logFile: undefined,
+          reportsDir: defaultReportsDir()
+        })
       )
     }
     const { control } = source
@@ -124,7 +135,7 @@ export const attach = <const D extends Devnet.Devnet.Any>(
           control === undefined ? { _tag: "Chains" } : slotIsolation(control, config.identifier)
         )
       ),
-      register(config, { session: source.session, control, logFile: source.logFile })
+      register(config, { session: source.session, control, logFile: source.logFile, reportsDir: source.reportsDir })
     )
   })) as never
 
@@ -150,7 +161,12 @@ export const file = <const D extends Devnet.Devnet.Any>(
       : Devnet.layerIsolated(config, source.manifest)
     return layer.pipe(
       Layer.provide(nodePlatform as never),
-      register(config, { session: crypto.randomUUID(), control: undefined, logFile: undefined })
+      register(config, {
+        session: crypto.randomUUID(),
+        control: undefined,
+        logFile: undefined,
+        reportsDir: source?.reportsDir ?? defaultReportsDir()
+      })
     )
   })) as never
 
@@ -214,19 +230,32 @@ export const isolated = <const D extends Devnet.Devnet.Any>(
   ) as never
 
 /**
- * What `annotateOnFailure` needs of Vitest's test context: the running test and its `annotate`.
+ * What `annotateOnFailure` needs of Vitest's test context: the running test, its `annotate`, and its `signal`, which
+ * Vitest aborts when the test times out.
  *
  * @stability unstable
  * @category models
  * @since 0.0.1
  */
 export interface AnnotationTarget {
-  readonly task: { readonly id: string }
+  readonly task: {
+    readonly id: string
+    readonly name?: string | undefined
+    readonly fullName?: string | undefined
+    readonly file?: { readonly name: string } | undefined
+  }
+  readonly signal?: AbortSignal | undefined
   readonly annotate: (message: string, type?: string) => Promise<unknown>
 }
 
 /**
  * Attaches the devnet report (decoded revert, trace, slot logs, RPC calls) to the test when `self` fails.
+ *
+ * **Details**
+ *
+ * A test Vitest aborts (a timeout, a cancelled run) is interrupted, and Vitest takes no annotation for it by then: its report goes to a file
+ * under the reports folder (`<logsDir>/reports`), and the path is printed to stderr. Other interruptions get no
+ * report.
  *
  * @stability unstable
  * @category combinators
@@ -235,20 +264,28 @@ export interface AnnotationTarget {
 export const annotateOnFailure =
   <const D extends Devnet.Devnet.Any>(config: D, context: AnnotationTarget) =>
   <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | Devnet.Services<D>> =>
-    Effect.gen(function*() {
-      const handle = yield* Devnet.tag(config)
-      const chains = Object.values(handle.chains) as unknown as Parameters<typeof cursorOf>[0]
-      const logFile = attached.get(handle)?.logFile
-      const cursor = cursorOf(chains, logFile)
-      const exit = yield* Effect.exit(self)
-      if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
-        const error = Cause.squash(exit.cause)
-        yield* Effect.promise(async () =>
-          context.annotate(await buildReport({ error, chains, cursor, logFile }), "devnet")
-        ).pipe(Effect.ignore)
-      }
-      return yield* exit
-    }) as never
+    // Only `self` is interruptible: an aborted test's fiber is interrupted, and would stop before its report.
+    Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function*() {
+        const handle = yield* Devnet.tag(config)
+        const chains = Object.values(handle.chains) as unknown as Parameters<typeof cursorOf>[0]
+        const logFile = attached.get(handle)?.logFile
+        const cursor = cursorOf(chains, logFile)
+        const exit = yield* Effect.exit(restore(self))
+        if (Exit.isSuccess(exit)) return yield* exit
+        const aborted = context.signal?.aborted === true
+        if (!aborted && Cause.hasInterruptsOnly(exit.cause)) return yield* exit
+        const reportsDir = attached.get(handle)?.reportsDir ?? defaultReportsDir()
+        yield* Effect.promise(async () => {
+          const error = aborted ? context.signal?.reason : Cause.squash(exit.cause)
+          const report = await buildReport({ error, chains, cursor, logFile })
+          if (!aborted) return void (await context.annotate(report, "devnet"))
+          const { task } = context
+          writeReportFile(reportsDir, { file: task.file?.name, name: task.fullName ?? task.name ?? task.id }, report)
+        }).pipe(Effect.ignore)
+        return yield* exit
+      })
+    ) as never
 
 /**
  * `@effect/vitest`'s `layer` over `attach(config)`: the block's tests get the devnet's services, and failing
