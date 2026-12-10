@@ -95,6 +95,11 @@ constant and reuse it: each layer value builds its own devnet.
 `client`, `chain`, `transport` and `accounts` are the same objects on both handles. A module's helper that returns a
 Promise runs as an effect on the Effect handle, and an Effect helper runs as a Promise on the Promise handle.
 
+`Devnet.chain(Local, "l1")` is an `Effect` of the chain's handle, so `Effect.map` and `Effect.flatMap` take it as
+well as `yield*`. A union of names (`"l1" | "op"`) gives one handle that requires both chains, and `Devnet.layer`
+provides them. Its `client` has the actions both chains share, so `client.extend(myActions)` works on it. Type your
+actions on viem's `Client`, not `PublicClient`: a devnet client signs with a dev account, and `PublicClient` has none.
+
 ## Errors on both sides
 
 Both APIs fail with the same [`DevnetError`](../reference/effect/DevnetError.md#devneterror), whose `reason` is

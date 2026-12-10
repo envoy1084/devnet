@@ -153,14 +153,16 @@ export const chainKey = (devnet: string, chain: string) => `devnet/Chain/${devne
 export const moduleKey = (devnet: string, chain: string, module: string) => `devnet/Module/${devnet}/${chain}/${module}`
 
 /**
- * The keyed Effect service of one chain of a declaration.
+ * The keyed Effect service of one chain of a declaration. A union of names requires each named chain's service, so
+ * `Devnet.layer` provides it; the mapped form keeps a generic `K` as `ChainServiceId<Id, K>`.
  *
  * @since 0.0.1
  */
 export const chain = <D extends AnyDevnet, const K extends ChainNames<D>>(
   devnet: D,
   name: K
-): Context.Service<ChainServiceId<IdOf<D>, K>, EffectChain<D, K>> => keyFor(chainKey(devnet.identifier, name)) as never
+): Context.Service<{ readonly [N in K]: ChainServiceId<IdOf<D>, N> }[K], EffectChain<D, K>> =>
+  keyFor(chainKey(devnet.identifier, name)) as never
 
 /**
  * The keyed Effect service of one module's outputs on one chain.

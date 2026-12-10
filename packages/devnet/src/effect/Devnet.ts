@@ -329,6 +329,12 @@ export const tag = <D extends Devnet.Any>(
 /**
  * The service of one running chain, keyed by devnet and chain name.
  *
+ * **Details**
+ *
+ * The service is an `Effect` of the chain, so `yield*`, `Effect.map` and `Effect.flatMap` take it directly. A union
+ * of names (`"l1" | "op"`) gives one service that requires each named chain, which `layer` provides; its client
+ * has the actions every named chain shares, so `client.extend(…)` works on it.
+ *
  * **Example** (Using a chain)
  *
  * ```ts
@@ -345,7 +351,8 @@ export const tag = <D extends Devnet.Any>(
 export const chain: <D extends Devnet.Any, const K extends Devnet.ChainName<D>>(
   self: D,
   chain: K
-) => Context.Service<ChainServiceId<Devnet.Identifier<D>, K>, EffectChain<D, K>> = Declaration.chain
+) => Context.Service<{ readonly [N in K]: ChainServiceId<Devnet.Identifier<D>, N> }[K], EffectChain<D, K>> =
+  Declaration.chain
 
 /**
  * The service of one setup module's outputs on one chain.
