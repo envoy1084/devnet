@@ -11,7 +11,7 @@ import * as Console from "effect/Console"
 import * as Effect from "effect/Effect"
 import { createRequire } from "node:module"
 
-import { formatError } from "../internal/formatError.ts"
+import { formatFailure } from "../internal/formatError.ts"
 import { cli } from "./internal/command.ts"
 
 // `src/cli` and `dist/cli` are both two levels below the package root.
@@ -24,7 +24,7 @@ cli.pipe(
   Command.run({ version }),
   Effect.catchTags({
     CheckFailed: ({ check, problems }) => fail([...problems.map((problem) => `  ${problem}`), `${check}: failed`], 1),
-    DevnetError: (error) => fail(formatError(error), 1),
+    DevnetError: (error) => fail(formatFailure(error), 1),
     // The parse error was already printed with the command's help.
     ShowHelp: ({ errors }) => (errors.length > 0 ? Effect.sync(() => void (process.exitCode = 2)) : Effect.void)
   }),
