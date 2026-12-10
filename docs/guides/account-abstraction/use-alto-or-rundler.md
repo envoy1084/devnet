@@ -93,19 +93,23 @@ operations on purpose, call `devnet.l1.aa.bundler!.setBundling("manual")`: then 
 - **Alto logs into the devnet.** Each Alto's lines are part of the devnet's logs under the chain, as `alto-0.7` and
   so on, so a slot's log and a failing test's report show them.
 - **Rundler needs history.** Rundler keeps 64 blocks of history, so a chain below block 100 is mined up to block 100
-  before Rundler starts.
+  before Rundler starts. With `onRevert: "restart"` it keeps 16, because each start loads its history over one new
+  connection per request, and each connection holds a local port in TIME_WAIT after Rundler exits.
 
 ## Know what happens on a revert
 
 A real bundler keeps its own state, which a devnet revert does not rewind. devnet resyncs a bundler a test used before
 its next use, after the chains have reverted, so the same operation lands again and no receipt outlives its
-operation. A bundler nobody used is left alone. The resync runs before the first request that reaches the bundler's URL,
-whether it comes from the devnet's process, a Vitest worker or a client of your own.
+operation. A bundler nobody used is left alone, except a Rundler that the revert takes back more blocks than its
+history (64, or 16 with `onRevert: "restart"`): it restarts. Rundler's `"clear"` clears its mempools and puts each
+signer's nonce back where Rundler's builder expects it, since the builder keeps that nonce in memory. The resync runs
+before the first request that reaches the bundler's URL, whether it comes from the devnet's process, a Vitest worker or
+a client of your own.
 
-| Bundler     | `onRevert` default | Other choice                       |
-| ----------- | ------------------ | ---------------------------------- |
-| `alto()`    | `"reset"`          | `"restart"` starts a new Alto      |
-| `rundler()` | `"restart"`        | `"clear"` clears the mempools only |
+| Bundler     | `onRevert` default | Other choice                    |
+| ----------- | ------------------ | ------------------------------- |
+| `alto()`    | `"reset"`          | `"restart"` starts a new Alto   |
+| `rundler()` | `"clear"`          | `"restart"` starts new Rundlers |
 
 ## Compare the bundlers
 
@@ -115,7 +119,7 @@ whether it comes from the devnet's process, a Vitest worker or a client of your 
 | Startup          | Instant                             | About 1.5 s                   | About 0.6 s, after mining to block 100   |
 | ERC-7562         | With `validation: "full"`           | Safe mode, on by default      | Safe mode, on by default                 |
 | Validity windows | Chain time                          | Chain time (patched)          | Wall clock                               |
-| After a revert   | Its mempool reverts with the chains | Reset (default) or restart    | Restart (default) or clear               |
+| After a revert   | Its mempool reverts with the chains | Reset (default) or restart    | Clear (default) or restart               |
 | `validate`       | Yes                                 | `Unsupported`                 | `Unsupported`                            |
 
 On a corpus of 224 ERC-7562 rule cases, Alto 0.0.21 in safe mode agrees with the dev bundler's full validation except
