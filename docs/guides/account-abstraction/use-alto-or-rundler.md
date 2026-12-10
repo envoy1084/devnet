@@ -69,7 +69,13 @@ operation took about 0.4 s.
 
 Both bundle in `manual` mode: operations wait until `flush()`. `sendUserOperation` flushes and waits for the receipt.
 With viem's client, pass `bundleOnReceipt: true` to `devnet.l1.aa.bundler.client` so that waiting for the receipt
-flushes first.
+flushes first. `flush()` bundles every queued operation: Alto puts one operation per sender in a bundle, so an
+account's operations on several nonce keys take a bundle each.
+
+With Alto, a bundler client of your own, such as `createBundlerClient` on `devnet.l1.aa.bundler.url`, has its
+operation bundled when it asks for the receipt, as the dev bundler's default `immediate` mode would land it. To hold
+operations on purpose, call `devnet.l1.aa.bundler!.setBundling("manual")`: then every client's operations wait for
+`flush()` until the devnet reverts. devnet's own clients always wait for `flush()` or `bundleOnReceipt`.
 
 ## Know what devnet sets up
 
@@ -84,6 +90,8 @@ flushes first.
   memory: safe mode on anvil's tracer, validity windows on chain time, a `debug_bundler_clearState` that also forgets
   receipts, and a server on `127.0.0.1`. Nothing in `node_modules` is written. Every patched file is checked against
   a pinned sha256 first. The patches are GPL-3.0-or-later, as Alto is; `THIRD_PARTY_NOTICES.md` lists them.
+- **Alto logs into the devnet.** Each Alto's lines are part of the devnet's logs under the chain, as `alto-0.7` and
+  so on, so a slot's log and a failing test's report show them.
 - **Rundler needs history.** Rundler keeps 64 blocks of history, so a chain below block 100 is mined up to block 100
   before Rundler starts.
 

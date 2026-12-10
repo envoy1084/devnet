@@ -266,7 +266,8 @@ debug_traceCall [{"data":"0xa9059cbb…"},"latest",{"tracer":"callTracer","trace
 ```
 
 The revert is decoded with the chain's labels, so the mock token shows as `USDC`. Remote URLs in the report are
-reduced to their host. Each part is bounded: 80 trace lines, 200 log lines and 50 calls per chain.
+reduced to their host. Each part is bounded: 80 trace lines, the last 200 log lines of each process (so anvil's
+request lines leave a bundler's in) and 50 calls per chain.
 
 A failure outside the test body, such as in a `beforeEach` hook or a fixture, cannot be annotated. Its report is written to
 `<logsDir>/reports/<file>/<test>.log`, and the path is printed:
