@@ -8,7 +8,8 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { execFileSync } from "node:child_process"
 import * as Fs from "node:fs"
-import { parseEther } from "viem"
+import { http, parseEther } from "viem"
+import { createBundlerClient } from "viem/account-abstraction"
 import { privateKeyToAccount } from "viem/accounts"
 
 import { anvilServices } from "../anvil.test-utils.ts"
@@ -77,6 +78,94 @@ describe("Alto backend", () => {
           assert.isTrue(receipts.every((receipt) =>
             receipt !== null && receipt.success
           ))
+        }))
+
+      it.effect("flushes operations one account sent on several nonce keys", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(WithAlto, "l1")
+          const bundler = l1.aa.bundler!
+          const account = yield* l1.aa.accounts.simple({ owner: owner(0xa15) })
+          yield* l1.setBalance({ address: account.address, value: parseEther("1") })
+          yield* l1.aa.deploy(account)
+          const client = bundler.client({ account })
+          const hashes = yield* Effect.forEach([1, 2, 3], (key) =>
+            l1.use(async () =>
+              client.sendUserOperation({
+                calls: [{ to: recipient, value: BigInt(0) }],
+                nonce: await account.getNonce({ key: BigInt(key) })
+              })
+            ))
+          yield* bundler.flush
+          const receipts = yield* Effect.forEach(hashes, (hash) =>
+            l1.use(() => bundler.client().request({ method: "eth_getUserOperationReceipt", params: [hash] })))
+
+          assert.deepStrictEqual(
+            receipts.map((receipt) =>
+              receipt?.success
+            ),
+            [true, true, true]
+          )
+        }))
+
+      it.effect("lands an operation from a client of its own once that client waits for the receipt", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(WithAlto, "l1")
+          const account = yield* l1.aa.accounts.simple({ owner: owner(0xa16) })
+          yield* l1.setBalance({ address: account.address, value: parseEther("1") })
+          const client = createBundlerClient({
+            account,
+            client: l1.client,
+            transport: http(l1.aa.bundler!.url),
+            pollingInterval: 50
+          })
+
+          const receipt = yield* l1.use(async () =>
+            client.waitForUserOperationReceipt({
+              hash: await client.sendUserOperation({ calls: [{ to: recipient, value: BigInt(0) }] })
+            })
+          )
+
+          assert.isTrue(receipt.success)
+        }))
+
+      it.effect("keeps an operation its own client sent queued until flush, receipt requests included", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(WithAlto, "l1")
+          const bundler = l1.aa.bundler!
+          const account = yield* l1.aa.accounts.simple({ owner: owner(0xa17) })
+          yield* l1.setBalance({ address: account.address, value: parseEther("1") })
+          const hash = yield* l1.use(() =>
+            bundler.client({ account }).sendUserOperation({ calls: [{ to: recipient, value: BigInt(0) }] })
+          )
+          const receiptOf = l1.use(() =>
+            bundler.client().request({ method: "eth_getUserOperationReceipt", params: [hash] })
+          )
+
+          const queued = yield* receiptOf
+          const pending = yield* bundler.dumpMempool(account.entryPoint.address)
+          yield* bundler.flush
+
+          assert.isNull(queued)
+          assert.strictEqual(pending.length, 1)
+          assert.isTrue((yield* receiptOf)?.success)
+        }))
+
+      it.effect("lets two flushes at once both return once the queued operation has its receipt", () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(WithAlto, "l1")
+          const bundler = l1.aa.bundler!
+          const account = yield* l1.aa.accounts.simple({ owner: owner(0xa18) })
+          yield* l1.setBalance({ address: account.address, value: parseEther("1") })
+          const hash = yield* l1.use(() =>
+            bundler.client({ account }).sendUserOperation({ calls: [{ to: recipient, value: BigInt(0) }] })
+          )
+
+          yield* Effect.all([bundler.flush, bundler.flush], { concurrency: 2 })
+          const receipt = yield* l1.use(() =>
+            bundler.client().request({ method: "eth_getUserOperationReceipt", params: [hash] })
+          )
+
+          assert.isTrue(receipt?.success)
         }))
     }
   )
