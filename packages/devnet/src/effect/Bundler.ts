@@ -10,6 +10,7 @@ import type * as HttpRouter from "effect/http/HttpRouter"
 import type * as Layer from "effect/Layer"
 import * as Predicate from "effect/Predicate"
 import type * as Scope from "effect/Scope"
+import type * as Stream from "effect/Stream"
 import type { Address, Transport } from "viem"
 
 import type * as Alto from "./Alto.ts"
@@ -17,6 +18,7 @@ import type * as Chain from "./Chain.ts"
 import * as DevBundler from "./DevBundler.ts"
 import * as DevnetError from "./DevnetError.ts"
 import type * as Isolation from "./Isolation.ts"
+import type * as Logs from "./Logs.ts"
 import type * as Rundler from "./Rundler.ts"
 
 const TypeId = "~devnet/effect/Bundler"
@@ -126,6 +128,8 @@ export interface Started {
   readonly routes?: ((path: string) => Layer.Layer<never, never, HttpRouter.HttpRouter>) | undefined
   readonly url?: string | undefined
   readonly participant?: Isolation.Participant | undefined
+  /** The lines of the processes it runs, merged into the devnet's logs. */
+  readonly logs?: Stream.Stream<Logs.LogLine> | undefined
 }
 
 /**

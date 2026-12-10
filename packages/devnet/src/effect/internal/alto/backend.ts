@@ -11,6 +11,7 @@ import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
+import * as Stream from "effect/Stream"
 import * as Fs from "node:fs"
 import * as Os from "node:os"
 import * as Path from "node:path"
@@ -24,6 +25,7 @@ import type * as Bundler from "../../Bundler.ts"
 import type * as Chain from "../../Chain.ts"
 import * as DevnetError from "../../DevnetError.ts"
 import type * as Isolation from "../../Isolation.ts"
+import * as Logs from "../../Logs.ts"
 import * as Readiness from "../../Readiness.ts"
 import * as Sidecar from "../../Sidecar.ts"
 import { backendErrors } from "../bundler/backendErrors.ts"
@@ -58,6 +60,8 @@ interface Instance {
   readonly entryPoint: EntryPoint
   readonly url: () => string
   readonly restart: Effect.Effect<void, DevnetError.DevnetError>
+  /** Every run's lines, across restarts. */
+  readonly logs: Logs.Logs
 }
 
 interface InstanceContext {
@@ -130,12 +134,16 @@ const startInstance = Effect.fnUntraced(function*(context: InstanceContext, entr
     readiness: Readiness.all(Readiness.http({ endpoint: "rpc", path: "/health" }), Readiness.rpc({ endpoint: "rpc" })),
     cost: 1
   })
+  const logs = yield* Logs.make({ source: `alto-${entryPoint.version}`, chain: chain.name })
   const run = Effect.fnUntraced(function*(port: number | "discover") {
     yield* writeConfig(port === "discover" ? 0 : port)
     const scope = yield* Scope.make()
     const handle = yield* context.sidecar.run(spec(port)).pipe(
       Scope.provide(scope),
       Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause)))
+    )
+    yield* Stream.runForEach(handle.logs.lines, (line) => Logs.append(logs, line.line, { stream: line.stream })).pipe(
+      Effect.forkIn(scope)
     )
     return { scope, handle }
   })
@@ -151,6 +159,7 @@ const startInstance = Effect.fnUntraced(function*(context: InstanceContext, entr
   }
   const instance: Instance = {
     entryPoint,
+    logs,
     url: () => url,
     restart: Effect.gen(function*() {
       yield* Scope.close(running.scope, Exit.void)
@@ -309,6 +318,7 @@ export const start = (
       flush,
       resync: gate.ready,
       url,
+      logs: Stream.mergeAll(instances.map((instance) => instance.logs.lines), { concurrency: "unbounded" }),
       participant
     } satisfies Bundler.Started
   })

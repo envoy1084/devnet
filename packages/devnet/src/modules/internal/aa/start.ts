@@ -8,6 +8,7 @@
 import * as Effect from "effect/Effect"
 import type * as HttpRouter from "effect/http/HttpRouter"
 import type * as Layer from "effect/Layer"
+import * as Stream from "effect/Stream"
 import type { Address } from "viem"
 import type { SmartAccount } from "viem/account-abstraction"
 
@@ -15,6 +16,7 @@ import * as Bundler from "../../../effect/Bundler.ts"
 import * as DevnetError from "../../../effect/DevnetError.ts"
 import type { ManifestEntry, ModuleInstance, ModuleRuntimeContext } from "../../../effect/internal/moduleTypes.ts"
 import type * as Isolation from "../../../effect/Isolation.ts"
+import type * as Logs from "../../../effect/Logs.ts"
 import { accountHelpers } from "./accounts/helpers.ts"
 import type { EntryPointVersion } from "./catalogue.ts"
 import { topUp } from "./deposits.ts"
@@ -112,7 +114,7 @@ const entryPointsOf = (versions: ReadonlyArray<EntryPointVersion>, data: ChainDa
 
 const instanceOf = (
   states: ReadonlyMap<string, ChainState>,
-  extra: Pick<ModuleInstance, "participants" | "manifest">
+  extra: Pick<ModuleInstance, "participants" | "manifest" | "logs">
 ): ModuleInstance => ({
   chain: (name) => chainFields(states.get(name)!, undefined),
   promise: (name, run) => chainFields(states.get(name)!, run),
@@ -132,6 +134,7 @@ export const start = Effect.fnUntraced(function*(context: ModuleRuntimeContext, 
   const states = new Map<string, ChainState>()
   const entries = new Map<string, AaEntry>()
   const participants: Array<Isolation.Participant> = []
+  const logs: Array<Stream.Stream<Logs.LogLine>> = []
   for (const name of context.chains) {
     const chain = context.chain(name)
     const data = context.outputs("aa", name) as ChainData
@@ -143,6 +146,7 @@ export const start = Effect.fnUntraced(function*(context: ModuleRuntimeContext, 
       started = yield* backend.start({ chain, entryPoints, options: declaration.options })
       if (started.routes !== undefined) routes.push(started.routes("/bundler"))
       if (started.participant !== undefined) participants.push(started.participant)
+      if (started.logs !== undefined) logs.push(started.logs)
       routes.push(controlRoutes(started))
     }
     const paymaster = paymasterConfig === undefined ? undefined : yield* Paymaster.make({
@@ -180,7 +184,11 @@ export const start = Effect.fnUntraced(function*(context: ModuleRuntimeContext, 
       kind: declaration?.kind ?? "dev"
     })
   }
-  return instanceOf(states, { participants, manifest: (name) => ({ ...entries.get(name)! }) })
+  return instanceOf(states, {
+    participants,
+    manifest: (name) => ({ ...entries.get(name)! }),
+    logs: Stream.mergeAll(logs, { concurrency: "unbounded" })
+  })
 })
 
 /**
