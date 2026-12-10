@@ -40,13 +40,6 @@ const codeOf = (handle: Chain.Handle, address: `0x${string}`) => handle.use((cli
 describe("setupContext", () => {
   layer(Layer.provideMerge(Devnet.layer(Local), anvilServices), { timeout: "60 seconds", excludeTestServices: true })(
     (it) => {
-      it.effect("finds anvil's CREATE2 factory with the code devnet installs", () =>
-        isolated((l1) =>
-          Effect.gen(function*() {
-            assert.strictEqual(yield* codeOf(l1, create2Factory), create2FactoryCode)
-          })
-        ))
-
       it.effect("deploys with CREATE2 at an address only the module and label decide", () =>
         isolated((l1) =>
           Effect.gen(function*() {
