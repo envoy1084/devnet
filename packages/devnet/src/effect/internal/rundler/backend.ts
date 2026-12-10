@@ -12,6 +12,7 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schedule from "effect/Schedule"
 import * as Scope from "effect/Scope"
+import * as Semaphore from "effect/Semaphore"
 import { http, keccak256, parseEther, toHex } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 
@@ -26,7 +27,7 @@ import * as Rundler from "../../Rundler.ts"
 import * as Sidecar from "../../Sidecar.ts"
 import { backendErrors } from "../bundler/backendErrors.ts"
 import { makeResyncGate } from "../bundler/resyncGate.ts"
-import { serveRouter } from "../bundler/router.ts"
+import { ownClientHeaders, serveRouter } from "../bundler/router.ts"
 import * as Images from "../docker/images.ts"
 import { parseReference } from "../docker/reference.ts"
 import * as jsonRpc from "../jsonRpc.ts"
@@ -194,10 +195,6 @@ export const start = (
     // A revert resyncs only a bundler a test used, and only before its next use (see `resyncGate`), whoever uses it:
     // the router passes every request through the gate.
     const gate = yield* makeResyncGate(resync)
-    const url = yield* serveRouter(
-      instances.map((instance) => ({ entryPoint: instance.entryPoint.address, url: instance.url })),
-      gate
-    )
 
     const flushOne = Effect.fnUntraced(function*(instance: Instance) {
       const pending =
@@ -225,10 +222,26 @@ export const start = (
       )
     })
 
-    // An empty flush changes nothing in the bundler, so only one that bundles counts as a use.
-    const flush = Effect.andThen(
+    // An empty flush changes nothing in the bundler, so only one that bundles counts as a use. Flushes run one at a
+    // time: users' clients polling for receipts can each trigger one.
+    const flushLock = yield* Semaphore.make(1)
+    const flush = flushLock.withPermit(Effect.andThen(
       gate.ready,
       Effect.forEach(instances, flushOne, { concurrency: "unbounded", discard: true })
+    ))
+
+    // A client of the user's has its operation bundled when it waits for the receipt, unless a test set bundling to
+    // manual on purpose: then every client's operations wait for `flush` until a revert, as on Alto.
+    let held = false
+    const url = yield* serveRouter(
+      instances.map((instance) => ({ entryPoint: instance.entryPoint.address, url: instance.url })),
+      gate,
+      {
+        flushOnReceipt: Effect.suspend(() => held ? Effect.void : flush),
+        onBundlingMode: (mode) => {
+          held = mode === "manual"
+        }
+      }
     )
 
     const participant: Isolation.Participant = {
@@ -236,11 +249,17 @@ export const start = (
       kind: "bundler",
       chains: [chain.name],
       snapshot: Effect.void,
-      revert: () => gate.revert
+      revert: () =>
+        Effect.andThen(
+          Effect.sync(() => {
+            held = false
+          }),
+          gate.revert
+        )
     }
 
     return {
-      transport: http(url, { retryCount: 0 }),
+      transport: http(url, { retryCount: 0, fetchOptions: { headers: ownClientHeaders } }),
       entryPoints: input.entryPoints,
       flush,
       resync: gate.ready,

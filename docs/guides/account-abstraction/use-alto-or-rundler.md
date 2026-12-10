@@ -72,7 +72,7 @@ With viem's client, pass `bundleOnReceipt: true` to `devnet.l1.aa.bundler.client
 flushes first. `flush()` bundles every queued operation: Alto puts one operation per sender in a bundle, so an
 account's operations on several nonce keys take a bundle each.
 
-With Alto, a bundler client of your own, such as `createBundlerClient` on `devnet.l1.aa.bundler.url`, has its
+With Alto or Rundler, a bundler client of your own, such as `createBundlerClient` on `devnet.l1.aa.bundler.url`, has its
 operation bundled when it asks for the receipt, as the dev bundler's default `immediate` mode would land it. To hold
 operations on purpose, call `devnet.l1.aa.bundler!.setBundling("manual")`: then every client's operations wait for
 `flush()` until the devnet reverts. devnet's own clients always wait for `flush()` or `bundleOnReceipt`.
