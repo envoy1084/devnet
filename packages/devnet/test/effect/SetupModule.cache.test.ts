@@ -190,6 +190,20 @@ describe("SetupModule cache", () => {
       assert.strictEqual(entries.filter((entry) => entry.endsWith("layer.state.json.gz")).length, 3)
     })).pipe(Effect.provide(anvilServices)))
 
+  it.live("never caches a devnet that starts at the wall clock", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const { cache } = yield* scratch
+      const devnet = Devnet.make("cache-now", { genesisTimestamp: "now" })
+        .add({ l1: Chain.ethereum() })
+        .enable(token({ chains: ["l1"], tag: "now" }))
+      const before = runsOf("token:now")
+
+      yield* withDevnet(devnet, cache, () => Effect.void)
+      yield* withDevnet(devnet, cache, () => Effect.void)
+
+      assert.deepStrictEqual(runsOf("token:now"), [before[0]! + 2])
+    })).pipe(Effect.provide(anvilServices)))
+
   it.live("keys a fork by its chain id and block, never its URL", () =>
     Effect.scoped(Effect.gen(function*() {
       const { cache } = yield* scratch
