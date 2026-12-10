@@ -24,11 +24,10 @@ describe("Source", () => {
   it("never prints a fork's credentials, path, query or header values", () => {
     const source = Source.fork({ url: forkUrl, headers: { Authorization: "Bearer t0k3n" } })
 
-    for (const printed of [JSON.stringify(source), String(source), inspect(source)]) {
-      for (const secret of ["alice", "hunter22", "KEY0123456789", "SECRET42", "t0k3n", "/v2/"]) {
-        assert.notInclude(printed, secret)
-      }
-    }
+    const secrets = /alice|hunter22|KEY0123456789|SECRET42|t0k3n|\/v2\//
+    assert.notMatch(JSON.stringify(source), secrets)
+    assert.notMatch(String(source), secrets)
+    assert.notMatch(inspect(source), secrets)
     assert.deepStrictEqual(source.toJSON(), {
       _id: "Source",
       _tag: "Fork",

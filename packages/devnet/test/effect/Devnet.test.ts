@@ -172,9 +172,7 @@ describe("Devnet", () => {
       })
       const json = canonicalJson(declaration)
 
-      for (const secret of ["KEY0123456789", "TOKEN0123456789", "SECRET0123456789", "/v2/"]) {
-        assert.notInclude(json, secret)
-      }
+      assert.notMatch(json, /KEY0123456789|TOKEN0123456789|SECRET0123456789|\/v2\//)
       assert.include(json, `"blockNumber":"100"`)
     })
   })

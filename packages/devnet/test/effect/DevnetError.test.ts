@@ -278,10 +278,7 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
 
 describe("DevnetError", () => {
   it("formats every reason's message", () => {
-    for (const [reason, message] of messages) {
-      assert.strictEqual(reason.message, message, reason._tag)
-    }
-
+    assert.deepStrictEqual(messages.map(([reason]) => reason.message), messages.map(([, message]) => message))
     assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 43)
   })
 

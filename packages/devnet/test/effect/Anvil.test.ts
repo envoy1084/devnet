@@ -143,7 +143,7 @@ describe("Anvil", () => {
 
       assert.strictEqual(error.reason._tag, "ForkUnavailable")
       assert.include(error.message, `127.0.0.1:${port}`)
-      for (const secret of ["secret", "KEY0123456789", "user"]) assert.notInclude(error.message, secret)
+      assert.notMatch(error.message, /secret|KEY0123456789|user/)
     }).pipe(Effect.scoped, Effect.provide(services)))
 
   it.live("closing the scope stops anvil and frees its port", () =>

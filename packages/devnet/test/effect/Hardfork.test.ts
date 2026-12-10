@@ -20,14 +20,14 @@ const version = (input: string) => Result.getOrThrow(SemVer.parse(input))
 describe("Hardfork", () => {
   describe("resolve", () => {
     it("resolves every name of every namespace to a lowercase namespaced flag", () => {
-      for (const namespace of namespaces) {
-        for (const name of Hardfork.names(namespace, table)) {
+      const mismatches = namespaces.flatMap((namespace) =>
+        Hardfork.names(namespace, table).filter((name) => {
           const fork = resolved(namespace, name)
+          return fork.name !== name || fork.flag !== `${namespace}:${name.toLowerCase()}`
+        })
+      )
 
-          assert.strictEqual(fork.name, name)
-          assert.strictEqual(fork.flag, `${namespace}:${name.toLowerCase()}`)
-        }
-      }
+      assert.deepStrictEqual(mismatches, [])
     })
 
     it("matches names in any letter case", () => {
@@ -82,13 +82,10 @@ describe("Hardfork", () => {
     })
 
     it("rejects anvil older than 1.10 with the install hint", () => {
-      const result = Hardfork.tableFor(version("1.9.0"))
+      const error = Result.getOrThrow(Result.flip(Hardfork.tableFor(version("1.9.0"))))
 
-      assert.isTrue(Result.isFailure(result))
-      if (Result.isFailure(result)) {
-        assert.strictEqual(result.failure.reason._tag, "VersionUnsupported")
-        assert.include(result.failure.message, "foundryup --install v1.10.1")
-      }
+      assert.strictEqual(error.reason._tag, "VersionUnsupported")
+      assert.include(error.message, "foundryup --install v1.10.1")
     })
   })
 })

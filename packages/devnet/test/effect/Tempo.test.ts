@@ -5,7 +5,6 @@ import * as Devnet from "devnet/effect/Devnet"
 import * as Snapshot from "devnet/effect/Snapshot"
 import * as Tempo from "devnet/effect/Tempo"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import { type Address, type Client, erc20Abi } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
@@ -183,16 +182,9 @@ describe("Tempo", () => {
       it.effect("fails Unsupported on a chain of another family", () =>
         Effect.gen(function*() {
           const l1 = yield* Devnet.chain(Local, "l1")
-          const exit = yield* Effect.exit(Tempo.consensusIdentity(l1 as unknown as Tempo.TempoChain))
+          const error = yield* Effect.flip(Tempo.consensusIdentity(l1 as unknown as Tempo.TempoChain))
 
-          assert.isTrue(Exit.isFailure(exit))
-          assert.strictEqual(
-            Exit.isFailure(exit) ?
-              (exit.cause.reasons[0] as { error?: { reason?: { _tag?: string } } }).error?.reason
-                ?._tag :
-              undefined,
-            "Unsupported"
-          )
+          assert.strictEqual(error.reason._tag, "Unsupported")
         }))
     }
   )

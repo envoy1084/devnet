@@ -214,9 +214,9 @@ describe("Anvil.toArgs", () => {
     const emitted = new Set(everyOption.flatMap(([, overrides]) => flagsOf(argv(overrides))))
     const visible = anvilFlags.flags.filter((entry) => !entry.hidden)
 
-    for (const entry of visible) {
-      assert.isTrue(emitted.has(entry.flag) || emitted.has(entry.short ?? ""), `no golden case emits ${entry.flag}`)
-    }
+    const missing = visible.filter((entry) => !emitted.has(entry.flag) && !emitted.has(entry.short ?? ""))
+
+    assert.deepStrictEqual(missing.map((entry) => entry.flag), [])
   })
 
   it("writes groups as anvil parses them", () => {
@@ -297,18 +297,22 @@ describe("Anvil.toArgs", () => {
       }))
       const visible = built.args.filter((arg) => !Redacted.isRedacted(arg)).join(" ")
 
-      for (const secret of ["KEY0123456789", "SECRET4242", "t0k3n-0123456789"]) {
-        assert.notInclude(visible, secret)
-        assert.notInclude(Redaction.text(built.redaction, `upstream ${secret} failed`), secret)
-      }
+      assert.notMatch(visible, /KEY0123456789|SECRET4242|t0k3n-0123456789/)
+      assert.strictEqual(
+        Redaction.text(built.redaction, "upstream KEY0123456789 SECRET4242 t0k3n-0123456789 failed"),
+        "upstream <redacted> <redacted> <redacted> failed"
+      )
     })
   })
 
   describe("extraArgs", () => {
     it("rejects a flag devnet already emits, in every spelling", () => {
-      for (const token of ["--port", "-p", "-p0", "--port=1", "--jobs", "-j", "--chain", "--color=always"]) {
-        assert.include(rejection({ options: { extraArgs: [token, "1"] } }), "anvil.extraArgs", token)
-      }
+      const spellings = ["--port", "-p", "-p0", "--port=1", "--jobs", "-j", "--chain", "--color=always"]
+
+      assert.deepStrictEqual(
+        spellings.map((token) => rejection({ options: { extraArgs: [token, "1"] } }).split(":")[0]),
+        spellings.map(() => "anvil.extraArgs")
+      )
       assert.strictEqual(
         rejection({ options: { extraArgs: ["--port", "1"] } }),
         `anvil.extraArgs: "--port" sets --port, which devnet already emits from anvil.server.port; set that option instead`
