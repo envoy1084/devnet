@@ -29,7 +29,7 @@ import * as Sidecar from "../../Sidecar.ts"
 import { backendErrors } from "../bundler/backendErrors.ts"
 import { fromRpc } from "../bundler/codec.ts"
 import { makeResyncGate } from "../bundler/resyncGate.ts"
-import { serveRouter } from "../bundler/router.ts"
+import { ownClientHeaders, serveRouter } from "../bundler/router.ts"
 import * as jsonRpc from "../jsonRpc.ts"
 import { type AltoInstall, preflight } from "./preflight.ts"
 
@@ -291,7 +291,8 @@ export const start = (
 
     const url = yield* serveRouter(
       instances.map((instance) => ({ entryPoint: instance.entryPoint.address, url: instance.url })),
-      gate
+      gate,
+      { flushOnReceipt: flush }
     )
 
     const participant: Isolation.Participant = {
@@ -303,7 +304,7 @@ export const start = (
     }
 
     return {
-      transport: http(url, { retryCount: 0 }),
+      transport: http(url, { retryCount: 0, fetchOptions: { headers: ownClientHeaders } }),
       entryPoints: input.entryPoints,
       flush,
       resync: gate.ready,

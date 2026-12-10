@@ -11,6 +11,7 @@ import { http } from "viem"
 
 import type * as Bundler from "../../../effect/Bundler.ts"
 import * as DevnetError from "../../../effect/DevnetError.ts"
+import { ownClientHeaders } from "../../../effect/internal/bundler/router.ts"
 import { jsonRpcApp } from "../../../effect/internal/httpListen.ts"
 import * as jsonRpc from "../../../effect/internal/jsonRpc.ts"
 import type { EntryPointVersion } from "./catalogue.ts"
@@ -70,7 +71,7 @@ export const remoteBundler = (
   entry: AaEntry & { readonly bundler: string },
   entryPoints: ReadonlyArray<{ readonly version: EntryPointVersion; readonly address: `0x${string}` }>
 ): Bundler.Started => ({
-  transport: http(entry.bundler, { retryCount: 0 }),
+  transport: http(entry.bundler, { retryCount: 0, fetchOptions: { headers: ownClientHeaders } }),
   entryPoints,
   flush: Effect.asVoid(call(`${entry.base}/aa`, "aa_flush", [])),
   // The main process resyncs its bundler after a revert, before the next request reaches it.

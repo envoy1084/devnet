@@ -10,6 +10,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Result from "effect/Result"
 import type * as Scope from "effect/Scope"
 
+import type * as DevnetError from "../../DevnetError.ts"
 import { listen } from "../httpListen.ts"
 import type { ResyncGate } from "./resyncGate.ts"
 
@@ -37,6 +38,13 @@ const everyone = new Set([
   "debug_bundler_setBundlingMode",
   "debug_bundler_sendBundleNow"
 ])
+
+/**
+ * The header devnet's own bundler transports send, so the router tells them from a client of the user's.
+ *
+ * @internal
+ */
+export const ownClientHeaders: Readonly<Record<string, string>> = { "x-devnet-client": "aa" }
 
 interface Request {
   readonly id?: unknown
@@ -115,11 +123,16 @@ const answer = (bundlers: ReadonlyArray<RoutedBundler>, request: Request): Effec
  * Serves the router on `127.0.0.1` until the scope closes; its URL. Every JSON-RPC request passes `gate` first, so a
  * bundler is resynced after a revert whoever reaches it: the main process, a test worker or a client of the URL.
  *
+ * With `flushOnReceipt`, a receipt request for an operation still queued flushes the bundlers and is answered again,
+ * unless it comes from devnet's own transports (`ownClientHeaders`): a client of the user's cannot call `flush`, so
+ * waiting for its operation bundles it, while devnet's clients keep operations queued until `flush`.
+ *
  * @internal
  */
 export const serveRouter = (
   bundlers: ReadonlyArray<RoutedBundler>,
-  gate: Pick<ResyncGate, "ready" | "touch">
+  gate: Pick<ResyncGate, "ready" | "touch">,
+  options?: { readonly flushOnReceipt?: Effect.Effect<void, DevnetError.DevnetError> | undefined }
 ): Effect.Effect<string, never, Scope.Scope> =>
   listen(
     Effect.gen(function*() {
@@ -134,11 +147,24 @@ export const serveRouter = (
         })
       }
       gate.touch()
+      const flush = request.headers["x-devnet-client"] === undefined ? options?.flushOnReceipt : undefined
+      const reply = (item: Request) =>
+        flush === undefined || item.method !== "eth_getUserOperationReceipt"
+          ? answer(bundlers, item)
+          : Effect.flatMap(answer(bundlers, item), (first) =>
+            first.result !== null ? Effect.succeed(first) : flush.pipe(
+              Effect.andThen(answer(bundlers, item)),
+              Effect.catch((error) =>
+                Effect.succeed<Reply>({
+                  jsonrpc: "2.0",
+                  id: item.id ?? null,
+                  error: { code: -32603, message: error.message }
+                })
+              )
+            ))
       const body = yield* request.json.pipe(Effect.orElseSucceed(() => undefined))
       if (Array.isArray(body)) {
-        return HttpServerResponse.jsonUnsafe(
-          yield* Effect.forEach(body as ReadonlyArray<Request>, (item) => answer(bundlers, item))
-        )
+        return HttpServerResponse.jsonUnsafe(yield* Effect.forEach(body as ReadonlyArray<Request>, reply))
       }
       if (typeof body !== "object" || body === null) {
         return HttpServerResponse.jsonUnsafe({
@@ -147,7 +173,7 @@ export const serveRouter = (
           error: { code: -32700, message: "parse error" }
         })
       }
-      return HttpServerResponse.jsonUnsafe(yield* answer(bundlers, body as unknown as Request))
+      return HttpServerResponse.jsonUnsafe(yield* reply(body as unknown as Request))
     }),
     { port: 0, host: "127.0.0.1" }
   ).pipe(Effect.orDie)
