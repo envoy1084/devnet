@@ -126,13 +126,17 @@ const answer = (bundlers: ReadonlyArray<RoutedBundler>, request: Request): Effec
  * With `flushOnReceipt`, a receipt request for an operation still queued flushes the bundlers and is answered again,
  * unless it comes from devnet's own transports (`ownClientHeaders`): a client of the user's cannot call `flush`, so
  * waiting for its operation bundles it, while devnet's clients keep operations queued until `flush`.
+ * `onBundlingMode` hears each bundling mode a client sets.
  *
  * @internal
  */
 export const serveRouter = (
   bundlers: ReadonlyArray<RoutedBundler>,
   gate: Pick<ResyncGate, "ready" | "touch">,
-  options?: { readonly flushOnReceipt?: Effect.Effect<void, DevnetError.DevnetError> | undefined }
+  options?: {
+    readonly flushOnReceipt?: Effect.Effect<void, DevnetError.DevnetError> | undefined
+    readonly onBundlingMode?: ((mode: unknown) => void) | undefined
+  }
 ): Effect.Effect<string, never, Scope.Scope> =>
   listen(
     Effect.gen(function*() {
@@ -148,8 +152,14 @@ export const serveRouter = (
       }
       gate.touch()
       const flush = request.headers["x-devnet-client"] === undefined ? options?.flushOnReceipt : undefined
-      const reply = (item: Request) =>
-        flush === undefined || item.method !== "eth_getUserOperationReceipt"
+      const reply = (item: Request): Effect.Effect<Reply> => {
+        if (item.method === "debug_bundler_setBundlingMode") {
+          return Effect.tap(answer(bundlers, item), (answered) =>
+            Effect.sync(() => {
+              if (answered.error === undefined) options?.onBundlingMode?.(item.params?.[0])
+            }))
+        }
+        return flush === undefined || item.method !== "eth_getUserOperationReceipt"
           ? answer(bundlers, item)
           : Effect.flatMap(answer(bundlers, item), (first) =>
             first.result !== null ? Effect.succeed(first) : flush.pipe(
@@ -162,6 +172,7 @@ export const serveRouter = (
                 })
               )
             ))
+      }
       const body = yield* request.json.pipe(Effect.orElseSucceed(() => undefined))
       if (Array.isArray(body)) {
         return HttpServerResponse.jsonUnsafe(yield* Effect.forEach(body as ReadonlyArray<Request>, reply))

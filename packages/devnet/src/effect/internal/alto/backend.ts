@@ -298,10 +298,19 @@ export const start = (
       Effect.forEach(instances, flushOne, { concurrency: "unbounded", discard: true })
     ))
 
+    // A client of the user's has its operation bundled when it waits for the receipt, unless a test set bundling to
+    // manual on purpose: then every client's operations wait for `flush`, as on the dev bundler, until a revert takes
+    // the setting back with the rest of the test.
+    let held = false
     const url = yield* serveRouter(
       instances.map((instance) => ({ entryPoint: instance.entryPoint.address, url: instance.url })),
       gate,
-      { flushOnReceipt: flush }
+      {
+        flushOnReceipt: Effect.suspend(() => held ? Effect.void : flush),
+        onBundlingMode: (mode) => {
+          held = mode === "manual"
+        }
+      }
     )
 
     const participant: Isolation.Participant = {
@@ -309,7 +318,13 @@ export const start = (
       kind: "bundler",
       chains: [chain.name],
       snapshot: Effect.void,
-      revert: () => gate.revert
+      revert: () =>
+        Effect.andThen(
+          Effect.sync(() => {
+            held = false
+          }),
+          gate.revert
+        )
     }
 
     return {
