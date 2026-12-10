@@ -12,8 +12,13 @@ mined up to block 100 before it starts.
 
 **Gotchas**
 
-Rundler checks validity windows against the wall clock, not the chain's: an operation whose `validUntil` is
-relative to devnet's chain time can be refused. Alto with `timeSource: "chain"` has no such limit.
+Rundler checks validity windows against the wall clock, not the chain's, and has no option to change it: an
+operation whose window is set on devnet's chain time can be refused with "User Operation expired or has an invalid
+time range". Alto with `timeSource: "chain"` has no such limit.
+
+In safe mode, Rundler 0.11 accepts a `CREATE2` during deployment only from the factory named in the operation. A
+Kernel 3.3 account deploys through ZeroDev's FactoryStaker, which calls Kernel's factory, which runs the `CREATE2`,
+so its first operation is refused with "account uses banned opcode: CREATE2". `safeMode: false` lands it.
 
 ```ts
 import { Rundler } from "devnet/effect"
