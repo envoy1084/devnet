@@ -277,6 +277,13 @@ path is printed:
 devnet: the report of "test/conc.test.ts > reads the block number" is in /Users/you/app/.devnet/vitest/reports/test_conc.test.ts/test_conc.test.ts_reads_the_block_number.log
 ```
 
+A run with a failed test, or an unhandled error, keeps the slot logs whole in `<logsDir>/<session>/` and prints
+where. A run whose tests all passed deletes them.
+
+```text
+devnet: the run did not pass; its slot logs are in /Users/you/app/.devnet/vitest/1235a2c0-309c-49bb-877e-d2103def5134
+```
+
 `attachments: "always"` annotates passing tests too, and `"never"` turns reports off. See
 [Debug reverts and traces](../contracts/debug-reverts-and-traces.md) to read traces outside tests.
 
