@@ -60,4 +60,21 @@ describe("failure reports", () => {
       Fs.rmSync(directory, { recursive: true, force: true })
     }
   })
+
+  it("tails each process's lines on its own, so a chatty node leaves the bundler's lines in", async () => {
+    const directory = Fs.mkdtempSync(Path.join(Os.tmpdir(), "devnet-sources-"))
+    try {
+      const logFile = Path.join(directory, "slot.log")
+      const chain = { name: "l1", client: {} as never, transport: { rpcLog: createRpcLog() } }
+      const cursor = cursorOf([chain], logFile)
+      Fs.writeFileSync(logFile, `[l1/alto-0.7] bundle reverted\n${"[l1/anvil] eth_getLogs\n".repeat(300)}`)
+
+      const text = await buildReport({ error: new Error("x"), chains: [chain], cursor, logFile })
+
+      assert.include(text, "[l1/alto-0.7] bundle reverted")
+      assert.include(text, "… 100 earlier line(s)")
+    } finally {
+      Fs.rmSync(directory, { recursive: true, force: true })
+    }
+  })
 })
