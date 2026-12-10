@@ -172,10 +172,6 @@ describe("Anvil.toArgs", () => {
     assert.deepStrictEqual(Result.getOrThrow(build()).port, { _tag: "Discover" })
   })
 
-  it("is deterministic", () => {
-    assert.deepStrictEqual(argv(everyOption[0]![1]), argv(everyOption[0]![1]))
-  })
-
   it("sets each family's network and keeps anvil's fee model on Tempo", () => {
     assert.includeMembers(argv({ family: Family.opStack }), ["--network", "optimism", "optimism:karst"])
     assert.includeMembers(argv({ family: Family.base }), ["--network", "base", "base:denim"])

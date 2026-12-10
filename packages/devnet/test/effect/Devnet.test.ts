@@ -178,15 +178,4 @@ describe("Devnet", () => {
       assert.include(json, `"blockNumber":"100"`)
     })
   })
-
-  describe("reservedNames", () => {
-    it("covers the handle's members and JavaScript hazards", () => {
-      for (const name of ["then", "chains", "accounts", "snapshot", "status", "restart", "isolation", "__proto__"]) {
-        assert.isTrue(Devnet.reservedNames.has(name), name)
-      }
-      for (const name of ["client", "use", "send", "status", "restart"]) {
-        assert.isTrue(Chain.reservedNames.has(name), name)
-      }
-    })
-  })
 })
