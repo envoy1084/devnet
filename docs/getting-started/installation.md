@@ -80,7 +80,8 @@ pnpm add -D vitest
 ```
 
 The `aa` module's `alto()` bundler runs your own copy of `@pimlico/alto`, version 0.0.21: `pnpm add -D
-@pimlico/alto@0.0.21`. It is not a peer dependency.
+@pimlico/alto@0.0.21`. It is not a peer dependency. Alto 0.0.21 runs on fastify 4: do not override its `fastify`,
+`@fastify/cors` or `@fastify/websocket` to a newer major.
 
 ## Check your machine
 

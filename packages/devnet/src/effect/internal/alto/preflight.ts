@@ -1,6 +1,7 @@
 /**
  * Finding the user's `@pimlico/alto` and checking, before it starts, that every file devnet patches is the pinned
- * one: a mismatch is a typed `PatchFailed` here instead of a crash inside Alto.
+ * one and that its fastify family is the major it declares: a mismatch is a typed error here instead of a crash
+ * inside Alto.
  *
  * @since 0.0.1
  */
@@ -44,9 +45,44 @@ const hooksFile = fileURLToPath(
   new URL(`../../../internal/alto/hooks${import.meta.url.slice(-3)}`, import.meta.url)
 )
 
+// The dependencies whose next major Alto 0.0.21 does not run on: projects override them to fix security alerts, and
+// Alto then crashes at start ("logger options only accepts a configuration object" from fastify 5).
+const runtimeDependencies = ["fastify", "@fastify/cors", "@fastify/websocket"] as const
+
+const majorOf = (version: string) => /\d+/.exec(version)?.[0]
+
+// Checks each runtime dependency where Node resolves it from Alto's real path, against the range Alto declares.
+const checkDependencies = Effect.fnUntraced(function*(root: string, declared: Readonly<Record<string, string>>) {
+  const lookup = createRequire(Path.join(root, "package.json"))
+  for (const name of runtimeDependencies) {
+    const required = declared[name]!
+    const searched = (lookup.resolve.paths(name) ?? []).map((directory) => Path.join(directory, name))
+    const found = searched.find((directory) => Fs.existsSync(Path.join(directory, "package.json")))
+    if (found === undefined) {
+      return yield* fail(
+        new DevnetError.BinaryNotFound({ binary: name, searched, hint: `reinstall Alto (${install})` })
+      )
+    }
+    const { version } = JSON.parse(Fs.readFileSync(Path.join(found, "package.json"), "utf8")) as {
+      readonly version: string
+    }
+    if (majorOf(version) !== majorOf(required)) {
+      return yield* fail(
+        new DevnetError.VersionUnsupported({
+          binary: name,
+          version,
+          required,
+          hint: `Alto ${altoVersion} runs on this range only; remove your override of @pimlico/alto's ${name} ` +
+            `("@pimlico/alto>${name}" in pnpm.overrides) and reinstall`
+        })
+      )
+    }
+  }
+})
+
 /**
- * Resolves Alto from `cwd` (the user's project) or from devnet's own location, and verifies its version and every
- * patched file.
+ * Resolves Alto from `cwd` (the user's project) or from devnet's own location, and verifies its version, every
+ * patched file and the major of its fastify family.
  *
  * @internal
  */
@@ -58,8 +94,9 @@ export const preflight = (cwd: string = process.cwd()): Effect.Effect<AltoInstal
       return yield* fail(new DevnetError.BinaryNotFound({ binary: "@pimlico/alto", searched, hint: install }))
     }
     const root = Fs.realpathSync(found)
-    const { version } = JSON.parse(Fs.readFileSync(Path.join(root, "package.json"), "utf8")) as {
+    const { dependencies, version } = JSON.parse(Fs.readFileSync(Path.join(root, "package.json"), "utf8")) as {
       readonly version: string
+      readonly dependencies: Readonly<Record<string, string>>
     }
     if (version !== altoVersion) {
       return yield* fail(
@@ -89,5 +126,6 @@ export const preflight = (cwd: string = process.cwd()): Effect.Effect<AltoInstal
       const after = sha256(patched)
       if (after !== patch.after) return yield* mismatch(patch.after, after)
     }
+    yield* checkDependencies(root, dependencies)
     return { root, entry: Path.join(root, "esm", "cli", "alto.js"), hooks: hooksFile }
   })
