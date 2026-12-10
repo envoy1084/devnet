@@ -72,6 +72,18 @@ for (const onRevert of ["reset", "restart"] as const) {
             assert.isTrue(results.every((result) => result.receipt.success))
           }))
 
+        it.effect("E5: keeps bundling after a revert lowers the chain, past as many bundles as it has executors", () =>
+          Effect.gen(function*() {
+            const snapshot = yield* Snapshot.take(Reverting)
+            yield* Effect.forEach([0xe7, 0xe8, 0xe9, 0xea], send)
+            yield* Snapshot.revert(Reverting, snapshot)
+            // One bundle each, so a fourth needs an executor one of the first three freed.
+            const results = yield* Effect.forEach([0xe7, 0xe8, 0xe9, 0xea], send)
+            yield* Snapshot.revert(Reverting, snapshot)
+
+            assert.deepStrictEqual(results.map((result) => result.receipt.success), [true, true, true, true])
+          }))
+
         it.effect("E3: nothing is resubmitted after a revert and new blocks", () =>
           Effect.gen(function*() {
             const l1 = yield* Devnet.chain(Reverting, "l1")
