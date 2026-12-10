@@ -97,25 +97,22 @@ describe("full validation budget", () => {
           assert.deepStrictEqual(withPaymaster, { ...account, eth_call: account.eth_call + 1 })
         }).pipe(Effect.scoped))
 
-      it.effect("a SimpleAccount deployment's trace stays under 64 KiB and within 25 % of its pinned steps", () =>
-        Effect.gen(function*() {
-          const l1 = yield* Devnet.chain(Local, "l1")
-          const bundler = yield* DevBundler.make({ rpc: l1, validation: "full", bundling: "manual", http: false })
-          const measured: Record<string, { readonly steps: number; readonly bytes: number }> = {}
-          for (const version of ["0.6", "0.7", "0.9"] as const satisfies ReadonlyArray<Version>) {
+      it.effect.each(["0.6", "0.7", "0.9"] as const satisfies ReadonlyArray<Version>)(
+        "a SimpleAccount deployment's trace on v%s stays under 64 KiB and within 25 %% of its pinned steps",
+        (version) =>
+          Effect.gen(function*() {
+            const l1 = yield* Devnet.chain(Local, "l1")
+            const bundler = yield* DevBundler.make({ rpc: l1, validation: "full", bundling: "manual", http: false })
             const op = yield* l1.use(async (client) => {
               const account = await simpleAccount(client, version, privateKeyToAccount(`0x${"b9".repeat(32)}`))
               return signedOperation(account, version, l1.chainId, { to: account.address })
             })
             const report = yield* DevBundler.validate(bundler, op, { entryPoint: entryPointAddress(version) })
-            measured[version] = { steps: report.trace.steps, bytes: report.trace.bytes }
-          }
 
-          for (const version of ["0.6", "0.7", "0.9"] as const) {
-            assert.isAtMost(measured[version]!.bytes, 64 * 1024, `v${version} payload`)
-            assert.isAtMost(measured[version]!.steps, Math.floor(deploymentSteps[version] * 1.25), `v${version} steps`)
-          }
-        }).pipe(Effect.scoped))
+            assert.isAtMost(report.trace.bytes, 64 * 1024)
+            assert.isAtMost(report.trace.steps, Math.floor(deploymentSteps[version] * 1.25))
+          }).pipe(Effect.scoped)
+      )
     }
   )
 })

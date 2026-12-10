@@ -71,21 +71,23 @@ describe("Docker log demultiplexing", () => {
     },
     ({ lines: input, sizes }) =>
       Effect.gen(function*() {
-        // Each stream's text cut into frames at the sizes, the streams' frames interleaved.
-        const frames: Array<Frame> = []
-        for (const stream of ["stdout", "stderr"] as const) {
-          const text = input.filter((line) => line.stream === stream).map((line) => `${line.line}\n`).join("")
-          for (const chunk of chunked(encoder.encode(text), sizes)) frames.push({ stream, bytes: chunk })
-        }
+        // Each stream's text cut into frames at the sizes, stdout's frames before stderr's.
+        const textOf = (stream: Frame["stream"]) =>
+          input.filter((line) => line.stream === stream).map((line) => `${line.line}\n`).join("")
+        const frames = (["stdout", "stderr"] as const).flatMap((stream) =>
+          chunked(encoder.encode(textOf(stream)), sizes).map((bytes): Frame => ({ stream, bytes }))
+        )
         const out = yield* lines(Stream.fromIterable(frames)).pipe(Stream.runCollect)
 
         const decoder = new TextDecoder()
-        for (const stream of ["stdout", "stderr"] as const) {
-          assert.deepStrictEqual(
-            out.filter((line) => line.stream === stream).map((line) => line.line),
-            input.filter((line) => line.stream === stream).map((line) => decoder.decode(encoder.encode(line.line)))
-          )
-        }
+        const sent = (stream: Frame["stream"]) =>
+          input.filter((line) => line.stream === stream).map((line) => decoder.decode(encoder.encode(line.line)))
+        const received = (stream: Frame["stream"]) =>
+          out.filter((line) => line.stream === stream).map((line) => line.line)
+        assert.deepStrictEqual(
+          { stdout: received("stdout"), stderr: received("stderr") },
+          { stdout: sent("stdout"), stderr: sent("stderr") }
+        )
       }),
     { arbitrary: { runs: 200 } }
   )

@@ -59,23 +59,25 @@ describe("ERC-7562 properties on anvil", () => {
             const counted = (address: string) =>
               reputation.find((entry) => entry.address.toLowerCase() === address.toLowerCase())
 
-            // Admitted exactly when validation keeps to the rules; every admitted op landed.
-            for (const { exit, op } of sent) assert.strictEqual(Exit.isSuccess(exit), op.action === "")
-            for (const receipt of receipts) assert.isTrue((receipt as { readonly success: boolean }).success)
-            for (
-              const [sponsor, address] of [["staked", probes.paymasters.staked], [
-                "unstaked",
-                probes.paymasters.unstaked
-              ]] as const
-            ) {
-              const landed = sent.filter(({ exit, op }) => op.sponsor === sponsor && Exit.isSuccess(exit)).length
-              assert.deepStrictEqual(
-                counted(address) === undefined ? 0 : counted(address)!.opsSeen,
-                landed,
-                `${sponsor} paymaster opsSeen`
-              )
-              assert.deepStrictEqual(counted(address)?.opsIncluded ?? 0, landed, `${sponsor} paymaster opsIncluded`)
+            const counters = (address: string) => ({
+              opsSeen: counted(address)?.opsSeen ?? 0,
+              opsIncluded: counted(address)?.opsIncluded ?? 0
+            })
+            const landed = (sponsor: typeof Op.Type["sponsor"]) => {
+              const count = sent.filter(({ exit, op }) => op.sponsor === sponsor && Exit.isSuccess(exit)).length
+              return { opsSeen: count, opsIncluded: count }
             }
+
+            // Admitted exactly when validation keeps to the rules; every admitted op landed.
+            assert.deepStrictEqual(sent.map(({ exit }) => Exit.isSuccess(exit)), sent.map(({ op }) => op.action === ""))
+            assert.deepStrictEqual(
+              receipts.map((receipt) => (receipt as { readonly success: boolean }).success),
+              receipts.map(() => true)
+            )
+            assert.deepStrictEqual(
+              { staked: counters(probes.paymasters.staked), unstaked: counters(probes.paymasters.unstaked) },
+              { staked: landed("staked"), unstaked: landed("unstaked") }
+            )
           }).pipe(Effect.scoped),
         { timeout: 120_000, arbitrary: { runs: 10 } }
       )

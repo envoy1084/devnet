@@ -41,20 +41,36 @@ describe("bundler codec", () => {
 
   it.effect("refuses malformed fields with -32602", () =>
     Effect.gen(function*() {
-      for (
-        const bad of [{ ...rpcOp, sender: "0x12" }, { ...rpcOp, nonce: "seven" }, { ...rpcOp, paymaster: "nope" }, 42]
-      ) {
-        assert.strictEqual((yield* Effect.flip(decode(bad, entryPoints["0.7"]))).code, -32602)
-      }
+      const malformed = [
+        { ...rpcOp, sender: "0x12" },
+        { ...rpcOp, nonce: "seven" },
+        { ...rpcOp, paymaster: "nope" },
+        42
+      ]
+      const codes = yield* Effect.forEach(
+        malformed,
+        (bad) => Effect.flip(decode(bad, entryPoints["0.7"])).pipe(Effect.map((error) => error.code))
+      )
+
+      assert.deepStrictEqual(codes, [-32602, -32602, -32602, -32602])
     }))
 
   it.effect("hashes as viem does, on every version", () =>
     Effect.gen(function*() {
-      for (const version of ["0.6", "0.7", "0.8", "0.9"] as const) {
-        const raw = version === "0.6" ? { ...rpcOp, initCode: "0x", paymasterAndData: "0x" } : rpcOp
-        const op = yield* decode(raw, entryPoints[version])
-        assert.strictEqual(
-          hashOf(op, entryPoints[version], 31337),
+      const raw = [
+        { version: "0.6", op: { ...rpcOp, initCode: "0x", paymasterAndData: "0x" } },
+        { version: "0.7", op: rpcOp },
+        { version: "0.8", op: rpcOp },
+        { version: "0.9", op: rpcOp }
+      ] as const
+      const decoded = yield* Effect.forEach(raw, ({ op, version }) =>
+        Effect.map(decode(op, entryPoints[version]), (op) => ({ op, version })))
+
+      assert.deepStrictEqual(
+        decoded.map(({ op, version }) =>
+          hashOf(op, entryPoints[version], 31337)
+        ),
+        decoded.map(({ op, version }) =>
           getUserOperationHash({
             userOperation: op,
             entryPointAddress: entryPoints[version].address,
@@ -62,7 +78,7 @@ describe("bundler codec", () => {
             chainId: 31337
           } as never)
         )
-      }
+      )
     }))
 
   it.effect("splits the nonce into key and sequence", () =>

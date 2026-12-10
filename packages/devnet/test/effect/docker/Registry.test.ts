@@ -9,6 +9,21 @@ import * as Path from "effect/Path"
 import * as Redacted from "effect/Redacted"
 import { execFileSync } from "node:child_process"
 
+// Points DOCKER_CONFIG at `directory` until the scope closes.
+const dockerConfig = (directory: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const previous = process.env["DOCKER_CONFIG"]
+      process.env["DOCKER_CONFIG"] = directory
+      return previous
+    }),
+    (previous) =>
+      Effect.sync(() => {
+        if (previous === undefined) delete process.env["DOCKER_CONFIG"]
+        else process.env["DOCKER_CONFIG"] = previous
+      })
+  )
+
 describe("Docker images and registries", () => {
   it("splits references into name, tag, digest and registry", () => {
     assert.deepStrictEqual(parseReference("alpine"), {
@@ -42,17 +57,10 @@ describe("Docker images and registries", () => {
           }
         })
       )
-      const previous = process.env["DOCKER_CONFIG"]
-      process.env["DOCKER_CONFIG"] = directory
-      const hub = yield* resolveAuth("docker.io", undefined).pipe(Effect.ensuring(Effect.sync(() => {
-        if (previous === undefined) delete process.env["DOCKER_CONFIG"]
-        else process.env["DOCKER_CONFIG"] = previous
-      })))
-      process.env["DOCKER_CONFIG"] = directory
+      yield* dockerConfig(directory)
+      const hub = yield* resolveAuth("docker.io", undefined)
       const ghcr = yield* resolveAuth("ghcr.io", undefined)
       const none = yield* resolveAuth("quay.io", undefined)
-      if (previous === undefined) delete process.env["DOCKER_CONFIG"]
-      else process.env["DOCKER_CONFIG"] = previous
 
       assert.deepInclude(hub as object, { username: "me", serveraddress: "docker.io" })
       assert.strictEqual(

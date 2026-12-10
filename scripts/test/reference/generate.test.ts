@@ -115,7 +115,8 @@ describe("renderReference", () => {
   it("renders the same files whatever the order of the model", () => {
     const shuffled = { files: [...model.files].reverse(), apis: [...model.apis].reverse() }
     assert.deepStrictEqual(renderReference(shuffled, sources), files)
-    for (const text of files.values()) assert.isTrue(text.endsWith("\n") && !text.endsWith("\n\n"))
+    const oneNewline = (text: string) => text.endsWith("\n") && !text.endsWith("\n\n")
+    assert.deepStrictEqual([...files].filter(([, text]) => !oneNewline(text)).map(([path]) => path), [])
   })
 })
 
