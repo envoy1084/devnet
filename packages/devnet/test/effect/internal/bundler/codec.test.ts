@@ -68,7 +68,7 @@ describe("bundler codec", () => {
   it.effect("splits the nonce into key and sequence", () =>
     Effect.gen(function*() {
       const op = yield* decode(rpcOp, entryPoints["0.7"])
-      assert.deepStrictEqual(nonceOf(op), { key: BigInt(rpcOp.nonce) >> BigInt(64), sequence: BigInt(2) })
+      assert.deepStrictEqual(nonceOf(op), { key: BigInt("0x1000000000000000000000000000000000"), sequence: BigInt(2) })
     }))
 
   it("gives each AAxx reason its ERC-7769 code", () => {
