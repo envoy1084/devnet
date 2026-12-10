@@ -88,7 +88,8 @@ const globalSetupFile = fileURLToPath(new URL(`./globalSetup${import.meta.url.sl
  *
  * The global setup imports `options.config`, starts `min(slots, maxWorkers)` devnets before any worker runs, lowers
  * `maxWorkers` to that count so every worker has a devnet, and gives workers their slot's manifest through
- * `inject("devnet:descriptor")`. Nothing else in the user's config changes.
+ * `inject("devnet:descriptor")`. It also sets `sequence.concurrent` to `false`, since tests on one slot run one at a
+ * time. Nothing else in the user's config changes.
  *
  * @stability unstable
  * @category constructors

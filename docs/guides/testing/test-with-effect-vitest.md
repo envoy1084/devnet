@@ -250,7 +250,8 @@ The isolated layer sits over a devnet from `Devnet.layer`. Provide the devnet wi
 ### `Unsupported`: concurrent tests on one devnet
 
 Two isolated tests ran at once on one devnet, for example in a block with `concurrent: true`. Tests on one slot run
-one at a time; see [Keep parallel tests reliable](keep-parallel-tests-reliable.md).
+one at a time; see [Keep parallel tests reliable](keep-parallel-tests-reliable.md). The plugin already sets
+`sequence.concurrent` to `false` in its project, so only a block or test marked concurrent gets this.
 
 ### Tests share an account or see each other's writes
 

@@ -123,8 +123,9 @@ slots = floor((cores - reserve) / (1 + 0.5 per local chain + 0.75 per forked cha
 `reserve` is 1 core by default. On 11 cores, a one-chain declaration gets `floor(10 / 1.5)`, that is 6 slots. Pass
 `budget: { cores, reserve }` to change the inputs, or `slots: 2` to fix the number.
 
-Parallelism comes from slots, never from tests sharing a slot. Tests on one slot run one at a time. See
-[Keep parallel tests reliable](keep-parallel-tests-reliable.md) for why.
+Parallelism comes from slots, never from tests sharing a slot. Tests on one slot run one at a time, so the plugin
+sets `sequence.concurrent` to `false` in its project, even when a shared config turns it on. A test marked
+`test.concurrent` still fails. See [Keep parallel tests reliable](keep-parallel-tests-reliable.md) for why.
 
 ## Isolate each test
 
