@@ -187,8 +187,8 @@ interface TaskLike {
  * @internal
  */
 export const makeTest = (config: Devnet.Devnet.Any, options: FixtureOptions, mode: "slot" | "file") => {
-  const isolation = options.isolation ?? inject("devnet:options")?.isolation ?? "snapshot"
-  const attachments = options.attachments ?? inject("devnet:options")?.attachments ?? "on-failure"
+  const isolation = options.isolation ?? inject("devnet:tests")?.isolation ?? "snapshot"
+  const attachments = options.attachments ?? inject("devnet:tests")?.attachments ?? "on-failure"
   const chainFixtures = Object.fromEntries(
     Object.keys(config.chains)
       .filter((name) => !contextKeys.has(name))

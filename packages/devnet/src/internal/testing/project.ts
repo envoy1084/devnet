@@ -73,6 +73,10 @@ export const runSession = async (
 ): Promise<() => Promise<void>> => {
   // Tests on one devnet run one at a time, so a shared `sequence.concurrent` would fail all but the first of a file.
   project.config.sequence.concurrent = false
+  project.provide("devnet:tests", {
+    isolation: options.isolation ?? "snapshot",
+    attachments: options.attachments ?? "on-failure"
+  })
   if (options.attach !== undefined) {
     attachProject(project, devnet, options.attach, options.logsDir)
     return async () => {}

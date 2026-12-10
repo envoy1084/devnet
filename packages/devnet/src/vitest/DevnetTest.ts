@@ -185,7 +185,7 @@ export const isolated = <const D extends Devnet.Devnet.Any>(
       yield* Effect.acquireRelease(Effect.sync(() => (info.leased = true)), () =>
         Effect.sync(() => (info.leased = false)))
       // The plugin's `isolation: "none"` keeps what earlier tests wrote, as it does for `devnetTest`.
-      const isolate = inject("devnet:options")?.isolation !== "none"
+      const isolate = inject("devnet:tests")?.isolation !== "none"
       const control = info.control
       if (isolate && control === undefined) {
         const snapshot = yield* handle.snapshot

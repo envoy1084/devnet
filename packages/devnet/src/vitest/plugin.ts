@@ -60,6 +60,11 @@ export interface DevnetPluginOptions {
 declare module "vitest" {
   interface ProvidedContext {
     "devnet:options": DevnetPluginOptions
+    /** What workers follow, from the plugin or `setupDevnet` alike. */
+    "devnet:tests": {
+      readonly isolation: "snapshot" | "none"
+      readonly attachments: "on-failure" | "always" | "never"
+    }
     "devnet:descriptor": Descriptor
     "devnet:attached": {
       readonly session: string
