@@ -1,4 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
+import * as Fs from "node:fs"
+import * as Os from "node:os"
+import * as Path from "node:path"
 
 import { runFixture } from "./fixtures.test-utils.ts"
 
@@ -23,6 +26,26 @@ describe("devnet vite plugin", () => {
     assert.deepStrictEqual(tests.map((test) => test.state), ["pass"])
     assert.strictEqual(records[0]!.slots, 1)
     assert.strictEqual(records[0]!.poolId, "1")
+  })
+
+  it("reports why a slot failed to start, with the process's output, and keeps it in the slot log", async () => {
+    const logs = Fs.mkdtempSync(Path.join(Os.tmpdir(), "devnet-crash-"))
+    try {
+      const { tests, unhandled } = await runFixture("failing", {
+        env: { DEVNET_FIXTURE_CONFIG: "./crash.ts", DEVNET_FIXTURE_LOGS: logs }
+      })
+      const logFile = Fs.readdirSync(logs, { recursive: true }).map(String).find((file) => file.endsWith(".log"))
+
+      assert.lengthOf(tests, 0)
+      assert.include(unhandled[0], "module \"crash\" failed during start")
+      assert.include(unhandled[0], "caused by: crasher")
+      assert.include(unhandled[0], "FastifyError: logger options only accepts a configuration object")
+      assert.isDefined(logFile)
+      assert.include(unhandled[0], Path.join(logs, logFile!))
+      assert.include(Fs.readFileSync(Path.join(logs, logFile!), "utf8"), "FastifyError: logger options")
+    } finally {
+      Fs.rmSync(logs, { recursive: true, force: true })
+    }
   })
 })
 
