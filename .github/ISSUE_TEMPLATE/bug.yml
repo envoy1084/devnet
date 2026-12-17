@@ -21,7 +21,7 @@ body:
     attributes:
       label: Versions
       description: The devnet version or commit, Node.js and your OS.
-      placeholder: "0.1.0, Node.js 26.13.1, macOS"
+      placeholder: "0.1.0, Node.js 26.15.1, macOS"
     validations:
       required: true
   - type: textarea

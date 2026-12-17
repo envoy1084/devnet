@@ -17,7 +17,7 @@ Output:
 
 ```text
 check                  status  detail
-node                   ok      26.13.1
+node                   ok      26.15.1
 anvil                  ok      1.10.1 at /Users/you/.foundry/versions/foundry-rs/foundry/v1.10.1/anvil
 ports                  ok      bound 127.0.0.1:57878
 temp directory         ok      /var/folders/4x/d_1q9wsj6md579kk5_hspqlc0000gn/T
@@ -75,7 +75,7 @@ Output, first entries:
   {
     "name": "node",
     "status": "ok",
-    "detail": "26.13.1"
+    "detail": "26.15.1"
   },
   {
     "name": "anvil",
