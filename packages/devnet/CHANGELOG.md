@@ -1,5 +1,19 @@
 # devnet
 
+## 0.0.4
+
+### Patch Changes
+
+- [`0d50266`](https://github.com/envoy1084/devnet/commit/0d50266f2d7729a4e05b10cd7e540152b8f1f3f6) Thanks [@envoy1084](https://github.com/envoy1084)! - Fix duplicate bundles during concurrent flushes, enforce paymaster quotas across parallel requests and let
+  `bundleOnReceipt` pick up an operation again after a revert.
+  
+  Keep snapshots local to the running devnet and release paused participants on failure. Fix concurrent clock
+  advances and impersonations, stale ERC-20 layouts, Playwright teardown after reset, and relayer state leaking
+  across tests. Dropped messages cannot be delivered and delivered messages cannot be dropped.
+
+- [`695d97d`](https://github.com/envoy1084/devnet/commit/695d97d4d842103135071bfba9ba98d6f78c6e9e) Thanks [@envoy1084](https://github.com/envoy1084)! - Include the guides, TypeScript examples and generated API reference in the npm package.
+  Agents can start with `AGENTS.md` or `CLAUDE.md` to find the documentation for the installed version.
+
 ## 0.0.3
 
 ### Patch Changes
