@@ -5,6 +5,7 @@ import { anvilFlags } from "./commands/anvilFlags.ts"
 import { bench } from "./commands/bench.ts"
 import { bundlerSpec } from "./commands/bundlerSpec.ts"
 import { bytecode } from "./commands/bytecode.ts"
+import { ciBudget } from "./commands/ciBudget.ts"
 import { circular } from "./commands/circular.ts"
 import { clean } from "./commands/clean.ts"
 import { distTypes } from "./commands/distTypes.ts"
@@ -27,6 +28,7 @@ export const cli = Command.make("scripts").pipe(
     bench,
     bundlerSpec,
     bytecode,
+    ciBudget,
     circular,
     clean,
     dockerImages,

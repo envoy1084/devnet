@@ -56,8 +56,18 @@ pnpm check
 | `pnpm codegen`        | Regenerate the barrel exports in `index.ts`                      |
 | `pnpm pack:check`     | Check the packed packages with publint and attw                  |
 
-The Git hooks format and lint staged files on commit, check the commit message, and run lint, type
-checking and tests before a push.
+The Git hooks format and lint staged files on commit, check the commit message, and run formatting,
+lint, type checks and the core tests before a push.
+
+CI runs the same checks on pull requests, main and the merge queue. The core and dev bundler
+projects run on separate runners. The CLI and Vitest integration projects each run one file at a
+time on their own runner. `pnpm test` and `pnpm test:processes` still run both projects in
+their respective suites. Only main saves the dependency cache and Vitest timings. A failed
+Foundry install gets two more attempts. A failed test fails the job.
+
+The weekly CI budget checks the last five successful pushes to main, excluding reruns. It fails
+if the median exceeds 60 seconds or the 95th percentile exceeds 120 seconds. To check a saved
+GitHub Actions workflow runs response locally, run `node scripts/bin.ts ci-budget runs.json`.
 
 ## Tests
 

@@ -18,4 +18,4 @@ commit-msg:
 pre-push:
   jobs:
     - name: check
-      run: pnpm lint && pnpm typecheck && pnpm test
+      run: pnpm format:check && pnpm lint && pnpm typecheck && pnpm test

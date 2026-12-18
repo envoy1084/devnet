@@ -1,0 +1,30 @@
+name: CI budget
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+          ignore-scripts: "true"
+      - name: Measure full CI runs on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=50" > "$RUNNER_TEMP/runs.json"
+          node scripts/bin.ts ci-budget "$RUNNER_TEMP/runs.json" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
