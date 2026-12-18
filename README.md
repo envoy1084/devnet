@@ -52,6 +52,18 @@ pnpm exec devnet doctor
 devnet needs Node 22.19 or later and anvil 1.10.1. Then follow the [Quickstart](./docs/getting-started/quickstart.md):
 from an empty folder to a devnet and a passing Vitest test.
 
+## Use it with your agent
+
+The repository ships an agent skill that moves a project's chain tests onto devnet: it finds the setup scripts,
+snapshot helpers and sleeps, replaces them, and checks the suite passes in a shuffled order. Install it, then ask your
+agent to move your tests to devnet:
+
+```sh
+npx skills add envoy1084/devnet
+```
+
+Or point your agent at [`skills/devnet/SKILL.md`](./skills/devnet/SKILL.md).
+
 ## Documentation
 
 | Section                                                   | For                                                       |

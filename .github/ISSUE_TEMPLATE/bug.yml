@@ -39,3 +39,15 @@ body:
       description: What you expected, what happened instead, and the error (`_tag` and message) if any.
     validations:
       required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: devnet doctor
+      description: The output of `pnpm exec devnet doctor`.
+      render: text
+  - type: textarea
+    id: report
+    attributes:
+      label: Failure report or logs
+      description: The devnet report of the failing test, or the slot logs under `.devnet/vitest/`.
+      render: text
