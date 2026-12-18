@@ -12,14 +12,13 @@ import { inject, test as base } from "vitest"
 
 import type * as Devnet from "../../effect/Devnet.ts"
 import * as DevnetError from "../../effect/DevnetError.ts"
-import type { SnapshotValue } from "../../effect/internal/snapshotStore.ts"
 import type { DevnetHandle } from "../../effect/internal/surface.ts"
 import { createDevnet } from "../../promise/createDevnet.ts"
 import { bindSignal } from "../../promise/handle.ts"
 import { attachWithIsolation, isolatedDevnet } from "../../promise/internal/attach.ts"
 import { buildReport, type Cursor, cursorOf, writeReportFile } from "./attachments.ts"
 import { workerDevnet } from "./descriptor.ts"
-import { slotIsolation, snapshotSlot } from "./slotHandle.ts"
+import { slotIsolation, snapshotWorker } from "./slotHandle.ts"
 
 /**
  * The options of `devnetTest`.
@@ -147,24 +146,6 @@ const writeReport = async (
     await reportOf(test, task.result?.errors?.[0])
   )
 
-// Snapshots the worker's devnet and returns what reverts to it.
-const snapshot = async (worker: Worker): Promise<() => Promise<void>> => {
-  const { control, handle } = worker
-  if (control !== undefined) return snapshotSlot(control)
-  const own = handle as unknown as {
-    readonly snapshot: () => Promise<SnapshotValue>
-    readonly revert: (snapshot: SnapshotValue) => Promise<void>
-    readonly reset: () => Promise<void>
-  }
-  const taken = await own.snapshot()
-  // A test that reset the devnet dropped this snapshot: reset again, so the next test starts at the baseline.
-  return () =>
-    own.revert(taken).catch(async (error: unknown) => {
-      if (!DevnetError.isDevnetError(error) || error.reason._tag !== "SnapshotNotFound") throw error
-      await own.reset()
-    })
-}
-
 interface TaskLike {
   readonly id: string
   readonly name: string
@@ -246,7 +227,7 @@ export const makeTest = (config: Devnet.Devnet.Any, options: FixtureOptions, mod
         worker.leased = true
         try {
           if (isolation === "none") return await run()
-          const revert = await snapshot(worker)
+          const revert = await snapshotWorker(worker.handle, worker.control)
           try {
             await run()
           } finally {

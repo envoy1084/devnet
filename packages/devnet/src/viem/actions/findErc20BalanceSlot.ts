@@ -46,8 +46,8 @@ export interface Erc20BalanceLocation {
   readonly bits: number | undefined
 }
 
-// A value no real balance has: the top bit and a recognisable low part.
-const marker = (BigInt(1) << BigInt(255)) | BigInt("0x1d3e7c0ffee5ca1ab1e")
+// Include high bits in every supported width so their masked values are distinguishable.
+const marker = BigInt(`0x${"d3e7c0de".repeat(8)}`)
 const widths = [255, 128, 112, 96, 64]
 
 const mappingLayout = (slot: Hex, holder: Address): Erc20BalanceSlot => {
@@ -76,6 +76,28 @@ export function balanceSlotOf(layout: Erc20BalanceSlot, holder: Address): Hex {
     : keccak256(encodeAbiParameters([{ type: "uint256" }, { type: "address" }], [layout.slot, holder]))
 }
 
+/** @internal */
+export async function probeBalanceSlot(
+  client: Client,
+  token: Address,
+  data: Hex,
+  address: Address,
+  slot: Hex,
+  blockTag?: BlockTag
+): Promise<{ readonly bits: number | undefined } | undefined> {
+  const result = await call(client, {
+    to: token,
+    data,
+    blockTag,
+    stateOverride: [{ address, stateDiff: [{ slot, value: word(marker) }] }]
+  }).catch(() => undefined)
+  if (result?.data === undefined || result.data === "0x") return undefined
+  const balance = decodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", data: result.data })
+  if (balance === marker) return { bits: undefined }
+  const bits = widths.find((width) => balance === (marker & ((BigInt(1) << BigInt(width)) - BigInt(1))))
+  return bits === undefined ? undefined : { bits }
+}
+
 /**
  * Finds the storage slot holding `holder`'s balance of `token`.
  *
@@ -99,18 +121,10 @@ export async function findErc20BalanceSlot(client: Client, parameters: {
   const { accessList } = await createAccessList(client, { to: parameters.token, data, blockTag: parameters.blockTag })
   for (const entry of accessList) {
     for (const slot of entry.storageKeys) {
-      const result = await call(client, {
-        to: parameters.token,
-        data,
-        blockTag: parameters.blockTag,
-        stateOverride: [{ address: entry.address, stateDiff: [{ slot, value: numberToHex(marker, { size: 32 }) }] }]
-      }).catch(() => undefined)
-      if (result?.data === undefined || result.data === "0x") continue
-      const balance = decodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", data: result.data })
-      const layout = mappingLayout(slot, parameters.holder)
-      if (balance === marker) return { address: entry.address, slot, layout, bits: undefined }
-      const bits = widths.find((width) => balance === (marker & ((BigInt(1) << BigInt(width)) - BigInt(1))))
-      if (bits !== undefined) return { address: entry.address, slot, layout, bits }
+      const match = await probeBalanceSlot(client, parameters.token, data, entry.address, slot, parameters.blockTag)
+      if (match !== undefined) {
+        return { address: entry.address, slot, layout: mappingLayout(slot, parameters.holder), bits: match.bits }
+      }
     }
   }
   return undefined

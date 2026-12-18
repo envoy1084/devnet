@@ -197,7 +197,7 @@ export const make = Effect.fnUntraced(function*(input: Input) {
           const mode = yield* modeOf(context)
           const policy = yield* policyFor(op, target, context)
           const signed = yield* sign(op, target, mode)
-          yield* policies.record(policy.id)
+          yield* policies.record(policy)
           return signed
         })
       case "pm_sponsorUserOperation":
@@ -218,7 +218,7 @@ export const make = Effect.fnUntraced(function*(input: Input) {
             })
           }
           const signed = yield* sign({ ...stubbed, ...limits } as never, target, mode)
-          yield* policies.record(policy.id)
+          yield* policies.record(policy)
           return { ...limits, ...signed }
         })
       case "pm_validateSponsorshipPolicies":

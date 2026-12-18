@@ -56,18 +56,26 @@ const paymasterContext = (sponsor: Exclude<Sponsor, boolean>) =>
     ? undefined
     : { sponsorshipPolicyId: sponsor.policy }
 
-// The bundler's transport, flushing it before the first receipt request for each operation: code that sends and then
-// waits sees `manual` or `auto` bundling land as `immediate` would.
+// Only concurrent reads can share a result. A revert can put the same hash back in the queue.
 const flushingOnReceipt = (started: Bundler.Started): Transport => {
-  const flushed = new Set<string>()
+  const pending = new Map<string, Promise<unknown>>()
   return custom({
     request: async (args: { readonly method: string; readonly params?: unknown }) => {
+      const transport = started.transport({ retryCount: 0 })
+      const read = () => transport.request(args as never)
+      if (args.method !== "eth_getUserOperationReceipt") return read()
       const hash = Array.isArray(args.params) ? String(args.params[0]) : ""
-      if (args.method === "eth_getUserOperationReceipt" && !flushed.has(hash)) {
-        flushed.add(hash)
+      const existing = pending.get(hash)
+      if (existing !== undefined) return existing
+
+      const receipt = read().then(async (result) => {
+        // Polling a mined receipt must leave unrelated manual operations alone.
+        if (result !== null) return result
         await Effect.runPromise(started.flush)
-      }
-      return started.transport({ retryCount: 0 }).request(args as never)
+        return read()
+      }).finally(() => pending.delete(hash))
+      pending.set(hash, receipt)
+      return receipt
     }
   }, { retryCount: 0 })
 }

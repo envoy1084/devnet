@@ -4,13 +4,20 @@
  * @stability unstable
  * @since 0.0.1
  */
-import { type Address, type Client, erc20Abi, hexToBigInt } from "viem"
+import { type Address, type Client, encodeFunctionData, erc20Abi, hexToBigInt } from "viem"
 import { getStorageAt, readContract } from "viem/actions"
 
 import { FundingFailedError } from "../errors.ts"
+import { layoutsOf } from "../internal/balanceLayouts.ts"
 import { request } from "../internal/request.ts"
 import { dealErc20 } from "./balances.ts"
-import { balanceSlotOf, type Erc20BalanceLocation, findErc20BalanceSlot, word } from "./findErc20BalanceSlot.ts"
+import {
+  balanceSlotOf,
+  type Erc20BalanceLocation,
+  findErc20BalanceSlot,
+  probeBalanceSlot,
+  word
+} from "./findErc20BalanceSlot.ts"
 
 /**
  * How `fundErc20` set the balance.
@@ -20,17 +27,6 @@ import { balanceSlotOf, type Erc20BalanceLocation, findErc20BalanceSlot, word } 
  * @since 0.0.1
  */
 export type FundingStrategy = "cached" | "anvil_dealERC20" | "slot" | "mint"
-
-// Per transport: the layout found for each token, so later holders are written directly.
-const layouts = new WeakMap<object, Map<string, Omit<Erc20BalanceLocation, "slot">>>()
-const layoutsOf = (client: Client) => {
-  let map = layouts.get(client.transport)
-  if (map === undefined) {
-    map = new Map()
-    layouts.set(client.transport, map)
-  }
-  return map
-}
 
 const balanceOf = (client: Client, token: Address, holder: Address) =>
   readContract(client, { address: token, abi: erc20Abi, functionName: "balanceOf", args: [holder] })
@@ -80,8 +76,15 @@ export async function fundErc20(client: Client, parameters: {
   const cached = layoutsOf(client).get(key)
   if (cached !== undefined) {
     tried.push("cached")
-    await write(client, cached, to, amount)
-    if (await funded()) return { strategy: "cached" }
+    // A revert or proxy upgrade can put a different layout at the same address. Probe before writing.
+    const data = encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [to] })
+    const slot = balanceSlotOf(cached.layout, to)
+    const match = await probeBalanceSlot(client, token, data, cached.address, slot)
+    if (match !== undefined && match.bits === cached.bits) {
+      await write(client, cached, to, amount)
+      if (await funded()) return { strategy: "cached" }
+    }
+    layoutsOf(client).delete(key)
   }
 
   // Discovery before anvil's deal: anvil writes the whole word, which would wipe the other bits of a packed balance.

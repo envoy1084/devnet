@@ -32,6 +32,8 @@ export interface State {
   readonly cursors: ReadonlyMap<string, bigint>
   readonly messages: ReadonlyMap<Hex, Relayer.Message>
   readonly mode: Relayer.Mode
+  readonly failure?: DevnetError.DevnetError | undefined
+  readonly generation: number
 }
 
 const relayFailure = (route: string, phase: DevnetError.RelayFailed["phase"], detail: string, extra?: {
@@ -119,7 +121,7 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
   for (const route of input.routes) {
     cursors.set(route.id, yield* context(route).source.handle.use((client) => client.getBlockNumber()))
   }
-  const state = yield* Ref.make<State>({ cursors, messages: new Map(), mode: input.mode })
+  const state = yield* Ref.make<State>({ cursors, messages: new Map(), mode: input.mode, generation: 0 })
   const publish = (event: Relayer.Event) => PubSub.publish(events, event)
   const update = (message: Relayer.Message) =>
     Ref.update(state, (current) => ({ ...current, messages: new Map(current.messages).set(message.id, message) }))
@@ -321,15 +323,20 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
   })
 
   const locked = Semaphore.withPermit(lock)
-  const flush = (options?: { readonly route?: Relayer.MessageFilter["route"] }) => locked(flushUnlocked(options?.route))
 
-  const find = (message: Relayer.Message | Hex) =>
+  const findUndelivered = (message: Relayer.Message | Hex) =>
     Effect.flatMap(Ref.get(state), (current) => {
       const id = typeof message === "string" ? message : message.id
       const found = current.messages.get(id)
-      return found === undefined
-        ? Effect.fail(relayFailure("relayer", "deliver", `no message ${id}`, { messageId: id }))
-        : Effect.succeed(found)
+      if (found === undefined) {
+        return Effect.fail(relayFailure("relayer", "deliver", `no message ${id}`, { messageId: id }))
+      }
+      if (found.status === "delivered") {
+        return Effect.fail(
+          relayFailure(found.route, "deliver", `message ${id} was already delivered`, { messageId: id })
+        )
+      }
+      return Effect.succeed(found)
     })
 
   const list = (filter?: Relayer.MessageFilter) =>
@@ -340,8 +347,7 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
 
   // auto mode: one flush per new source head, from the chains' WebSocket subscriptions; a failure is kept for the
   // next flush or wait.
-  const failure = yield* Ref.make<DevnetError.DevnetError | undefined>(undefined)
-  const ticks = yield* Queue.unbounded<void>()
+  const ticks = yield* Queue.unbounded<number>()
   const auto = (mode: Relayer.Mode) => mode === "auto" || (typeof mode !== "string" && mode.delayed.auto === true)
   const sources = [...new Set(input.routes.map((route) => route.source))]
   const unwatch: Array<() => void> = []
@@ -363,25 +369,29 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
     sockets.push(() => client.transport.getRpcClient().then((socket) => socket.close()))
     unwatch.push(client.watchBlockNumber({
       emitOnBegin: false,
-      onBlockNumber: () => void Queue.offerUnsafe(ticks, undefined),
+      onBlockNumber: () => void Queue.offerUnsafe(ticks, Ref.getUnsafe(state).generation),
       onError: () => undefined
     }))
   }
   yield* Effect.forkScoped(Effect.forever(Effect.gen(function*() {
-    yield* Queue.takeAll(ticks)
-    if (!auto((yield* Ref.get(state)).mode)) return
-    yield* flush().pipe(
-      Effect.catch((error) => Ref.set(failure, error))
-    )
+    const batch = yield* Queue.takeAll(ticks)
+    yield* locked(Effect.gen(function*() {
+      // A queued head can belong to the test whose chains we just reverted.
+      const current = yield* Ref.get(state)
+      if (batch.at(-1) !== current.generation || !auto(current.mode)) return
+      yield* flushUnlocked(undefined).pipe(
+        Effect.catch((failure) => Ref.update(state, (next) => ({ ...next, failure })))
+      )
+    }))
   })))
   const surfaced = Effect.flatMap(
-    Ref.getAndSet(failure, undefined),
+    Ref.modify(state, (current) => [current.failure, { ...current, failure: undefined }]),
     (error) => error === undefined ? Effect.void : Effect.fail(error)
   )
 
   const waitFor = (filter: Relayer.MessageFilter, options: { readonly timeout: Duration.Input }) =>
     Effect.scoped(Effect.gen(function*() {
-      yield* surfaced
+      yield* locked(surfaced)
       const subscription = yield* PubSub.subscribe(events)
       const [existing] = yield* list(filter)
       if (existing !== undefined) return existing
@@ -405,15 +415,15 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
 
   const service: Relayer.Service = {
     routes: [...routes.keys()],
-    flush: (options) => Effect.andThen(surfaced, flush(options)),
+    flush: (options) => locked(Effect.andThen(surfaced, flushUnlocked(options?.route))),
     scan: (options) => locked(scanUnlocked(options?.route)),
     pending: (filter) => list({ ...filter, status: "pending" }),
     messages: list,
     deliver: (message) =>
       locked(Effect.gen(function*() {
-        const found = yield* find(message)
-        if (found.status === "delivered") {
-          return yield* relayFailure(found.route, "deliver", `message ${found.id} was already delivered`, {
+        const found = yield* findUndelivered(message)
+        if (found.status === "dropped") {
+          return yield* relayFailure(found.route, "deliver", `message ${found.id} was dropped`, {
             messageId: found.id
           })
         }
@@ -427,14 +437,15 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
       })),
     drop: (message, options) =>
       locked(Effect.gen(function*() {
-        const found = yield* find(message)
+        const found = yield* findUndelivered(message)
+        if (found.status === "dropped") return
         const dropped: Relayer.Message = { ...found, status: "dropped" }
         yield* update(dropped)
         yield* publish({ _tag: "MessageDropped", message: dropped, reason: options?.reason })
       })),
     waitFor,
     mode: Effect.map(Ref.get(state), (current) => current.mode),
-    setMode: (mode) => Ref.update(state, (current) => ({ ...current, mode })),
+    setMode: (mode) => locked(Ref.update(state, (current) => ({ ...current, mode }))),
     events: Stream.fromPubSub(events),
     propose: (options) =>
       locked(Effect.gen(function*() {
@@ -459,7 +470,7 @@ export const makeEngine = Effect.fnUntraced(function*(input: {
       Effect.acquireRelease(Semaphore.take(lock, 1), () => Semaphore.release(lock, 1))
     ) as Effect.Effect<void, never, Scope.Scope>,
     snapshot: Ref.get(state),
-    revert: (token) => Ref.set(state, token as State)
+    revert: (token) => Ref.update(state, (current) => ({ ...token as State, generation: current.generation + 1 }))
   }
 
   return { service, participant, state }

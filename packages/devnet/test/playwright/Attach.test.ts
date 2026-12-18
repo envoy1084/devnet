@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import { defineDevnet, ethereum } from "devnet"
+import { defineDevnet, type DevnetHandle, ethereum } from "devnet"
+import { snapshotWorker } from "devnet/internal/testing/slotHandle"
 import { attachWorker } from "devnet/playwright/internal/attach"
 import { startHost } from "devnet/playwright/internal/host"
 import * as Fs from "node:fs"
@@ -10,16 +11,20 @@ import { parseEther } from "viem"
 const config = defineDevnet({ id: "playwright-attach", chains: { l1: ethereum() } })
 const marker = "0x00000000000000000000000000000000000dead1" as const
 
-interface Handle {
-  readonly reset: () => Promise<void>
-  readonly stop: () => Promise<void>
-  readonly l1: {
-    readonly setBalance: (parameters: { readonly address: `0x${string}`; readonly value: bigint }) => Promise<void>
-    readonly client: { readonly getBalance: (parameters: { readonly address: `0x${string}` }) => Promise<bigint> }
-  }
-}
+type Handle = DevnetHandle<typeof config>
 
 describe("worker attach", () => {
+  it("discards writes after a reset without global setup", async () => {
+    const worker = await attachWorker<Handle>(config, 0)
+    await using handle = worker.handle
+    const revert = await snapshotWorker(handle, worker.control)
+    await handle.reset()
+    await handle.l1.setBalance({ address: marker, value: parseEther("1") })
+    await revert()
+
+    assert.strictEqual(await handle.l1.client.getBalance({ address: marker }), BigInt(0))
+  })
+
   it("attaches by parallelIndex and starts a restarted worker from the baseline", async () => {
     const logsDir = Fs.mkdtempSync(Path.join(Os.tmpdir(), "devnet-playwright-"))
     const teardown = await startHost(config, { slots: 1, logsDir, startupTimeout: 60_000 })

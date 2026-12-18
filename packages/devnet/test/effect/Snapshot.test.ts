@@ -1,6 +1,7 @@
 import { assert, describe, layer } from "@effect/vitest"
 import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
+import * as DevnetError from "devnet/effect/DevnetError"
 import * as Isolation from "devnet/effect/Isolation"
 import * as Module from "devnet/effect/Module"
 import * as Snapshot from "devnet/effect/Snapshot"
@@ -63,6 +64,10 @@ describe("Snapshot", () => {
             identifier: "custom/recorder",
             kind: "custom",
             chains: [],
+            quiesce: Effect.acquireRelease(
+              Effect.sync(() => void calls.push("pause")),
+              () => Effect.sync(() => void calls.push("resume"))
+            ),
             snapshot: Effect.sync(() => calls.push("custom snapshot")),
             revert: () => Effect.sync(() => void calls.push("custom revert"))
           })
@@ -70,7 +75,49 @@ describe("Snapshot", () => {
           yield* Snapshot.revert(Local, snapshot)
 
           assert.deepStrictEqual(snapshot.participants, ["chain/l1", "chain/l2", "custom/recorder"])
-          assert.deepStrictEqual(calls, ["custom snapshot", "custom revert"])
+          assert.deepStrictEqual(calls, ["pause", "custom snapshot", "resume", "pause", "custom revert", "resume"])
+        }).pipe(Effect.scoped))
+
+      it.effect("resumes participants when a later one fails to pause", () =>
+        Effect.gen(function*() {
+          const registry = yield* Isolation.registry(Local)
+          const snapshot = yield* Snapshot.take(Local)
+          let paused = false
+          yield* registry.register({
+            identifier: "custom/first",
+            kind: "custom",
+            chains: [],
+            snapshot: Effect.void,
+            revert: () => Effect.void,
+            quiesce: Effect.acquireRelease(
+              Effect.sync(() => {
+                paused = true
+              }),
+              () =>
+                Effect.sync(() => {
+                  paused = false
+                })
+            )
+          })
+          yield* registry.register({
+            identifier: "custom/busy",
+            kind: "custom",
+            chains: [],
+            snapshot: Effect.void,
+            revert: () => Effect.void,
+            quiesce: Effect.fail(
+              new DevnetError.DevnetError({
+                module: "Snapshot",
+                method: "revert",
+                reason: new DevnetError.IsolationFailed({ participant: "custom/busy", operation: "Quiesce" })
+              })
+            )
+          })
+
+          const error = yield* Effect.flip(Snapshot.revert(Local, snapshot))
+
+          assert.strictEqual(error.reason._tag, "IsolationFailed")
+          assert.isFalse(paused)
         }).pipe(Effect.scoped))
 
       it.effect("isolated reverts after the inner effect fails", () =>

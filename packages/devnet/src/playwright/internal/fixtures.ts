@@ -11,7 +11,7 @@ import type * as Devnet from "../../effect/Devnet.ts"
 import * as DevnetError from "../../effect/DevnetError.ts"
 import type { SnapshotValue } from "../../effect/internal/snapshotStore.ts"
 import { buildReport, cursorOf } from "../../internal/testing/attachments.ts"
-import { snapshotSlot } from "../../internal/testing/slotHandle.ts"
+import { snapshotWorker } from "../../internal/testing/slotHandle.ts"
 import { redactText } from "../../viem/internal/redact.ts"
 import { attachWorker } from "./attach.ts"
 import { installWallet } from "./bridge.ts"
@@ -135,12 +135,7 @@ export const makeTest = (config: Devnet.Devnet.Any, options: FixtureOptions) => 
       async ({ devnet }, use) => {
         if (options.isolation === "none") return use(undefined)
         const { control } = workers.get(devnet)!
-        let revert: () => Promise<void>
-        if (control !== undefined) revert = await snapshotSlot(control)
-        else {
-          const taken = await devnet.snapshot()
-          revert = () => devnet.revert(taken)
-        }
+        const revert = await snapshotWorker(devnet, control)
         try {
           await use(undefined)
         } finally {

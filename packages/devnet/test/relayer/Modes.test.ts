@@ -33,6 +33,10 @@ describe("relayer modes", () => {
           const [delivery] = yield* devnet.relayer.flush()
           assert.strictEqual(delivery?.destinationTransactionHash, scanned?.id)
           assert.lengthOf(yield* devnet.relayer.flush(), 0)
+
+          const error = yield* Effect.flip(devnet.relayer.drop(scanned!))
+          assert.deepInclude(error.reason, { _tag: "RelayFailed", phase: "deliver", messageId: scanned!.id })
+          assert.lengthOf(yield* devnet.relayer.messages({ id: scanned!.id, status: "delivered" }), 1)
         }))
 
       it.effect("in auto mode delivers on the next source block, and waitFor resolves from the events", () =>
@@ -67,6 +71,10 @@ describe("relayer modes", () => {
           yield* devnet.relayer.drop(message!, { reason: "censored" })
           const dropped = yield* devnet.relayer.waitFor({ id: message!.id, status: "dropped" }, { timeout: "1 second" })
           assert.strictEqual(dropped.status, "dropped")
+          yield* devnet.relayer.drop(dropped.id)
+          const error = yield* Effect.flip(devnet.relayer.deliver(message!))
+          assert.deepInclude(error.reason, { _tag: "RelayFailed", phase: "deliver", messageId: dropped.id })
+          assert.lengthOf(yield* devnet.relayer.messages({ id: dropped.id, status: "dropped" }), 1)
           assert.lengthOf(yield* devnet.relayer.flush(), 0)
           assert.strictEqual(yield* devnet.op.use((client) => client.getBalance({ address: recipient })), before)
         }))

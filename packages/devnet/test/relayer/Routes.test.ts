@@ -5,6 +5,7 @@ import * as Route from "devnet/effect/Route"
 import { opDeposits, relayer, route } from "devnet/modules/relayer"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
+import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
 import { encodeFunctionData, type Hex, pad, parseEther, toFunctionSelector } from "viem"
 
@@ -208,6 +209,23 @@ describe("relayer routes", () => {
           assert.strictEqual(reverted?.revert?.selector, toFunctionSelector("error AlreadyDelivered(uint256)"))
           const failed = yield* devnet.relayer.messages({ route: "broken", status: "failed" })
           assert.isAtLeast(failed.length, 1)
+        }))
+
+      it.effect("clears an unconsumed auto delivery failure on reset", () =>
+        Effect.gen(function*() {
+          const devnet = yield* Devnet.tag(WithRoutes)
+          yield* devnet.reset
+          yield* installMailbox(devnet.l1, box(8))
+          yield* devnet.relayer.setMode("auto")
+          const failed = yield* Effect.forkChild(
+            devnet.relayer.waitFor({ route: "broken", status: "failed" }, { timeout: "10 seconds" }),
+            { startImmediately: true }
+          )
+          yield* dispatch(devnet.l1, box(8), "0xdead")
+          yield* Fiber.join(failed)
+
+          yield* devnet.reset
+          assert.deepStrictEqual(yield* devnet.relayer.flush(), [])
         }))
 
       it.effect("relays a message started by a deposit's L2 call in the same flush", () =>

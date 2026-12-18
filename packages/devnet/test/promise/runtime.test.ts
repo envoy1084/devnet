@@ -78,12 +78,17 @@ describe("Promise handles", () => {
       assert.include((error as Error).message, "nope")
     })
 
-    it("impersonate returns an account that stops impersonating when disposed", async () => {
+    it("concurrent impersonations stay active until the last account is disposed", async () => {
       await using devnet = await createDevnet(single, { handleSignals: false })
       const { client } = devnet.l1
       await devnet.l1.setBalance({ address: keyless, value: parseEther("1") })
       {
-        await using whale = await devnet.l1.impersonate({ address: keyless })
+        const [first, second] = await Promise.all([
+          devnet.l1.impersonate({ address: keyless }),
+          devnet.l1.impersonate({ address: keyless })
+        ])
+        await using whale = second
+        await first[Symbol.asyncDispose]()
         const hash = await client.sendTransaction({ account: whale, to: devnet.accounts[0]!.address, value: 1n })
         assert.strictEqual((await client.waitForTransactionReceipt({ hash })).status, "success")
       }

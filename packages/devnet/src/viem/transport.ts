@@ -12,6 +12,7 @@
 import { type Client, createTransport, type EIP1193RequestFn, http, type LocalAccount, type Transport } from "viem"
 
 import { ClientClosedError, EngineUnsupportedError } from "./errors.ts"
+import { forgetLayouts } from "./internal/balanceLayouts.ts"
 import { withNodeSponsorship } from "./internal/tempoChain.ts"
 import { withTraceOnFailure } from "./internal/traceOnFailure.ts"
 import { type AbiRegistry, createAbiRegistry } from "./registry.ts"
@@ -145,6 +146,10 @@ export function makeTransportHandle(parameters: {
     const next = () => inner(args, options)
     try {
       const result = parameters.onRequest === undefined ? await next() : await parameters.onRequest(args, next)
+      // The same CREATE address can refer to a different token after a rollback.
+      if (args.method === "evm_revert" || args.method === "anvil_reset" || args.method === "anvil_loadState") {
+        forgetLayouts(handle)
+      }
       done("ok")
       return result
     } catch (error) {
@@ -155,7 +160,7 @@ export function makeTransportHandle(parameters: {
     }
   }) as EIP1193RequestFn
 
-  return {
+  const handle: TransportHandle = {
     devnet: parameters.devnet,
     chain: parameters.chain,
     chainId: parameters.chainId,
@@ -177,6 +182,7 @@ export function makeTransportHandle(parameters: {
     },
     guards
   }
+  return handle
 }
 
 /**

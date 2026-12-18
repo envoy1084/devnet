@@ -211,17 +211,16 @@ export const make = Effect.fnUntraced(function*(config: Config) {
       }
     }))
 
+  // Auto, manual and RPC drains must not select the same queued ops while an executor is still submitting them.
   const flushWith = (once: boolean) =>
-    pause.withPermits(1)(
-      Effect.map(
-        Effect.forEach(config.entryPoints, (entryPoint) => flushEntryPoint(entryPoint, once)),
-        (perEntryPoint) => perEntryPoint.flat()
-      )
+    Effect.forEach(config.entryPoints, (entryPoint) => flushEntryPoint(entryPoint, once)).pipe(
+      Effect.map((perEntryPoint) => perEntryPoint.flat()),
+      pause.withPermits(1),
+      drainLock.withPermits(1)
     )
   const flush = flushWith(false)
 
-  // `auto`: each arrival wakes one drain; drains run one at a time, so the later one bundles what is left.
-  const drain = drainLock.withPermits(1)(flush).pipe(
+  const drain = flush.pipe(
     Effect.catchCause((cause) => Effect.logWarning("devnet: the dev bundler's auto bundling failed", cause)),
     Effect.asVoid
   )

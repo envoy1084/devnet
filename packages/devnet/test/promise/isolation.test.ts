@@ -29,6 +29,21 @@ describe("Promise isolation", () => {
     assert.strictEqual(await balance(), BigInt(0))
   })
 
+  it("rejects a snapshot from another instance of the same declaration", async () => {
+    await using first = await createDevnet(local, { handleSignals: false })
+    await using second = await createDevnet(local, { handleSignals: false })
+    const foreign = await first.snapshot()
+    const own = await second.snapshot()
+    await second.l1.setBalance({ address: keyless, value: parseEther("1") })
+
+    const error = await rejection(second.revert(foreign))
+
+    assert.strictEqual(isDevnetError(error) && error.reason._tag, "SnapshotNotFound")
+    assert.strictEqual(await second.l1.client.getBalance({ address: keyless }), parseEther("1"))
+    await second.revert(structuredClone(own))
+    assert.strictEqual(await second.l1.client.getBalance({ address: keyless }), BigInt(0))
+  })
+
   it("an aborted reset rejects with the signal's reason; after stop, revert rejects with Disposed", async () => {
     const devnet = await createDevnet(local, { handleSignals: false })
     const snapshot = await devnet.l1.snapshot()

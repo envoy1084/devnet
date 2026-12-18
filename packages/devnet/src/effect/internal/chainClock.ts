@@ -4,6 +4,7 @@
 import * as DateTime from "effect/DateTime"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Semaphore from "effect/Semaphore"
 
 import type * as Chain from "../Chain.ts"
 import * as DevnetError from "../DevnetError.ts"
@@ -74,6 +75,8 @@ export const makeClock = (
     { readonly name: string; readonly handle: Chain.Handle; readonly interval: number | "wall-clock" }
   >
 ): DevnetClock => {
+  // Each move must read the heads after the previous move has mined on every chain.
+  const moves = Semaphore.makeUnsafe(1)
   const observed = new Map<string, bigint>()
   const byName = new Map(chains.map((chain) => [chain.name, chain]))
   const chainOf = (name: string | undefined) => (name === undefined ? chains[0]! : byName.get(name)!)
@@ -128,8 +131,8 @@ export const makeClock = (
 
   return {
     now: (options) => latest(chainOf(options?.chain), options?.at),
-    warp,
-    advance,
+    warp: (to, options) => moves.withPermit(warp(to, options)),
+    advance: (by, options) => moves.withPermit(advance(by, options)),
     sync: Effect.forEach(chains, (chain) => latest(chain), { concurrency: "unbounded", discard: true }),
     interval: (chain) => chainOf(chain).interval,
     observed: (chain) => observed.get(chain) ?? BigInt(0)

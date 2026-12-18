@@ -72,6 +72,18 @@ describe("ChainClock", () => {
           assert.strictEqual(yield* ChainClock.now(Local, { chain: "l2" }), target)
         }).pipe(Snapshot.isolated(Local)))
 
+      it.effect("applies both concurrent advances to every chain", () =>
+        Effect.gen(function*() {
+          const start = yield* ChainClock.now(Local)
+          const minute = ChainClock.advance(Local, "1 minute")
+          const targets = yield* Effect.all([minute, minute], { concurrency: "unbounded" })
+          const end = start + BigInt(120)
+
+          assert.sameMembers(targets, [start + BigInt(60), end])
+          assert.strictEqual(yield* ChainClock.now(Local, { chain: "l1" }), end)
+          assert.strictEqual(yield* ChainClock.now(Local, { chain: "l2" }), end)
+        }).pipe(Snapshot.isolated(Local)))
+
       it.effect("going back fails, so does a fraction of a second, and mine: false only sets the next block", () =>
         Effect.gen(function*() {
           const l1 = yield* Devnet.chain(Local, "l1")

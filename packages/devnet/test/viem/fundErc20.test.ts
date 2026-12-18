@@ -65,10 +65,18 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
         })
       ))
 
-    it.effect("keeps the other bits of a packed balance", () =>
+    it.effect("keeps packed flags when a revert replaces a cached token at the same address", () =>
       isolated(({ client }) =>
         Effect.gen(function*() {
+          const previous = yield* isolated(() =>
+            Effect.gen(function*() {
+              const token = yield* deploy(client, tokenAbi, tokenBytecode)
+              yield* fund(client, token, holder)
+              return token
+            })
+          )
           const token = yield* deploy(client, tokenPackedAbi, tokenPackedBytecode)
+          assert.strictEqual(token, previous)
           yield* use(client, async (c) =>
             c.waitForTransactionReceipt({
               hash: await c.writeContract({

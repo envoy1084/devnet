@@ -75,6 +75,23 @@ describe("DevBundler mempool", () => {
             assert.strictEqual(receipts[0]!.receipt.transactionHash, receipts[1]!.receipt.transactionHash)
           })))
 
+      it.effect("submits a queued operation once when flush and sendBundleNow overlap", () =>
+        withBundler({ bundling: "manual", executors: 2 }, (bundler, l1) =>
+          Effect.gen(function*() {
+            const [account] = yield* accounts(l1, 1)
+            const hash = yield* send(bundler, marker(account!))
+            const [flushed, sent] = yield* Effect.all([
+              bundler.flush,
+              bundler.request({ method: "debug_bundler_sendBundleNow" })
+            ], { concurrency: "unbounded" })
+            const receipt = yield* receiptOf(bundler, hash)
+
+            assert.isTrue(receipt?.success)
+            assert.deepStrictEqual([...flushed, sent].filter((result) => result !== "ok"), [
+              receipt!.receipt.transactionHash
+            ])
+          })))
+
       it.effect("replaces an op that raises both fees by 10%, and refuses 9%", () =>
         withBundler({ bundling: "manual" }, (bundler, l1) =>
           Effect.gen(function*() {

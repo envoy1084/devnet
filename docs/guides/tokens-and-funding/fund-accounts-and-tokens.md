@@ -105,7 +105,7 @@ await devnet.l1.client.getBlockNumber() // => 1n: funding mined no block
 
 devnet finds where the token stores the balance, in this order, and checks each result with `balanceOf`:
 
-1. The slot it found earlier for the same token.
+1. The cached layout, checked with an `eth_call` override before writing. A rollback can reuse a token address.
 2. Its own **slot discovery**: it reads the slots `balanceOf` touches and tries each with an `eth_call` override,
    so nothing is written until the slot is found. This handles Vyper's mapping order, proxies and packed balances,
    whose other bits it keeps.

@@ -46,6 +46,29 @@ export const snapshotSlot = async (control: SlotControl): Promise<() => Promise<
   }
 }
 
+/**
+ * Snapshots a worker's devnet, whether the worker owns it or attaches to a slot.
+ *
+ * @internal
+ */
+export const snapshotWorker = async (
+  handle: {
+    readonly snapshot: () => Promise<SnapshotValue>
+    readonly revert: (snapshot: SnapshotValue) => Promise<void>
+    readonly reset: () => Promise<void>
+  },
+  control: SlotControl | undefined
+): Promise<() => Promise<void>> => {
+  if (control !== undefined) return snapshotSlot(control)
+  const taken = await handle.snapshot()
+  // A reset during the test drops this snapshot. Discard any writes made after the reset too.
+  return () =>
+    handle.revert(taken).catch(async (error: unknown) => {
+      if (!DevnetError.isDevnetError(error) || error.reason._tag !== "SnapshotNotFound") throw error
+      await handle.reset()
+    })
+}
+
 const snapshotValue = (devnet: string, id: string): SnapshotValue => ({
   _tag: "Snapshot",
   id,

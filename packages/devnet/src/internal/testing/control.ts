@@ -52,7 +52,6 @@ export const serveControl = (
   slots: () => ReadonlyArray<Slot>,
   token: string
 ): Effect.Effect<string, never, Scope.Scope> => {
-  let next = 0
   const slotOf = (index: number) => slots().find((slot) => slot.poolId === index)
   const call = (method: string, params: Record<string, unknown>): Effect.Effect<unknown, unknown> => {
     const slot = slotOf(Number(params.slot))
@@ -65,9 +64,8 @@ export const serveControl = (
           return Effect.fail(new Error(`no chain ${chain} on slot ${slot.poolId}`))
         }
         return Effect.map(chain === undefined ? slot.handle.snapshot : handles[chain]!.snapshot, (snapshot) => {
-          const id = `${slot.poolId}/${next++}`
-          slot.snapshots.set(id, snapshot)
-          return { id }
+          slot.snapshots.set(snapshot.id, snapshot)
+          return { id: snapshot.id }
         })
       }
       case "devnet_revert": {

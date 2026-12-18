@@ -154,8 +154,9 @@ receipt.success // => true
 `flush()` bundles every queued operation that is eligible. `sendUserOperation` flushes for you, so it works in every
 mode.
 
-`client({ account, bundleOnReceipt: true })` flushes before the first receipt request for each operation. Code that
-sends and then waits for the receipt then works in `manual` mode without calling `flush()`.
+`client({ account, bundleOnReceipt: true })` flushes when a receipt is missing, then looks it up again. This also
+works after a revert puts the same operation back in the queue. Reading an existing receipt leaves other queued
+operations alone.
 
 `immediate` needs a chain that mines on its own. On a chain with manual mining, use `manual` and mine yourself.
 

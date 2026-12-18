@@ -7,8 +7,8 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Redacted from "effect/Redacted"
 import * as Schedule from "effect/Schedule"
-import * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
+import { randomUUID } from "node:crypto"
 import type { Hex } from "viem"
 
 import type * as Chain from "../Chain.ts"
@@ -27,7 +27,7 @@ import { request } from "./chainUse.ts"
  */
 export interface SnapshotValue {
   readonly _tag: "Snapshot"
-  /** `"<devnet>/<generation>/<n>"`. */
+  /** Opaque identifier scoped to the running instance, including across workers. */
   readonly id: string
   readonly devnet: string
   /** Bumped when the devnet reloads or a chain restarts; older snapshots are gone. */
@@ -99,6 +99,7 @@ export const makeStore = Effect.fnUntraced(function*(params: {
 }) {
   const { chains, devnet, registry } = params
   const lock = yield* Semaphore.make(1)
+  const instance = randomUUID()
   const entries = new Map<string, Entry>()
   const order: Array<string> = []
   const dirty = new Set<string>()
@@ -120,10 +121,17 @@ export const makeStore = Effect.fnUntraced(function*(params: {
     next = 0
   }
 
-  const takeUnlocked = Effect.fnUntraced(function*(filter?: ReadonlyArray<string>) {
-    const participants = (yield* registry.participants).filter((p) =>
-      filter === undefined || filter.includes(p.identifier)
-    )
+  // A later participant can fail to pause. The caller's scope must release the earlier ones even then.
+  const pauseParticipants = Effect.gen(function*() {
+    const participants = yield* registry.participants
+    for (const participant of participants) {
+      if (participant.quiesce !== undefined) yield* participant.quiesce
+    }
+    return participants
+  })
+
+  const takeUnlocked = Effect.fnUntraced(function*(filter: ReadonlyArray<string> | undefined) {
+    const participants = (yield* pauseParticipants).filter((p) => filter === undefined || filter.includes(p.identifier))
     const tokens = new Map<string, unknown>(
       yield* Effect.forEach(
         participants,
@@ -133,7 +141,7 @@ export const makeStore = Effect.fnUntraced(function*(params: {
     )
     const snapshot: SnapshotValue = {
       _tag: "Snapshot",
-      id: `${devnet}/${generation}/${next++}`,
+      id: `${devnet}/${instance}/${generation}/${next++}`,
       devnet,
       generation,
       participants: participants.map((p) => p.identifier)
@@ -141,11 +149,10 @@ export const makeStore = Effect.fnUntraced(function*(params: {
     entries.set(snapshot.id, { snapshot, tokens })
     order.push(snapshot.id)
     return snapshot
-  })
+  }, Effect.scoped)
 
-  // Waits, bounded, for every chain's requests in flight to settle and every participant to pause, so a write a
-  // test left unawaited cannot land after the revert.
-  const quiesce = Effect.gen(function*() {
+  // A write a test left unawaited must not land after the revert.
+  const waitForRequests = Effect.gen(function*() {
     const limit = Duration.fromInputUnsafe(yield* QuiesceTimeout)
     const busy = () => chains.flatMap((chain) => chain.handle.transport.inFlight().map((m) => `${chain.name}: ${m}`))
     yield* Effect.sync(busy).pipe(
@@ -161,18 +168,13 @@ export const makeStore = Effect.fnUntraced(function*(params: {
           )
       })
     )
-    const scope = yield* Scope.make()
-    for (const participant of yield* registry.participants) {
-      if (participant.quiesce !== undefined) yield* participant.quiesce.pipe(Effect.provideService(Scope.Scope, scope))
-    }
-    return scope
   })
 
   const revertUnlocked = Effect.fnUntraced(function*(snapshot: SnapshotValue) {
     const entry = entries.get(snapshot.id)
     if (entry === undefined || snapshot.generation !== generation) return yield* notFound(devnet, snapshot.id)
-    const paused = yield* quiesce
-    const participants = (yield* registry.participants).filter((p) => entry.tokens.has(p.identifier)).reverse()
+    yield* waitForRequests
+    const participants = (yield* pauseParticipants).filter((p) => entry.tokens.has(p.identifier)).reverse()
     yield* Effect.forEach(
       participants,
       (participant) =>
@@ -180,13 +182,13 @@ export const makeStore = Effect.fnUntraced(function*(params: {
           Effect.tapError(() => Effect.sync(() => dirty.add(participant.identifier)))
         ),
       { discard: true }
-    ).pipe(Effect.ensuring(Scope.close(paused, Exit.void)))
+    )
     const position = order.indexOf(snapshot.id)
     for (const dropped of order.splice(position + 1)) {
       entries.delete(dropped)
     }
     reverts++
-  })
+  }, Effect.scoped)
 
   const dumpBaseline = Effect.forEach(chains, (chain) =>
     request(chain.handle.client, "anvil_dumpState").pipe(
@@ -195,7 +197,7 @@ export const makeStore = Effect.fnUntraced(function*(params: {
 
   const establishUnlocked = Effect.gen(function*() {
     yield* dumpBaseline
-    baseline = yield* takeUnlocked()
+    baseline = yield* takeUnlocked(undefined)
   })
 
   // Rung 4: every chain back to its baseline dump in place, then a new baseline.
@@ -223,7 +225,7 @@ export const makeStore = Effect.fnUntraced(function*(params: {
     forget()
     dirty.clear()
     reloads++
-    baseline = yield* takeUnlocked()
+    baseline = yield* takeUnlocked(undefined)
   }).pipe(Effect.withSpan("Snapshot.reload"))
 
   return {

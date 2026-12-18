@@ -46,6 +46,11 @@ const deniedCode = -32000
 const denied = (policy: string, why: string) =>
   new BundlerRpcError({ code: deniedCode, message: `paymaster: policy "${policy}" ${why}`, data: { policy } })
 
+const quotaError = (policy: Policy, counts: State["counts"]) =>
+  policy.maxOps !== undefined && (counts.get(policy.id) ?? 0) >= policy.maxOps
+    ? denied(policy.id, `sponsored its ${policy.maxOps} operations`)
+    : undefined
+
 /** @internal */
 export const defaultPolicies: ReadonlyArray<Policy> = [{ id: "devnet", sponsor: "always" }]
 
@@ -63,9 +68,8 @@ export const make = Effect.fnUntraced(function*(initial: ReadonlyArray<Policy>, 
       if (policy.senders !== undefined && !policy.senders.some((address) => address.toLowerCase() === sender)) {
         return yield* denied(policy.id, `does not sponsor ${request.userOperation.sender}`)
       }
-      if (policy.maxOps !== undefined && (counts.get(policy.id) ?? 0) >= policy.maxOps) {
-        return yield* denied(policy.id, `sponsored its ${policy.maxOps} operations`)
-      }
+      const error = quotaError(policy, counts)
+      if (error !== undefined) return yield* error
       const sponsor = policy.sponsor
       const yes = sponsor === "always" ? true : sponsor === "never" ? false : yield* Effect.tryPromise({
         try: async () => sponsor(request),
@@ -95,12 +99,16 @@ export const make = Effect.fnUntraced(function*(initial: ReadonlyArray<Policy>, 
         (policy) => Effect.match(verdict(policy, request, counts), { onFailure: () => false, onSuccess: () => true })
       )
     }),
-    /** Counts a sponsored operation against its policy. */
-    record: (policyId: string) =>
-      Ref.update(state, ({ counts, policies }) => ({
-        policies,
-        counts: new Map(counts).set(policyId, (counts.get(policyId) ?? 0) + 1)
-      })),
+    // Another request may have used the last slot while this one was signing.
+    record: Effect.fnUntraced(function*(policy: Policy) {
+      const error = yield* Ref.modify(state, (current): [BundlerRpcError | undefined, State] => {
+        const error = quotaError(policy, current.counts)
+        if (error !== undefined) return [error, current]
+        const counts = new Map(current.counts).set(policy.id, (current.counts.get(policy.id) ?? 0) + 1)
+        return [undefined, { ...current, counts }]
+      })
+      if (error !== undefined) return yield* error
+    }),
     /** Replaces the policy with the same id, or adds it. */
     set: (policy: Policy) =>
       Ref.update(state, ({ counts, policies }) => ({

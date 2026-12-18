@@ -20,6 +20,7 @@ import type { TransportHandle } from "../transport.ts"
 export type ImpersonatedAccount = JsonRpcAccount & AsyncDisposable & { readonly stop: () => Promise<void> }
 
 const counters = new WeakMap<object, Map<string, number>>()
+const starts = new WeakMap<Map<string, number>, Map<string, Promise<void>>>()
 
 // Per node: the devnet transport's handle when there is one, else the transport itself.
 const countersOf = (client: Client): Map<string, number> => {
@@ -60,20 +61,42 @@ export async function impersonate(
 ): Promise<ImpersonatedAccount> {
   const key = parameters.address.toLowerCase()
   const active = countersOf(client)
+  let sessions = starts.get(active)
+  if (sessions === undefined) {
+    sessions = new Map()
+    starts.set(active, sessions)
+  }
+  // Overlapping acquisitions must all wait for the node before any caller can use the address.
   const count = active.get(key) ?? 0
-  if (count === 0) await request(client, "anvil_impersonateAccount", [parameters.address])
+  let started = sessions.get(key)
+  if (count === 0 || started === undefined) {
+    started = request<void>(client, "anvil_impersonateAccount", [parameters.address])
+    sessions.set(key, started)
+  }
   active.set(key, count + 1)
+  try {
+    await started
+  } catch (error) {
+    if (sessions.get(key) === started) {
+      sessions.delete(key)
+      active.delete(key)
+    }
+    throw error
+  }
 
   let stopped = false
   const stop = async () => {
     if (stopped) return
     stopped = true
-    const remaining = (active.get(key) ?? 1) - 1
+    // A reset can clear the node and start a new impersonation before an old handle is disposed.
+    if (sessions.get(key) !== started) return
+    const remaining = (active.get(key) ?? 0) - 1
     if (remaining > 0) {
       active.set(key, remaining)
       return
     }
-    active.delete(key)
+    sessions.delete(key)
+    if (!active.delete(key)) return
     await request(client, "anvil_stopImpersonatingAccount", [parameters.address])
   }
   return { address: parameters.address, type: "json-rpc", stop, [Symbol.asyncDispose]: stop }

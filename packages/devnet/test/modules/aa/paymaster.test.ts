@@ -27,7 +27,7 @@ import { mockErc20 } from "devnet/modules/internal/tokens/bytecode"
 import { tokens } from "devnet/modules/tokens"
 
 import { anvilServices } from "../../anvil.test-utils.ts"
-import { simpleAccount } from "../../effect/bundler/bundler.test-utils.ts"
+import { simpleAccount, testAccountOperation } from "../../effect/bundler/bundler.test-utils.ts"
 
 // Where the tokens module's USDC lands: its CREATE2 address, which only its module name, label and init code decide.
 const usdc = getContractAddress({
@@ -212,6 +212,29 @@ describe("aa paymaster", () => {
           assert.include(String(second?.message), "once")
           assert.isUndefined(again)
         }))
+
+      it.effect("enforces maxOps across concurrent signatures", () =>
+        isolated((l1) =>
+          l1.use(async () => {
+            const paymaster = l1.aa.paymaster!.client()
+            const sender = ownerOf().address
+            const sign = (nonce: bigint) =>
+              failureOf(paymaster.getPaymasterData({
+                ...testAccountOperation(sender, "0x", { nonce }),
+                entryPointAddress: entryPointAddresses["0.7"],
+                chainId: l1.chainId,
+                context: { sponsorshipPolicyId: "once" }
+              }))
+            const results = await Promise.all([sign(BigInt(0)), sign(BigInt(1))])
+            const failures = results.filter((error) => error !== undefined)
+
+            assert.lengthOf(failures, 1)
+            const denied = failures[0]!.walk((cause) =>
+              (cause as { data?: { policy?: string } }).data?.policy === "once"
+            ) as { code?: number } | null
+            assert.strictEqual(denied?.code, -32000)
+          })
+        ))
 
       it.effect("forgets a test's setPolicy when the devnet reverts", () =>
         Effect.gen(function*() {

@@ -161,8 +161,8 @@ interface AaBundler {
 - `reputation`: The bundler's ERC-7562 reputation of the entities it saw, per EntryPoint (the first served by default).
 - `client`: A viem bundler client on the chain's client and `transport`, polling every 50 ms. With `sponsor`, the mock
   paymaster pays: `true` under the first policy, `{ policy }` under a named one, `{ token }` in an ERC-20 token.
-  With `bundleOnReceipt`, the first receipt request for an operation flushes the bundler first, so `manual` and
-  `auto` bundling land as `immediate` does for code that sends and then waits.
+  With `bundleOnReceipt`, a missing receipt triggers a flush and another lookup. Reading a mined receipt
+  leaves queued operations alone, even when the client is reused across snapshots.
 
 ### AaBundlerPromise
 

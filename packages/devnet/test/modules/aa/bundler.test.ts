@@ -83,6 +83,44 @@ describe("aa bundler", () => {
           Local
         ))
 
+      it.effect("bundles on receipt after replay without flushing other ops on repeated reads", () =>
+        Snapshot.isolated(
+          Effect.gen(function*() {
+            const app = yield* Devnet.chain(Local, "app")
+            const bundler = app.aa.bundler!
+            const client = bundler.client({ bundleOnReceipt: true })
+            const sender = yield* app.use((client) => deployTestAccount(client))
+            const send = (nonce: bigint) =>
+              app.use(() =>
+                client.request({
+                  method: "eth_sendUserOperation",
+                  params: [
+                    formatUserOperationRequest(
+                      testAccountOperation(sender, testAccountCalls.emitMarker(nonce), { nonce })
+                    ),
+                    entryPointAddresses["0.7"]
+                  ]
+                })
+              )
+            const snapshot = yield* Snapshot.take(Local)
+            const hash = yield* send(BigInt(0))
+            const queued = yield* Snapshot.take(Local)
+            const receipt = app.use(() => client.getUserOperationReceipt({ hash }))
+            assert.isTrue((yield* receipt).success)
+
+            yield* Snapshot.revert(Local, queued)
+            assert.isTrue((yield* receipt).success)
+            yield* send(BigInt(1))
+            assert.isTrue((yield* receipt).success)
+            assert.lengthOf(yield* bundler.dumpMempool(), 1)
+
+            yield* Snapshot.revert(Local, snapshot)
+            assert.strictEqual(yield* send(BigInt(0)), hash)
+            assert.isTrue((yield* receipt).success)
+          }),
+          Local
+        ))
+
       it.effect("restores the bundler's mempool with the devnet's snapshots", () =>
         Effect.gen(function*() {
           const app = yield* Devnet.chain(Local, "app")
