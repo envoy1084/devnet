@@ -8,7 +8,7 @@ import { extractSnippets, mapDiagnostics, moduleSource, type Snippet, snippetPat
 // One folder per run, so runs at the same time never share files. It sits inside the devnet package so imports
 // resolve as in a consumer project: the package's own dependencies (viem, effect) first, then the workspace root's.
 const workspace = `packages/devnet/tmp/docs-snippets/run-${process.pid}`
-const defaults = ["docs", "packages/devnet/README.md"]
+const defaults = ["docs", "skills", "packages/devnet/README.md"]
 // Generated pages show signatures (`declare …`), not programs.
 const skipped = (file: string) => file.startsWith("docs/reference/")
 
