@@ -1,31 +1,51 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, beforeAll, describe, it } from "@effect/vitest"
 
-import { runFixture } from "./fixtures.test-utils.ts"
+import { type FixtureRun, runFixture } from "./fixtures.test-utils.ts"
 
 describe("devnetTest fixtures", () => {
-  it("isolates tests, funds an account per test, refuses concurrency and gives isolated files their own devnet", async () => {
-    const { records, tests } = await runFixture("isolation")
-    const byTest = (name: string) => records.find((record) => record.test === name)!
-    const state = (name: string) => tests.find((test) => test.name === name)
+  describe("isolation fixture", () => {
+    let run: FixtureRun
+    const byTest = (name: string) => run.records.find((record) => record.test === name)!
+    const state = (name: string) => run.tests.find((test) => test.name === name)
 
-    assert.strictEqual(state("writes")?.state, "pass")
-    assert.strictEqual(state("reads")?.state, "pass")
-    assert.strictEqual(byTest("reads").holder, "0")
-    assert.notStrictEqual(byTest("writes").account, byTest("reads").account)
-    assert.strictEqual(byTest("writes").funded, "100000000000000000000")
-    assert.strictEqual(byTest("writes").block, "0")
+    // Run the three files together so they exercise the same slot, including teardown between files.
+    beforeAll(async () => {
+      run = await runFixture("isolation")
+      assert.deepStrictEqual(run.unhandled, [])
+    })
 
-    const concurrent = [state("concurrent one"), state("concurrent two")]
-    assert.isTrue(concurrent.every((test) => test?.state === "fail"))
-    assert.include(concurrent[0]!.errors[0], "one at a time")
+    it("isolates tests and funds a different signer for each one", () => {
+      assert.strictEqual(state("writes")?.state, "pass")
+      assert.strictEqual(state("reads")?.state, "pass")
+      assert.strictEqual(byTest("reads").holder, "0")
+      assert.notStrictEqual(byTest("writes").account, byTest("reads").account)
+      assert.strictEqual(byTest("writes").funded, "100000000000000000000")
+      assert.strictEqual(byTest("writes").block, "0")
+    })
 
-    assert.strictEqual(state("nests isolate and reset inside a slot")?.state, "pass")
-    assert.deepInclude(byTest("nested"), { afterInner: "0", afterReset: "0" })
-    assert.strictEqual(state("snapshots and reverts one chain inside a slot")?.state, "pass")
-    assert.strictEqual(byTest("chain").reverted, "0")
-    assert.strictEqual(byTest("none").kept, "7")
-    assert.strictEqual(state("gets a devnet of its own")?.state, "pass")
-    assert.notStrictEqual(byTest("private").rpcUrl, byTest("private").slotUrl)
+    it("refuses concurrent tests on the same slot", () => {
+      const concurrent = [state("concurrent one"), state("concurrent two")]
+      assert.isTrue(concurrent.every((test) => test?.state === "fail"))
+      assert.include(concurrent[0]!.errors[0], "one at a time")
+    })
+
+    it("restores nested snapshots and resets within a slot", () => {
+      assert.strictEqual(state("nests isolate and reset inside a slot")?.state, "pass")
+      assert.deepInclude(byTest("nested"), { afterInner: "0", afterReset: "0" })
+      assert.strictEqual(state("snapshots and reverts one chain inside a slot")?.state, "pass")
+      assert.strictEqual(byTest("chain").reverted, "0")
+    })
+
+    it("keeps writes when isolation is disabled", () => {
+      assert.strictEqual(state("keeps a write")?.state, "pass")
+      assert.strictEqual(state("sees it in the next test")?.state, "pass")
+      assert.strictEqual(byTest("none").kept, "7")
+    })
+
+    it("gives an isolated file its own devnet", () => {
+      assert.strictEqual(state("gets a devnet of its own")?.state, "pass")
+      assert.notStrictEqual(byTest("private").rpcUrl, byTest("private").slotUrl)
+    })
   })
 
   it("starts a devnet in each worker when there is no plugin", async () => {
