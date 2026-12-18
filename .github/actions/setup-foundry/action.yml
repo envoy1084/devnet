@@ -1,0 +1,48 @@
+name: Set up Foundry
+description: Install the pinned Foundry toolchain with up to two retries
+
+inputs:
+  version:
+    description: Foundry release to install
+    default: v1.10.1
+  cache:
+    description: Cache Foundry data between runs
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    # The installer downloads foundryup separately and can lose its connection to GitHub.
+    - name: Install Foundry
+      id: first
+      uses: foundry-rs/foundry-toolchain@v1
+      with:
+        version: ${{ inputs.version }}
+        cache: ${{ inputs.cache }}
+      continue-on-error: true
+
+    - name: Wait before retrying Foundry
+      if: steps.first.outcome == 'failure'
+      shell: bash
+      run: sleep 5
+
+    - name: Retry Foundry installation
+      id: second
+      if: steps.first.outcome == 'failure'
+      uses: foundry-rs/foundry-toolchain@v1
+      with:
+        version: ${{ inputs.version }}
+        cache: ${{ inputs.cache }}
+      continue-on-error: true
+
+    - name: Wait before the final attempt
+      if: steps.second.outcome == 'failure'
+      shell: bash
+      run: sleep 15
+
+    - name: Install Foundry (final attempt)
+      if: steps.second.outcome == 'failure'
+      uses: foundry-rs/foundry-toolchain@v1
+      with:
+        version: ${{ inputs.version }}
+        cache: ${{ inputs.cache }}

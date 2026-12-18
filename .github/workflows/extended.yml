@@ -36,9 +36,7 @@ jobs:
           printf '\noverrides:\n  viem: %s\n' "$floor" >> pnpm-workspace.yaml
           pnpm install --no-frozen-lockfile
           pnpm why viem | grep -F "viem@$floor"
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
+      - uses: ./.github/actions/setup-foundry
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm test:processes
@@ -75,9 +73,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: pnpm
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
+      - uses: ./.github/actions/setup-foundry
       # The pinned Rundler download, verified by sha256 when it is fetched.
       - uses: actions/cache@v6
         with:
@@ -96,9 +92,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: pnpm
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
+      - uses: ./.github/actions/setup-foundry
       # setup-uv publishes no major tag after v7.
       - uses: astral-sh/setup-uv@v10.4.1
       # The pinned suite with its Python environment, the spec's openrpc.json and solc, by suite commit.
@@ -119,9 +113,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: pnpm
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
+      - uses: ./.github/actions/setup-foundry
       # Every image by digest, listed from the sources so the list cannot drift: no test waits on a registry.
       - name: Pre-pull pinned images
         run: node scripts/bin.ts docker-images | xargs -n 1 docker pull --quiet
@@ -138,9 +130,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: pnpm
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
+      - uses: ./.github/actions/setup-foundry
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:playwright
       - uses: actions/upload-artifact@v7
@@ -161,9 +151,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: pnpm
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
+      - uses: ./.github/actions/setup-foundry
       # The Vitest fixture suite twice at once, every test 20 times in shuffled order: any failure is a bug.
       - run: pnpm stress
 
@@ -178,9 +166,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: pnpm
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
+      - uses: ./.github/actions/setup-foundry
       - run: pnpm exec playwright install --with-deps chromium
       # The CLI example runs the built `devnet` binary.
       - run: pnpm build
@@ -197,9 +183,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: pnpm
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.10.1
+      - uses: ./.github/actions/setup-foundry
       # Fails when a p50 is over its budget (packages/devnet/bench/budgets.json) times the tolerance.
       - run: node scripts/bin.ts bench --check --report tmp/bench.json
       - uses: actions/upload-artifact@v7
