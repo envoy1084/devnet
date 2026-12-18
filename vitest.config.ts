@@ -38,21 +38,31 @@ const only = (config: ViteUserConfig, include: Array<string>): ViteUserConfig =>
   test: { ...config.test, include }
 })
 
+// Sharing a worker's module graph saves repeated imports. The stray-process check still catches leaked nodes.
+const core = {
+  globalSetup: ["test/setup/strayProcesses.ts"],
+  env: { DEVNET_CACHE: "off" },
+  isolate: false
+}
+
+const processes = {
+  globalSetup: ["test/setup/strayProcesses.ts"],
+  env: { DEVNET_CACHE: "off" },
+  fileParallelism: false,
+  ...timeouts(60_000)
+}
+
 export default defineConfig({
   test: {
     passWithNoTests: true,
     projects: [
       project("scripts", "scripts"),
       project("devnet", "packages/devnet", {
-        // Setup modules write no cache unless a test asks for one (with its own directory).
         test: {
-          globalSetup: ["test/setup/strayProcesses.ts"],
-          env: { DEVNET_CACHE: "off" },
-          // Files share a worker's module graph (about 20% faster): no test mocks modules or stubs globals, and
-          // module state in src is keyed by handle; a devnet a file leaks is still caught by the stray-process check.
-          isolate: false,
+          ...core,
           exclude: [
             ...exclude,
+            "test/effect/bundler/**",
             "test/vitest/**",
             "test/cli/**",
             "test/alto/**",
@@ -62,20 +72,10 @@ export default defineConfig({
           ]
         }
       }),
-      // Tests that spawn whole processes: Vitest projects (each with its own workers and anvils) and the CLI (a Node
-      // process per command). One file at a time, in a stage of their own (`pnpm test:processes`), so they never
-      // compete with the rest of the suite for cores: on a 4-core CI runner that contention cost them their timeouts.
-      only(
-        project("devnet-processes", "packages/devnet", {
-          test: {
-            globalSetup: ["test/setup/strayProcesses.ts"],
-            env: { DEVNET_CACHE: "off" },
-            fileParallelism: false,
-            ...timeouts(60_000)
-          }
-        }),
-        ["test/vitest/**/*.test.ts", "test/cli/**/*.test.ts"]
-      ),
+      only(project("dev-bundler", "packages/devnet", { test: core }), ["test/effect/bundler/**/*.test.{ts,tsx}"]),
+      // Each file starts whole Vitest projects or CLI processes. Keep one file at a time on each runner.
+      only(project("devnet-processes", "packages/devnet", { test: processes }), ["test/vitest/**/*.test.ts"]),
+      only(project("devnet-cli", "packages/devnet", { test: processes }), ["test/cli/**/*.test.ts"]),
       // Alto and Rundler: real bundler processes, CPU-heavy in safe mode. Rundler is downloaded once before the tests.
       only(
         project("bundlers", "packages/devnet", {

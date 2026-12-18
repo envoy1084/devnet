@@ -30,15 +30,31 @@ runs:
       if: inputs.node-version == ''
       with:
         node-version-file: .node-version
-        cache: ${{ inputs.cache }}
         package-manager-cache: false
 
     - uses: actions/setup-node@v7
       if: inputs.node-version != ''
       with:
         node-version: ${{ inputs.node-version }}
-        cache: ${{ inputs.cache }}
         package-manager-cache: false
+
+    # Only cache the content-addressed store. Every runner still checks the frozen lockfile.
+    - name: Locate the pnpm store
+      if: inputs.cache == 'pnpm'
+      id: store
+      shell: bash
+      env:
+        INPUTS_HASH: ${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', 'patches/**') }}
+      run: |
+        echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+        echo "key=pnpm-$RUNNER_OS-$RUNNER_ARCH-$(node --version)-$(pnpm --version)-$INPUTS_HASH" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache/restore@v6
+      if: inputs.cache == 'pnpm'
+      id: dependencies
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: ${{ steps.store.outputs.key }}
 
     - name: Install dependencies
       shell: bash
@@ -50,3 +66,10 @@ runs:
           install_args+=(--ignore-scripts)
         fi
         pnpm install "${install_args[@]}"
+
+    # One writer per lockfile. PRs and merge groups can only restore main's store.
+    - uses: actions/cache/save@v6
+      if: inputs.cache == 'pnpm' && github.ref == 'refs/heads/main' && github.job == 'static' && steps.dependencies.outputs.cache-hit != 'true'
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: ${{ steps.store.outputs.key }}
