@@ -40,18 +40,21 @@ Run everything CI runs before opening a pull request:
 pnpm check
 ```
 
-| Command           | What it does                                    |
-| ----------------- | ----------------------------------------------- |
-| `pnpm format`     | Format with dprint                              |
-| `pnpm lint:fix`   | Apply oxlint's automatic fixes                  |
-| `pnpm typecheck`  | Type-check with the Effect language service     |
-| `pnpm test`       | Run the tests once (`pnpm test:watch` to watch) |
-| `pnpm build`      | Build every package                             |
-| `pnpm test:types` | Run the type tests                              |
-| `pnpm test:docs`  | Run the examples in the TSDoc                   |
-| `pnpm docs:check` | Check the TSDoc                                 |
-| `pnpm codegen`    | Regenerate the barrel exports in `index.ts`     |
-| `pnpm pack:check` | Check the packed packages with publint and attw |
+| Command               | What it does                                                     |
+| --------------------- | ---------------------------------------------------------------- |
+| `pnpm format`         | Format with dprint                                               |
+| `pnpm lint:fix`       | Apply oxlint's automatic fixes                                   |
+| `pnpm typecheck`      | Type-check with the Effect language service                      |
+| `pnpm test`           | Run the tests once (`pnpm test:watch` to watch)                  |
+| `pnpm build`          | Build every package                                              |
+| `pnpm test:types`     | Run the type tests                                               |
+| `pnpm test:docs`      | Run the examples in the TSDoc                                    |
+| `pnpm ai-docgen`      | Generate `LLMS.md` from the [guide sources](./ai-docs/README.md) |
+| `pnpm docs:reference` | Generate the API reference from TSDoc                            |
+| `pnpm docs:snippets`  | Type-check examples in the guides and package README             |
+| `pnpm docs:check`     | Check the TSDoc                                                  |
+| `pnpm codegen`        | Regenerate the barrel exports in `index.ts`                      |
+| `pnpm pack:check`     | Check the packed packages with publint and attw                  |
 
 The Git hooks format and lint staged files on commit, check the commit message, and run lint, type
 checking and tests before a push.

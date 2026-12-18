@@ -7,7 +7,7 @@ import type { Model } from "../reference/model.ts"
 import { Tools } from "../services/Tools.ts"
 
 const modelFile = ".data/jsdocs.json"
-const output = "docs/reference"
+const output = "ai-docs/reference"
 
 /** What differs between the generated reference and the files on disk, one line per file. */
 export const referenceProblems = (generated: ReadonlyMap<string, string>, current: ReadonlyMap<string, string>) =>
@@ -97,7 +97,7 @@ const format = Effect.fnUntraced(function*(root: string, files: ReadonlyMap<stri
   return yield* readMarkdown(scratch)
 }, Effect.scoped)
 
-/** Generates the reference from a fresh TSDoc model: Markdown by path relative to `docs/reference`, formatted. */
+/** Generates the reference from a fresh TSDoc model: Markdown by path relative to `ai-docs/reference`, formatted. */
 export const generateReference = Effect.fnUntraced(function*(root: string) {
   const tools = yield* Tools
   yield* tools.run("pnpm", ["exec", "effect-kit-jsdocs"], { cwd: root })
@@ -131,8 +131,8 @@ export const docsReference = Command.make(
   {
     check: Flag.Boolean("check").pipe(
       Flag.withDefault(false),
-      Flag.withDescription("Fail when docs/reference differs from a fresh generation, instead of writing it")
+      Flag.withDescription("Fail when ai-docs/reference differs from a fresh generation, instead of writing it")
     )
   },
   ({ check }) => run({ check })
-).pipe(Command.withDescription("Generate the API reference in docs/reference from the TSDoc model"))
+).pipe(Command.withDescription("Generate the API reference in ai-docs/reference from the TSDoc model"))

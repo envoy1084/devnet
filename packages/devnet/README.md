@@ -20,7 +20,7 @@ console.log(await devnet.op.client.getBalance({ address: "0x00000000000000000000
 
 > [!NOTE]
 > **devnet is pre-1.0.** APIs marked `unstable` or `experimental` in the
-> [reference](https://github.com/envoy1084/devnet/blob/main/docs/reference/README.md) can change in a minor release.
+> [reference](https://github.com/envoy1084/devnet/blob/main/ai-docs/reference/README.md) can change in a minor release.
 
 ## What you get
 
@@ -52,7 +52,7 @@ devnet needs Node 22.19 or later (the examples use `await using`, which needs No
 its one required peer; Effect comes with devnet, so the Promise API needs nothing else. Effect users install `effect`
 themselves within `^4.2.0`, so both share one copy. `vitest`, `@effect/vitest`, `@playwright/test` and
 `permissionless` are optional peers for the features that use them, and Alto needs `@pimlico/alto` installed next to
-devnet. See [Installation](https://github.com/envoy1084/devnet/blob/main/docs/getting-started/installation.md).
+devnet. See [Installation](https://github.com/envoy1084/devnet/blob/main/ai-docs/src/01_devnet/01_installation/index.md).
 
 ## Test with Vitest
 
@@ -88,13 +88,15 @@ test("sends ether", async ({ l1, account }) => {
 ```
 
 Each Vitest worker attaches to its own devnet, and the test above starts from the same state however many times it
-runs. See [Test with Vitest](https://github.com/envoy1084/devnet/blob/main/docs/guides/testing/test-with-vitest.md).
+runs. See [Test with Vitest](https://github.com/envoy1084/devnet/blob/main/ai-docs/src/02_testing/02_test-with-vitest/index.md).
 
 ## Use it with your agent
 
-The repository ships an agent skill that moves a project's chain tests onto devnet: it finds the setup scripts,
-snapshot helpers and sleeps, replaces them, and checks the suite passes in a shuffled order. Install it, then ask your
-agent to move your tests to devnet:
+The npm package includes the [devnet guide](https://github.com/envoy1084/devnet/blob/main/LLMS.md) as both
+`AGENTS.md` and `CLAUDE.md`. Ask your agent to read `node_modules/devnet/AGENTS.md` in the workspace
+that uses devnet. The examples, API reference and TypeScript source are available locally.
+
+You can also install the skill to help your agent set up devnet or migrate an existing suite.
 
 ```sh
 npx skills add envoy1084/devnet
@@ -127,16 +129,15 @@ npx devnet up
 `devnet up` starts the devnet in `devnet.config.ts`, writes `.devnet/manifest.json` and `.devnet/.env` (RPC URLs,
 chain ids, dev accounts, module addresses) once it is ready, and removes both on Ctrl-C. The CLI also builds and checks
 cached chain state for CI, runs a standalone bundler, checks your machine and cleans up after crashed runs. See
-[the command line guides](https://github.com/envoy1084/devnet/blob/main/docs/guides/command-line/run-a-devnet-for-your-app.md).
+[the command line guides](https://github.com/envoy1084/devnet/blob/main/ai-docs/src/09_running/01_run-a-devnet-for-your-app/index.md).
 
 ## Documentation
 
-- [Quickstart](https://github.com/envoy1084/devnet/blob/main/docs/getting-started/quickstart.md): from an empty folder
-  to a tested transfer.
-- [How devnet works](https://github.com/envoy1084/devnet/blob/main/docs/getting-started/how-devnet-works.md)
-- [Guides](https://github.com/envoy1084/devnet/blob/main/docs/README.md): testing, chains and state, contracts, tokens,
+- [Quickstart](https://github.com/envoy1084/devnet/blob/main/ai-docs/src/01_devnet/02_quickstart/index.md) shows how to test the expiry of an oracle price.
+- [How devnet works](https://github.com/envoy1084/devnet/blob/main/ai-docs/src/01_devnet/03_how-devnet-works/index.md)
+- [Guides](https://github.com/envoy1084/devnet/blob/main/LLMS.md): testing, chains and state, contracts, tokens,
   account abstraction, cross-chain messaging, modules, Docker and the command line.
-- [API reference](https://github.com/envoy1084/devnet/blob/main/docs/reference/README.md), generated from the source.
+- [API reference](https://github.com/envoy1084/devnet/blob/main/ai-docs/reference/README.md), generated from the source.
 - [Examples](https://github.com/envoy1084/devnet/tree/main/examples) that CI runs.
 
 ## License

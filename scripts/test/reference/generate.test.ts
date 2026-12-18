@@ -28,6 +28,7 @@ describe("renderReference", () => {
 
   it("groups exports by category in sorted order, and labels a name shared by a type and a value", () => {
     const text = page("effect/Devnet.md")
+    assert.include(text, "[API reference](../README.md) · [Guides](../../README.md) · [Constructors](#constructors)")
     assert.deepStrictEqual(headings(text, 2), [
       "## Constructors",
       "## Errors",
@@ -125,9 +126,9 @@ describe("referenceProblems", () => {
     const generated = new Map([["README.md", "a\n"], ["devnet.md", "b\n"]])
     const current = new Map([["devnet.md", "old\n"], ["gone.md", "c\n"]])
     assert.deepStrictEqual(referenceProblems(generated, current), [
-      "docs/reference/README.md: missing",
-      "docs/reference/devnet.md: stale",
-      "docs/reference/gone.md: not generated"
+      "ai-docs/reference/README.md: missing",
+      "ai-docs/reference/devnet.md: stale",
+      "ai-docs/reference/gone.md: not generated"
     ])
     assert.deepStrictEqual(referenceProblems(generated, generated), [])
   })

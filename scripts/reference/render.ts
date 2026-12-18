@@ -85,6 +85,12 @@ export const renderPage = (page: ModulePage, locate: Locate) => {
     docblock.body || page.summary || "",
     fence(page.importLine),
     status,
+    [
+      `[API reference](${relativeLink(page.path, "README.md")})`,
+      `[Guides](${relativeLink(page.path, "../README.md")})`,
+      ...(page.submodules.length === 0 ? [] : [`[Modules](#${page.submodulesAnchor})`]),
+      ...page.categories.map(({ heading, anchor }) => `[${heading}](#${anchor})`)
+    ].join(" · "),
     ...page.exportsAllFrom.map((moduleName) =>
       `Also exports everything from [\`${moduleName}\`](${relativeLink(page.path, pagePath(moduleName))}).`
     ),

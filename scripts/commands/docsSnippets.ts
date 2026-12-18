@@ -8,9 +8,9 @@ import { extractSnippets, mapDiagnostics, moduleSource, type Snippet, snippetPat
 // One folder per run, so runs at the same time never share files. It sits inside the devnet package so imports
 // resolve as in a consumer project: the package's own dependencies (viem, effect) first, then the workspace root's.
 const workspace = `packages/devnet/tmp/docs-snippets/run-${process.pid}`
-const defaults = ["docs", "skills", "packages/devnet/README.md"]
+const defaults = ["LLMS.md", "ai-docs/README.md", "ai-docs/src", "skills", "packages/devnet/README.md"]
 // Generated pages show signatures (`declare …`), not programs.
-const skipped = (file: string) => file.startsWith("docs/reference/")
+const skipped = (file: string) => file.startsWith("ai-docs/reference/")
 
 // Every Markdown file under the given files and directories, relative to the repository root.
 const markdownFiles = Effect.fnUntraced(function*(paths: ReadonlyArray<string>) {
@@ -24,7 +24,9 @@ const markdownFiles = Effect.fnUntraced(function*(paths: ReadonlyArray<string>) 
       continue
     }
     for (const file of yield* fs.readDirectory(entry, { recursive: true })) {
-      if (file.endsWith(".md")) files.push(path.join(entry, file).split(path.sep).join("/"))
+      if (file.endsWith(".md") && !file.startsWith("node_modules/")) {
+        files.push(path.join(entry, file).split(path.sep).join("/"))
+      }
     }
   }
   return files.filter((file) => !skipped(file)).sort()

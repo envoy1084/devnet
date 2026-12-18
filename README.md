@@ -22,7 +22,7 @@ await devnet.clock.advance("1 day") // every chain moves together
 ```
 
 > [!NOTE]
-> **devnet is pre-1.0.** APIs marked `unstable` or `experimental` in the [reference](./docs/reference/README.md) can
+> **devnet is pre-1.0.** APIs marked `unstable` or `experimental` in the [reference](./ai-docs/reference/README.md) can
 > change in a minor release.
 
 ## Features
@@ -49,14 +49,16 @@ foundryup --install v1.10.1
 pnpm exec devnet doctor
 ```
 
-devnet needs Node 22.19 or later and anvil 1.10.1. Then follow the [Quickstart](./docs/getting-started/quickstart.md):
+devnet needs Node 22.19 or later and anvil 1.10.1. Then follow the [Quickstart](./ai-docs/src/01_devnet/02_quickstart/index.md):
 from an empty folder to a devnet and a passing Vitest test.
 
 ## Use it with your agent
 
-The repository ships an agent skill that moves a project's chain tests onto devnet: it finds the setup scripts,
-snapshot helpers and sleeps, replaces them, and checks the suite passes in a shuffled order. Install it, then ask your
-agent to move your tests to devnet:
+The npm package includes the [devnet guide](./LLMS.md) as both
+`AGENTS.md` and `CLAUDE.md`. Ask your agent to read `node_modules/devnet/AGENTS.md` in the workspace
+that uses devnet. The examples, API reference and TypeScript source are available locally.
+
+You can also install the skill to help your agent set up devnet or migrate an existing suite.
 
 ```sh
 npx skills add envoy1084/devnet
@@ -66,13 +68,13 @@ Or point your agent at [`skills/devnet/SKILL.md`](./skills/devnet/SKILL.md).
 
 ## Documentation
 
-| Section                                                   | For                                                       |
-| --------------------------------------------------------- | --------------------------------------------------------- |
-| [Getting started](./docs/getting-started/installation.md) | Installation, the quickstart and how devnet works         |
-| [Concepts](./docs/README.md#concepts)                     | Isolation, the devnet clock, modules, accounts and errors |
-| [Guides](./docs/README.md#guides)                         | Testing, chains, contracts, account abstraction, the CLI  |
-| [API reference](./docs/reference/README.md)               | Every export, generated from the source                   |
-| [Troubleshooting](./docs/troubleshooting.md)              | Common errors and symptoms, with their fixes              |
+| Section                                                                   | For                                                      |
+| ------------------------------------------------------------------------- | -------------------------------------------------------- |
+| [Getting started](./ai-docs/src/01_devnet/01_installation/index.md)       | Installation, the quickstart and how devnet works        |
+| [Testing](./ai-docs/src/02_testing/LLMS.md)                               | Migration, isolation and runner configuration            |
+| [Guides](./LLMS.md#guides)                                                | Testing, chains, contracts, account abstraction, the CLI |
+| [API reference](./ai-docs/reference/README.md)                            | Every export, generated from the source                  |
+| [Troubleshooting](./ai-docs/src/10_debugging/03_troubleshooting/index.md) | Common errors and symptoms, with their fixes             |
 
 ## Examples
 
@@ -94,7 +96,7 @@ Each example is a standalone project that CI runs.
 | Path                                   | Holds                                                         |
 | -------------------------------------- | ------------------------------------------------------------- |
 | [`packages/devnet`](./packages/devnet) | The published package ([README](./packages/devnet/README.md)) |
-| [`docs`](./docs)                       | Guides, concepts and the generated API reference              |
+| [`ai-docs`](./ai-docs)                 | Guides, concepts and the generated API reference              |
 | [`examples`](./examples)               | Example projects                                              |
 | [`scripts`](./scripts)                 | Repository tooling, one CLI: `node scripts/bin.ts <command>`  |
 

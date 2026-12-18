@@ -10,7 +10,16 @@ describe("cleanWorkspace", () => {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "clean-" })
-      const created = ["tmp/a", "packages/core/dist/index.js", "packages/core/src/index.ts", "apps/web/.data/x.json"]
+      const created = [
+        "packages/devnet/ai-docs/src/index.md",
+        "packages/devnet/AGENTS.md",
+        "packages/devnet/CLAUDE.md",
+        "ai-docs/src/index.md",
+        "tmp/a",
+        "packages/core/dist/index.js",
+        "packages/core/src/index.ts",
+        "apps/web/.data/x.json"
+      ]
       for (const file of created) {
         yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true })
         yield* fs.writeFileString(path.join(root, file), "")
@@ -20,6 +29,10 @@ describe("cleanWorkspace", () => {
       yield* cleanWorkspace(root)
 
       const exists = (file: string) => fs.exists(path.join(root, file))
+      assert.isTrue(yield* exists("ai-docs/src/index.md"))
+      assert.isFalse(yield* exists("packages/devnet/ai-docs"))
+      assert.isFalse(yield* exists("packages/devnet/AGENTS.md"))
+      assert.isFalse(yield* exists("packages/devnet/CLAUDE.md"))
       assert.isFalse(yield* exists("tmp"))
       assert.isFalse(yield* exists("packages/core/dist"))
       assert.isFalse(yield* exists("apps/web/.data"))

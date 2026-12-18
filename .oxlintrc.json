@@ -45,7 +45,7 @@
   "overrides": [
     {
       "files": [
-        "**/{test,typetest,typeperf,bench,scripts,scratchpad}/**",
+        "**/{test,typetest,typeperf,bench,scripts,ai-docs,scratchpad}/**",
         "**/vitest.*.ts"
       ],
       "rules": {

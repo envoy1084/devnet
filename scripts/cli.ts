@@ -1,5 +1,6 @@
 import { Command } from "effect/cli"
 
+import { aiDocs } from "./commands/aiDocs.ts"
 import { anvilFlags } from "./commands/anvilFlags.ts"
 import { bench } from "./commands/bench.ts"
 import { bundlerSpec } from "./commands/bundlerSpec.ts"
@@ -21,6 +22,7 @@ import { typeperf } from "./commands/typeperf.ts"
 export const cli = Command.make("scripts").pipe(
   Command.withDescription("Repository tooling for devnet, run from the repository root"),
   Command.withSubcommands([
+    aiDocs,
     anvilFlags,
     bench,
     bundlerSpec,

@@ -22,6 +22,10 @@ lib-cov/
 *.tgz
 next-env.d.ts
 
+/packages/devnet/AGENTS.md
+/packages/devnet/CLAUDE.md
+/packages/devnet/ai-docs/
+
 # ── Repository tooling output ─────────────────────────────────────────────────
 # jsdocs model, bundle-size reports, local release packs, scratchpad probes.
 .data/

@@ -52,6 +52,12 @@
     "./playwright/index": null
   },
   "files": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "ai-docs/**/*.md",
+    "ai-docs/package.json",
+    "ai-docs/tsconfig.json",
+    "ai-docs/src/**/*.ts",
     "src/**/*.ts",
     "src/**/*.tsx",
     "dist/**/*.js",
@@ -87,7 +93,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps"
+    "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps && cd ../.. && node scripts/bin.ts ai-docgen --pack"
   },
   "dependencies": {
     "@effect/platform-node": "^4.2.1",

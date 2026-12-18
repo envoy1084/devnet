@@ -19,7 +19,7 @@ const locations = (pages: ReadonlyArray<ModulePage>) => {
 }
 
 /**
- * The reference as Markdown files by path relative to `docs/reference/`: `README.md` and one page per module. The
+ * The reference as Markdown files by path relative to `ai-docs/reference/`: `README.md` and one page per module. The
  * output depends only on the model and sources, so the same input renders the same files.
  */
 export const renderReference = (model: Model, sources: Sources): ReadonlyMap<string, string> => {

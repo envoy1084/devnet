@@ -57,7 +57,7 @@ export const snippetPaths = (snippets: ReadonlyArray<Snippet>): ReadonlyArray<st
 const diagnostic = /^(.+?)\((\d+),(\d+)\): (error .*)$/
 
 /**
- * Maps a type checker's diagnostics on generated files back to Markdown lines: `docs/a.md:12:5: error TS2304: …`.
+ * Maps a type checker's diagnostics on generated files back to Markdown lines: `ai-docs/a.md:12:5: error TS2304: …`.
  * Lines that are not diagnostics of a known generated file are kept as they are.
  */
 export const mapDiagnostics = (

@@ -42,7 +42,9 @@ export const renderReadme = (pages: ReadonlyArray<ModulePage>) => {
   })
   return [
     "# API reference",
-    "Generated from the TSDoc in the source; do not edit by hand. Regenerate with `node scripts/bin.ts docs-reference`.",
+    "Look up a module by its import path. Each page includes the exported types and values, with links to the original declaration for re-exports.",
+    "For examples that combine several modules, see the [devnet guides](../README.md).",
+    "This reference is generated from TSDoc. Regenerate with `node scripts/bin.ts docs-reference`.",
     ...sections
   ].join("\n\n") + "\n"
 }

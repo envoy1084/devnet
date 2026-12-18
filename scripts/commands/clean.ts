@@ -10,7 +10,12 @@ export const cleanWorkspace = Effect.fn("clean.cleanWorkspace")(function*(root: 
   const path = yield* Path.Path
   const folders = [root, ...globSync(["packages/*/", "apps/*/"], { cwd: root, absolute: true })]
   const files = globSync("*.tsbuildinfo", { cwd: root, absolute: true })
-  const targets = [...folders.flatMap((folder) => outputs.map((output) => path.join(folder, output))), ...files]
+  const docs = ["ai-docs", "AGENTS.md", "CLAUDE.md"].map((file) => path.join(root, "packages/devnet", file))
+  const targets = [
+    ...docs,
+    ...folders.flatMap((folder) => outputs.map((output) => path.join(folder, output))),
+    ...files
+  ]
   yield* Effect.forEach(targets, (target) => fs.remove(target, { recursive: true, force: true }), { discard: true })
 })
 
