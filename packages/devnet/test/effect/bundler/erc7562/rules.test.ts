@@ -10,8 +10,8 @@ import { privateKeyToAccount } from "viem/accounts"
 
 import { anvilServices } from "../../../anvil.test-utils.ts"
 import { aaContracts, entryPointAddress, signedOperation, simpleAccount } from "../bundler.test-utils.ts"
-import { type Case, cases } from "./cases.ts"
-import { caseName, deployProbes, operationFor } from "./probes.ts"
+import type { Case } from "./cases.ts"
+import { deployProbes, operationFor } from "./probes.ts"
 
 class Local extends Devnet.make("erc7562-rules").add({ l1: Chain.ethereum() }).enable(aaContracts(["l1"])) {}
 class Prague extends Devnet.make("erc7562-prague").add({ l1: Chain.ethereum({ hardfork: "prague" }) }).enable(
@@ -23,38 +23,6 @@ const entryPoint = { entryPoint: entryPoint07Address }
 describe("ERC-7562 rules", () => {
   layer(Layer.provideMerge(Devnet.layer(Local), anvilServices), { timeout: "60 seconds", excludeTestServices: true })(
     (it) => {
-      it.effect(
-        "full validation reports each corpus case's rule first, and nothing for allowed cases",
-        () =>
-          Effect.gen(function*() {
-            const l1 = yield* Devnet.chain(Local, "l1")
-            const probes = yield* deployProbes(l1)
-            const bundler = yield* DevBundler.make({ rpc: l1, validation: "full", bundling: "manual", http: false })
-            // Preparing a case mines transactions, so it runs one case at a time; validation only reads, so the
-            // cases validate at once.
-            const ops = yield* Effect.forEach(
-              cases,
-              (scenario, index) => operationFor(l1, probes, scenario, BigInt(0x20000 + index))
-            )
-            const mismatches = yield* Effect.forEach(cases, (scenario, index) =>
-              Effect.exit(DevBundler.validate(bundler, ops[index]!, entryPoint)).pipe(Effect.map((exit) => {
-                const found = Exit.isFailure(exit) ? "entrypoint" : exit.value.violations[0]?.rule ?? "ok"
-                if (found === scenario.expect) {
-                  return []
-                }
-                const all = Exit.isSuccess(exit)
-                  ? exit.value.violations.map((violation) =>
-                    violation.message
-                  )
-                  : []
-                return [`${caseName(scenario)}: got ${found} ${JSON.stringify(all)}`]
-              })), { concurrency: 8 })
-
-            assert.deepStrictEqual(mismatches.flat(), [])
-          }).pipe(Effect.scoped),
-        { timeout: 180_000 }
-      )
-
       it.effect("v0.6 operations name their factory from initCode", () =>
         Effect.gen(function*() {
           const l1 = yield* Devnet.chain(Local, "l1")

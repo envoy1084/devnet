@@ -1,110 +1,26 @@
 import { assert, describe, layer } from "@effect/vitest"
 import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
-import { structOf } from "devnet/effect/internal/bundler/codec"
 import { entryPoints } from "devnet/effect/internal/bundler/entryPoints"
-import {
-  CollectorFailed,
-  collectorSource,
-  structClient,
-  traceJs,
-  traceStruct
-} from "devnet/effect/internal/bundler/erc7562/collector"
+import { CollectorFailed, collectorSource, traceJs } from "devnet/effect/internal/bundler/erc7562/collector"
 import { validationTrace } from "devnet/effect/internal/bundler/erc7562/trace"
-import { simulationCall, simulationOverride, type StateOverride } from "devnet/effect/internal/bundler/simulation"
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
-import { type Client, concat, type Hex } from "viem"
-import type { UserOperation } from "viem/account-abstraction"
+import { concat, type Hex } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 
 import { anvilServices } from "../../../anvil.test-utils.ts"
 import { aaContracts, signedOperation, simpleAccount, type Version } from "../bundler.test-utils.ts"
-import { type Case, cases } from "./cases.ts"
-import { caseName, deployProbes, operationFor } from "./probes.ts"
+import type { Case } from "./cases.ts"
+import { bothTraces, callOf, overrideOf } from "./collector.test-utils.ts"
+import { deployProbes, operationFor } from "./probes.ts"
 
 class Local extends Devnet.make("erc7562-collector").add({ l1: Chain.ethereum() }).enable(aaContracts(["l1"])) {}
-
-const callOf = (version: Version, op: UserOperation) => {
-  const entryPoint = entryPoints[version]
-  const struct = structOf(op as never, version)
-  return simulationCall(
-    entryPoint,
-    "simulateValidation",
-    entryPoint.simulations === undefined ? [struct] : [[], struct]
-  )
-}
-
-const overrideOf = (client: Client, version: Version, extra: StateOverride = {}) =>
-  Effect.map(simulationOverride(client, entryPoints[version]), (override) => ({ ...override, ...extra }))
-
-// Both collectors over the same validation: the struct logger is the oracle.
-const bothTraces = Effect.fnUntraced(function*(
-  { client, url }: { readonly client: Client; readonly url: string },
-  version: Version,
-  op: UserOperation,
-  extra?: StateOverride
-) {
-  const call = callOf(version, op)
-  const override = yield* overrideOf(client, version, extra)
-  const js = yield* traceJs(client, call, { stateOverride: override })
-  const struct = yield* traceStruct(structClient(url), call, { stateOverride: override })
-  return { js, struct }
-})
-
-const unstaked = cases.filter((scenario) => !scenario.staked)
-// Opcode 0x44 keeps the name anvil gives it.
-const opcodeOf = (action: string) => (action === "PREVRANDAO" ? "DIFFICULTY" : action)
-const banned = (scenario: Case) => scenario.expect === "OP-011" && scenario.action !== "CREATE"
 
 describe("ERC-7562 collector", () => {
   layer(Layer.provideMerge(Devnet.layer(Local), anvilServices), { timeout: "60 seconds", excludeTestServices: true })(
     (it) => {
-      it.effect(
-        "the JS collector matches the struct logger over the corpus, and phases hold each entity's frames",
-        () =>
-          Effect.gen(function*() {
-            const l1 = yield* Devnet.chain(Local, "l1")
-            const probes = yield* deployProbes(l1)
-            // Preparing a case mines transactions, one case at a time; tracing only reads, so cases trace at once.
-            const ops = yield* Effect.forEach(
-              unstaked,
-              (scenario, index) => operationFor(l1, probes, scenario, BigInt(0x10000 + index))
-            )
-            const traces = yield* Effect.forEach(
-              ops,
-              (op) => bothTraces({ client: l1.client, url: l1.rpcUrl }, "0.7", op),
-              { concurrency: 4 }
-            )
-            for (const [index, scenario] of unstaked.entries()) {
-              const { js, struct } = traces[index]!
-              assert.deepStrictEqual(js, struct, caseName(scenario))
-
-              const trace = validationTrace(js, entryPoints["0.7"].address)
-              const expected = scenario.entity === "factory"
-                ? ["factory", "account"]
-                : scenario.entity === "paymaster"
-                ? ["account", "paymaster"]
-                : ["account"]
-              if (scenario.action !== "oog") {
-                assert.deepStrictEqual(trace.phases.map((phase) => phase.entity), expected, caseName(scenario))
-              }
-              if (banned(scenario)) {
-                const counts = trace.phases.map((phase) =>
-                  phase.frames.reduce((sum, frame) => sum + (frame.opcodes[opcodeOf(scenario.action)] ?? 0), 0)
-                )
-                assert.deepStrictEqual(
-                  counts.map((count) => count > 0),
-                  expected.map((entity) => entity === scenario.entity),
-                  caseName(scenario)
-                )
-              }
-            }
-          }).pipe(Effect.scoped),
-        { timeout: 120_000 }
-      )
-
       it.effect.each(["0.6", "0.7", "0.9"] as const satisfies ReadonlyArray<Version>)(
         "matches over a SimpleAccount deployment on EntryPoint v%s",
         (version) =>
