@@ -12,11 +12,12 @@ so each test starts from the same state. Docs: https://github.com/envoy1084/devn
 
 ```sh
 pnpm add -D devnet viem vitest
-foundryup --install v1.10.1
 pnpm exec devnet doctor
 ```
 
-Fix every `fail` row before going on. devnet needs Node 22.19 or later.
+Fix every `fail` row before going on. If the `anvil` row fails, run `foundryup --install v1.10.1` and check again. A
+`warn` row only matters for the feature it names (Rundler, Docker, Playwright browsers). devnet needs Node 22.19 or
+later. Add `.devnet/` to `.gitignore`: devnet keeps its cache and run logs there.
 
 ## 2. Find the glue to replace
 
@@ -68,7 +69,7 @@ test("sends ether", async ({ devnet, l1, account }) => {
 ```
 
 `account` is a fresh key funded with 100 ether for each test. Use it instead of shared dev accounts, so tests never
-share nonces.
+share nonces. `devnet.accounts` are anvil's ten dev accounts, 10,000 ether each at the start of every test.
 
 ## 5. Replace the glue
 
@@ -77,12 +78,13 @@ share nonces.
 | A script that starts and kills anvil                        | The plugin; `pnpm exec devnet sweep` cleans up after crashes                                                |
 | `evm_snapshot` / `evm_revert`, `loadFixture`, reset helpers | Nothing: every test is reverted for you                                                                     |
 | `sleep`, polling, retries after a transaction               | `l1.send(...)`, which returns the receipt                                                                   |
-| `evm_increaseTime`, `time.increase`                         | `await devnet.clock.advance("1 day")` (moves every chain together)                                          |
+| `evm_increaseTime` + `evm_mine`, `time.increase`            | `await devnet.clock.advance("1 day")`: mines one block on every chain at the new time                       |
 | `anvil_setBalance`, impersonation helpers                   | `l1.setBalance`, `l1.fund`, `await using signer = await l1.impersonate({ address })`                        |
 | Deploy scripts                                              | `l1.deploy({ artifact, args })` with `loadFoundryArtifact` or `loadHardhatArtifact` from `devnet/artifacts` |
 | `expect(...).rejects` on reverts                            | `revertWith(l1.client, call, "reason")` from `devnet/assert`                                                |
 
-Delete the old setup files once nothing imports them. Do not add sleeps, retries or longer timeouts to make a test pass:
+Delete the old setup files once nothing imports them, and point the `test` script in `package.json` at
+`vitest run`. Do not add sleeps, retries or longer timeouts to make a test pass:
 on devnet a failing test is a real failure.
 
 ## 6. Prove it
@@ -95,8 +97,9 @@ pnpm exec vitest run --sequence.shuffle
 Both runs must pass with the same results. A test that passes alone and fails in the suite still depends on another
 test: find the state it reads that it did not write.
 
-When a test fails, devnet prints where its report is (`.devnet/vitest/reports/...`): the chain's logs and the RPC
-calls since the test began. Read it before changing code.
+When a test fails, devnet adds a report to it in Vitest's output: the chain's logs and the RPC calls since the test
+began. A test that times out gets the report as a file, and devnet prints its path. A run that did not pass keeps its
+logs in `.devnet/vitest/`. Read the report before changing code.
 
 ## More
 
