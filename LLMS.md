@@ -22,7 +22,7 @@ it started. The examples that use `await using` require Node 24 or later.
 - **[Working with chains](./ai-docs/src/03_chains/LLMS.md)** Selecting a chain, forking a network, saving state and controlling block timestamps.
 - **[Accounts and tokens](./ai-docs/src/04_accounts/LLMS.md)** Preparing balances, managing allowances and working with price feeds.
 - **[Interacting with contracts](./ai-docs/src/05_contracts/LLMS.md)** Deploying artifacts, asserting on calls and understanding a revert.
-- **[Account abstraction](./ai-docs/src/06_account-abstraction/LLMS.md)** Sending ERC-4337 operations, sponsoring gas, checking validation and changing bundlers.
+- **[Account abstraction](./ai-docs/src/06_account-abstraction/LLMS.md)** Use the dev bundler for integration tests. Check sponsorship and ERC-7562 validation, or compare Alto and Rundler.
 - **[Cross-chain messaging](./ai-docs/src/07_cross-chain/LLMS.md)** Relaying OP Stack deposits and withdrawals, Superchain interop and Arbitrum messages.
 - **[Extending a devnet](./ai-docs/src/08_modules/LLMS.md)** Sharing a deployment, starting a service and caching module state.
 - **[Running a devnet](./ai-docs/src/09_running/LLMS.md)** Connecting an app, running services in Docker and checking state in CI.

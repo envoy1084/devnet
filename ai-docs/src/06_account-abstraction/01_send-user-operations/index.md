@@ -1,7 +1,9 @@
 # Working with ERC-4337 accounts
 
-Use the `aa` module to test an ERC-4337 account against a local EntryPoint. By default the bundler runs in the
-same process as devnet.
+Start with the dev bundler. Leave `bundler` out of the `aa` configuration to use it. In the default mode the
+bundler includes the operation before `eth_sendUserOperation` returns. If your application needs to display
+a pending operation, [switch to manual bundling](#choose-when-operations-are-bundled) and call `flush()`
+after checking the pending state.
 
 Use `sendUserOperation` when your test needs the result of a call. If the application already creates a viem
 bundler client, point it at the local bundler and keep the application's submission and receipt handling.

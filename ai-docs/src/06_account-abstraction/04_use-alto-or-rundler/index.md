@@ -1,11 +1,12 @@
 # Using Alto and Rundler
 
-You can run the same account tests against Alto or Rundler by changing the bundler in the declaration. This is
-useful when the application depends on how a particular bundler estimates gas or admits operations to its
-mempool.
+Keep the main integration suite on the [dev bundler](../01_send-user-operations/index.md). It uses chain time
+for validity windows and restores its mempool and receipts with each snapshot. You can replay a signed operation
+after a revert without waiting for a separate process to resync.
 
-Keep the EntryPoint, account implementation and calls fixed when comparing results. Record the bundler version
-along with the rejected operation.
+Use Alto or Rundler for a compatibility test. For example, if your production bundler refuses to deploy an
+account, run just that test with the same bundler and version. Keep the EntryPoint, account implementation
+and calls fixed so that you can compare the estimates and validation errors.
 
 ## Before you start
 
@@ -18,9 +19,6 @@ along with the rejected operation.
   another system, build Rundler 0.11 and set `DEVNET_RUNDLER_BINARY`, or run it in Docker.
 
 ## Choose the bundler
-
-Start with the same user operation on the dev bundler. If an external bundler refuses it, compare the validation
-result and the gas estimate before changing the account.
 
 Pass [`alto()`](../../../reference/modules/aa.md#alto) or [`rundler()`](../../../reference/modules/aa.md#rundler) as
 the module's `bundler`:
@@ -130,9 +128,10 @@ process, a Vitest worker or a client of your own.
 | After a revert   | Its mempool reverts with the chains | Reset (default) or restart    | Clear (default) or restart               |
 | `validate`       | Yes                                 | `Unsupported`                 | `Unsupported`                            |
 
-On a corpus of 224 ERC-7562 rule cases, Alto 0.0.21 in safe mode agrees with the dev bundler's full validation
-except in eight documented cases, each on Alto's side or its error code. For example, Alto exempts staked
-entities from the opcode bans, and its banned opcodes predate `BLOBHASH` and `BLOBBASEFEE`.
+For a test of a validation rule, use the dev bundler with [full validation](../03_validate-user-operations-with-erc-7562/index.md).
+Different implementations can disagree. For example, Alto 0.0.21 exempts staked entities from some opcode bans.
+The [comparison tests](https://github.com/envoy1084/devnet/blob/main/packages/devnet/test/conformance/divergences.ts)
+list the cases and the rule behind each difference.
 
 ## Known limits
 

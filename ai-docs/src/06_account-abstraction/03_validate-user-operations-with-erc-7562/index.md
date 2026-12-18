@@ -158,10 +158,16 @@ Reputation runs on chain time: `opsSeen` and `opsIncluded` decay by 23/24 for ev
 | `reputation`        | `true`     | `false` keeps every entity `ok`                                                           |
 | `limits`            | ERC values | ERC-7562's reputation and mempool constants                                               |
 
-[`DevBundler.specTestProfile`](../../../reference/effect/DevBundler.md#spectestprofile) holds the settings
-eth-infinitism's bundler-spec-tests expect: full validation, `manual` bundling and a 2-second unstake delay. All
-473
-spec tests that run pass against the dev bundler on anvil, with EntryPoint v0.8.
+## Bundler conformance
+
+devnet tests the dev bundler against the [ERC-4337 bundler specification suite](https://github.com/eth-infinitism/bundler-spec-tests/tree/17bd608d96bc4676a5fdb9fda1a5d9dfaac0a38e)
+on Anvil with EntryPoint v0.8. The [spec test profile](../../../reference/effect/DevBundler.md#spectestprofile)
+uses full validation, manual bundling and a two-second minimum unstake delay. With this profile the dev bundler
+passed all 473 tests that ran at the pinned revision. The upstream suite skipped 13 tests.
+
+Use this profile to reproduce a spec test. For an application test that needs ERC-7562 checks, set
+`validation: "full"` and keep the normal staking and bundling settings. See [the limits of full validation](#what-it-does-not-check)
+when deciding which checks to run against a production bundler.
 
 ## Common errors
 
