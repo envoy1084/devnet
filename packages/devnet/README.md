@@ -90,6 +90,18 @@ test("sends ether", async ({ l1, account }) => {
 Each Vitest worker attaches to its own devnet, and the test above starts from the same state however many times it
 runs. See [Test with Vitest](https://github.com/envoy1084/devnet/blob/main/docs/guides/testing/test-with-vitest.md).
 
+## Use it with your agent
+
+The repository ships an agent skill that moves a project's chain tests onto devnet: it finds the setup scripts,
+snapshot helpers and sleeps, replaces them, and checks the suite passes in a shuffled order. Install it, then ask your
+agent to move your tests to devnet:
+
+```sh
+npx skills add envoy1084/devnet
+```
+
+Or point your agent at [`skills/devnet/SKILL.md`](https://github.com/envoy1084/devnet/blob/main/skills/devnet/SKILL.md).
+
 ## Entry points
 
 | Import              | What it holds                                                                   |
