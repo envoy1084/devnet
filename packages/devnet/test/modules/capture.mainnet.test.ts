@@ -39,7 +39,9 @@ describe.skipIf(url === undefined)("capture from mainnet", () => {
             Promise.all([l1.capture.dai.read.symbol(), l1.capture.dai.read.totalSupply()])
           )
 
-          assert.deepStrictEqual(l1.capture.source, { chainId: 1, blockNumber })
+          const { timestamp, ...pinned } = l1.capture.source
+          assert.deepStrictEqual(pinned, { chainId: 1, blockNumber })
+          assert.isTrue(timestamp !== undefined && timestamp > BigInt(0))
           assert.strictEqual(symbol, "DAI")
           assert.strictEqual(supply, BigInt("3370089997030586507634466071"))
         }))

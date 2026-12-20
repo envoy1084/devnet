@@ -28,6 +28,8 @@ const holder: Address = "0x00000000000000000000000000000000000a11ce"
 interface SourceService {
   readonly url: string
   readonly blockNumber: bigint
+  /** The pinned block's timestamp, in seconds. */
+  readonly timestamp: bigint
   readonly token: Address
   readonly vault: Address
 }
@@ -59,8 +61,17 @@ class SourceChain extends Context.Service<SourceChain, SourceService>()("test/So
       yield* rpc("anvil_dealERC20", [vault, token, numberToHex(BigInt(250))])
       yield* rpc("anvil_setBalance", [holder, numberToHex(parseEther("3"))])
       yield* rpc("anvil_mine", ["0x1", "0x0"])
-      const blockNumber = yield* use(client, (scoped) => scoped.request({ method: "eth_blockNumber" }))
-      return { url: anvil.rpcUrl, blockNumber: BigInt(blockNumber), token, vault }
+      const block = yield* use(
+        client,
+        (scoped) => scoped.request({ method: "eth_getBlockByNumber", params: ["latest", false] })
+      )
+      return {
+        url: anvil.rpcUrl,
+        blockNumber: BigInt(block!.number!),
+        timestamp: BigInt(block!.timestamp),
+        token,
+        vault
+      }
     })
   ).pipe(Layer.provide(anvilServices))
 }
@@ -124,7 +135,7 @@ describe("capture", () => {
           }))
 
         assert.deepStrictEqual(result.data, {
-          source: { chainId: 4242, blockNumber: source.blockNumber },
+          source: { chainId: 4242, blockNumber: source.blockNumber, timestamp: source.timestamp },
           accounts: true
         })
         assert.isDefined(result.tokenCode)

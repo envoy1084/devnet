@@ -18,7 +18,7 @@ import * as Redacted from "effect/Redacted"
 import type * as Scope from "effect/Scope"
 import { createHash } from "node:crypto"
 import { type Abi, type Address, type Client, createClient, type Hash, type Hex, http, keccak256 } from "viem"
-import { getCode } from "viem/actions"
+import { getBlock, getCode } from "viem/actions"
 
 import * as Anvil from "../effect/Anvil.ts"
 import type * as Backend from "../effect/Backend.ts"
@@ -115,7 +115,8 @@ export interface ContractSpec {
  * @since 0.0.1
  */
 export interface CaptureReport {
-  readonly source: { readonly chainId: number; readonly blockNumber: bigint }
+  /** The source chain, the pinned block and that block's timestamp, in seconds. */
+  readonly source: { readonly chainId: number; readonly blockNumber: bigint; readonly timestamp: bigint }
   readonly accounts: number
   readonly slots: number
   readonly samples: ReadonlyArray<{ readonly label: string; readonly verified: boolean }>
@@ -265,8 +266,9 @@ const pipeline = Effect.fnUntraced(function*(
   }
 
   const chainId = Number(yield* use(fork.client, (client) => request<Hex>(client, "eth_chainId")))
+  const block = yield* use(fork.client, (client) => getBlock(client, { blockNumber: options.fork.blockNumber }))
   return {
-    source: { chainId, blockNumber: options.fork.blockNumber },
+    source: { chainId, blockNumber: options.fork.blockNumber, timestamp: block.timestamp },
     accounts: copied.accounts,
     slots: copied.slots,
     samples: verified,
@@ -297,7 +299,12 @@ export const runCapture = (
 export type Data<C> =
   & { readonly [L in keyof C & string]: ContractRef.ContractRef<C[L] extends ContractSpec ? C[L]["abi"] : Abi, L> }
   & {
-    readonly source: { readonly chainId: number; readonly blockNumber: bigint }
+    /** The source chain, the pinned block and its timestamp (absent from a capture an earlier devnet cached). */
+    readonly source: {
+      readonly chainId: number
+      readonly blockNumber: bigint
+      readonly timestamp?: bigint | undefined
+    }
     readonly accounts: number
     readonly slots: number
   }

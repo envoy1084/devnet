@@ -13,6 +13,8 @@ offline.
   node.
 - anvil 1.10.1. The capture forks the source with it during setup.
 - The URL in an environment variable, such as `ETH_RPC`. Never write it in the config.
+- The pinned block's timestamp, such as `ETH_BLOCK_TIME` (`cast block 21000000 --field timestamp`), for the target
+  chain's start.
 
 ## Declare a capture
 
@@ -30,9 +32,11 @@ import { encodeFunctionData, erc20Abi } from "viem"
 
 const usdc = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
 const holder = "0x000000000000000000000000000000000000dEaD"
+// Block 21,000,000's timestamp: the copy starts at the source's time.
+const forkTime = BigInt(process.env.ETH_BLOCK_TIME!)
 
 export default defineDevnet({
-  chains: { l1: ethereum({ chainId: 1 }) },
+  chains: { l1: ethereum({ chainId: 1, anvil: { chain: { genesisTimestamp: forkTime } } }) },
   modules: [
     capture({
       chains: ["l1"],
@@ -54,6 +58,9 @@ export default defineDevnet({
 The target chain uses the source's chain id, 1. Contracts that cache an EIP-712 domain bound to the chain id
 then behave as on the source; with another id, devnet logs a warning.
 
+The target chain also starts at the fork block's time, so signatures, time locks and validity windows the samples
+passed on the source still pass on the copy. `devnet capture` refuses a capture whose state starts at another time.
+
 ## Run the capture
 
 Start the devnet as usual. The first start captures; later starts load the result from the cache:
@@ -66,7 +73,7 @@ import Local from "../devnet.config.ts"
 
 await using devnet = await createDevnet(Local)
 
-devnet.l1.capture.source // => { chainId: 1, blockNumber: 21000000n }
+devnet.l1.capture.source // => { chainId: 1, blockNumber: 21000000n, timestamp: 1729…n }
 await devnet.l1.capture.USDC.read.totalSupply() // => USDC's supply at block 21,000,000
 await devnet.l1.contracts.USDC.read.balanceOf(["0x000000000000000000000000000000000000dEaD"])
 ```
@@ -186,6 +193,18 @@ capture  l1     3908c28122bf  captured
 
 `--load-env` loads an env file before the config is read, so `process.env.ETH_RPC` is set. A second run prints
 `cached` and makes no RPC call.
+
+A capture whose state does not start at the fork block's time fails, and the run keeps no layer for it:
+
+```text
+  the captured state of l1 starts at 1767225600, but the fork block 21000000 is at 1729…: start the chain at the fork block's time, with anvil: { chain: { genesisTimestamp: 1729…n } }
+capture: failed
+```
+
+The state's head is counted back to the chain's first block at the chain's interval, so blocks that `install` or
+another module mined do not count. Chains with `timestampInterval: "wall-clock"`, or that start from a fork, a
+genesis file or a state, are not checked. A chain started from the captured state keeps the state's time:
+`genesisTimestamp` does not apply to it.
 
 | Flag            | Effect                                                                         |
 | --------------- | ------------------------------------------------------------------------------ |
