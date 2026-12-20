@@ -14,6 +14,7 @@ corresponding source is the repository at the commit listed (GPL-3.0 §6(d)).
 | `multicall3` | `canonical` | MIT | Copyright (c) 2023 Matt Solomon | https://github.com/mds1/multicall3 (b667d67ecfa5, `src/Multicall3.sol`) |
 | `permit2` | `canonical` | MIT | Copyright (c) 2022 Uniswap Labs | https://github.com/Uniswap/permit2 (a9f1e5cd88aa, `src/Permit2.sol`) |
 | `safe-singleton-factory` | `canonical` | MIT | Copyright (c) 2021 Safe Ecosystem Foundation | https://github.com/safe-fndn/safe-singleton-factory (95c51e241c6c, `source/deterministic-deployment-proxy.yul`) |
+| `universal-sig-validator` | `canonical` | CC0-1.0 | Released into the public domain (CC0-1.0), the reference implementation of ERC-6492 | https://github.com/AmbireTech/signature-validator (0d28fe730ce0, `contracts/EIP6492.sol`) |
 | `weth` | `canonical` | MIT | Copyright (c) 2022-2026 Solady. | https://github.com/Vectorized/solady (ca783f241435, `src/tokens/WETH.sol`) |
 | `mock-erc20` | `tokens` | Apache-2.0 AND MIT | Copyright (c) 2022-2026 Solady. | https://github.com/Vectorized/solady (ca783f241435, `src/tokens/ERC20.sol`) |
 | `entrypoint@0.6` | `aa` | GPL-3.0-only | Copyright (c) eth-infinitism (account-abstraction); calldata from Pimlico's Alto | https://github.com/pimlicolabs/alto (2fef849bce64, `test/e2e/deploy-contracts/constants.ts`) |
@@ -77,4 +78,4 @@ them; devnet does not ship or redistribute them. Each is pinned by digest in
 | `postgres:17-alpine` | `Container.postgres` | PostgreSQL | https://github.com/postgres/postgres |
 | `otterscan/otterscan:v2.11.0` | `Container.otterscan` | MIT | https://github.com/otterscan/otterscan |
 
-License texts: [GPL-3.0](LICENSES/GPL-3.0.txt), [LGPL-3.0](LICENSES/LGPL-3.0.txt), [MIT](LICENSES/MIT.txt), [Unlicense](LICENSES/Unlicense.txt).
+License texts: [CC0-1.0](LICENSES/CC0-1.0.txt), [GPL-3.0](LICENSES/GPL-3.0.txt), [LGPL-3.0](LICENSES/LGPL-3.0.txt), [MIT](LICENSES/MIT.txt), [Unlicense](LICENSES/Unlicense.txt).

@@ -69,6 +69,23 @@
       "codeHash": "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989"
     },
     {
+      "id": "universal-sig-validator",
+      "export": "universalSigValidator",
+      "module": "canonical",
+      "license": "CC0-1.0",
+      "source": {
+        "repo": "https://github.com/AmbireTech/signature-validator",
+        "commit": "0d28fe730ce0cba54740537827f8ea9b7bf38ac8",
+        "path": "contracts/EIP6492.sol",
+        "copyright": "Released into the public domain (CC0-1.0), the reference implementation of ERC-6492"
+      },
+      "kind": "chain-code",
+      "address": "0x164af34fAF9879394370C7f09064127C043A35E9",
+      "chainId": 1,
+      "blockNumber": 26673539,
+      "codeHash": "0xc0a98a8dbf8e65ad5763347bd9ebb4cb151ec9b30c2e8b051d36af05fd8632aa"
+    },
+    {
       "id": "weth",
       "export": "weth",
       "module": "canonical",
