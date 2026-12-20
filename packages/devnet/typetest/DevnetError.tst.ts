@@ -75,6 +75,7 @@ describe("DevnetError", () => {
       | "BundlerResyncFailed"
       | "Unsupported"
       | "Disposed"
+      | "NotProvided"
     >()
   })
 

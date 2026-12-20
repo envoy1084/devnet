@@ -244,6 +244,10 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
   [new DevnetError.Unsupported({ capability: "dealErc20", engine: "remote" }), "dealErc20 is not supported by remote"],
   [new DevnetError.Disposed({ devnet: "local" }), "devnet \"local\" is disposed"],
   [
+    new DevnetError.NotProvided({ service: "Devnet.chain(Local, \"l1\")", devnet: "local", declaration: "Local" }),
+    "Devnet.chain(Local, \"l1\") of devnet \"local\" is not provided: provide Devnet.layer(Local), or run the test in DevnetTest.layer(Local)"
+  ],
+  [
     new DevnetError.ClockBackwards({ chain: "l1", latest: BigInt(200), target: BigInt(100) }),
     "chain l1 is already at 200, past 100"
   ],
@@ -279,7 +283,7 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
 describe("DevnetError", () => {
   it("formats every reason's message", () => {
     assert.deepStrictEqual(messages.map(([reason]) => reason.message), messages.map(([, message]) => message))
-    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 43)
+    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 44)
   })
 
   it.effect("catchReason narrows to the matching reason", () =>

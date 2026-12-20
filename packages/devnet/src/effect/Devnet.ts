@@ -345,7 +345,10 @@ export const layer = <D extends Devnet.Any>(
 export const tag = <D extends Devnet.Any>(
   self: D
 ): Context.Service<DevnetServiceId<Devnet.Identifier<D>>, Handle<D>> =>
-  Declaration.keyFor(Declaration.devnetKey(self.identifier)) as never
+  Declaration.keyFor(
+    Declaration.devnetKey(self.identifier),
+    Declaration.notProvided(self, "tag", (declaration) => `Devnet.tag(${declaration})`)
+  ) as never
 
 /**
  * The service of one running chain, keyed by devnet and chain name.
@@ -355,6 +358,12 @@ export const tag = <D extends Devnet.Any>(
  * The service is an `Effect` of the chain, so `yield*`, `Effect.map` and `Effect.flatMap` take it directly. A union
  * of names (`"l1" | "op"`) gives one service that requires each named chain, which `layer` provides; its client
  * has the actions every named chain shares, so `client.extend(…)` works on it.
+ *
+ * **Gotchas**
+ *
+ * Without `layer` (or `DevnetTest.layer`) the type checker reports the missing requirement. When a harness hides
+ * it, yielding the service dies with a `DevnetError` whose `NotProvided` reason names the declaration and the layer
+ * to provide, instead of Effect's bare `Service not found`.
  *
  * **Example** (Using a chain)
  *

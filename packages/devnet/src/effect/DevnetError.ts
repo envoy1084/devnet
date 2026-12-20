@@ -1212,6 +1212,34 @@ export class BundlerResyncFailed extends Data.TaggedError("BundlerResyncFailed")
 }
 
 /**
+ * A devnet service was used without the layer that provides it, such as `Devnet.chain(Local, "l1")` outside
+ * `Devnet.layer(Local)` or `DevnetTest.layer(Local)`.
+ *
+ * @see {@link DevnetError} for the wrapper that carries this reason
+ *
+ * @stability unstable
+ * @category reasons
+ * @since 0.0.1
+ */
+export class NotProvided extends Data.TaggedError("NotProvided")<{
+  /** The call that needed the service, such as `Devnet.chain(Local, "l1")`. */
+  readonly service: string
+  /** The devnet's identifier. */
+  readonly devnet: string
+  /** The declaration, as its class name or `Devnet.make("id")`. */
+  readonly declaration: string
+}> {
+  /**
+   * Names the call, the devnet and the layer to provide.
+   *
+   * @since 0.0.1
+   */
+  override get message(): string {
+    return `${this.service} of devnet "${this.devnet}" is not provided: provide Devnet.layer(${this.declaration}), or run the test in DevnetTest.layer(${this.declaration})`
+  }
+}
+
+/**
  * Every reason a `DevnetError` can carry.
  *
  * **Details**
@@ -1266,6 +1294,7 @@ export type Reason =
   | BundlerResyncFailed
   | Unsupported
   | Disposed
+  | NotProvided
 
 /**
  * The single error type of the devnet lifecycle.
