@@ -275,6 +275,39 @@ devnet: the run did not pass; its slot logs are in /Users/you/app/.devnet/vitest
 
 `attachments: "always"` annotates passing tests too, and `"never"` turns reports off. See [Debug reverts and traces](../../05_contracts/05_debug-reverts-and-traces/index.md) to read traces outside tests.
 
+## Run tests in jsdom
+
+A project with `environment: "jsdom"` or `"happy-dom"` transforms modules for the browser. There, Vite and
+Vitest rewrite `new URL("./file", import.meta.url)` into a served URL (`http://localhost:3000/file`), so a
+declaration that reads its own files fails with `The URL must be of scheme file`. The plugin keeps those URLs
+file URLs in the declaration and every module it imports. The test's own modules are transformed for the browser
+as before.
+
+`setupDevnet` has no such transform. With it, or when another browser transform breaks the declaration, run the
+project in jsdom with the server transform instead:
+
+```ts
+// test/jsdomServer.ts
+import type { Environment } from "vitest/runtime"
+import { builtinEnvironments } from "vitest/runtime"
+
+export default { ...builtinEnvironments.jsdom, name: "jsdom", viteEnvironment: "ssr" } satisfies Environment
+```
+
+```ts
+// vitest.jsdom.config.ts
+import { devnet } from "devnet/vitest/plugin"
+import { defineConfig } from "vitest/config"
+
+export default defineConfig({
+  plugins: [devnet({ config: "./test/devnet.ts" })],
+  test: { environment: "./test/jsdomServer.ts" }
+})
+```
+
+Every module of the project then gets the server transform, the test's own too, so `new URL(…, import.meta.url)`
+stays a file URL everywhere.
+
 ## Use watch mode
 
 `vitest` without `run` keeps the slots between reruns. A rerun reverts every slot to its baseline instead of
@@ -388,6 +421,12 @@ devnet: the global setup could not start 4 slot(s): the devnet slots did not sta
 ```
 
 A machine under load starts slots more slowly. Lower `slots`, or raise `startupTimeout`.
+
+### `The URL must be of scheme file` in a jsdom project
+
+A module that the declaration imports reads a file by `new URL("…", import.meta.url)`, and the browser transform
+rewrote that URL. Use the plugin, which keeps those URLs, or the server transform from
+[Run tests in jsdom](#run-tests-in-jsdom).
 
 ### `FixtureParseError`
 

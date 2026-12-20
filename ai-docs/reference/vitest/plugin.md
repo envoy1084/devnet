@@ -34,6 +34,10 @@ The global setup imports `options.config`, starts `min(slots, maxWorkers)` devne
 `inject("devnet:descriptor")`. It also sets `sequence.concurrent` to `false`, since tests on one slot run one at a
 time. Nothing else in the user's config changes.
 
+In a client environment (`jsdom`, `happy-dom`), Vite rewrites `new URL("…", import.meta.url)` into a served URL,
+which breaks a declaration that reads its own files. The plugin keeps those URLs file URLs in every module the
+declaration imports; other modules are transformed as before.
+
 ```ts
 declare function devnet(options: DevnetPluginOptions): DevnetVitePlugin
 ```
@@ -86,10 +90,11 @@ interface DevnetPluginOptions {
 
 Since 0.0.1. Stability: unstable.
 
-The plugin `devnet` returns: a Vite plugin whose `config` hook adds devnet's global setup.
+The plugin `devnet` returns: a Vite plugin whose `config` hook adds devnet's global setup, and whose `transform`
+keeps the file URLs of the declaration's modules in client environments.
 
 ```ts
-interface DevnetVitePlugin {
+interface DevnetVitePlugin extends Pick<Plugin, "configureServer" | "transform" | "applyToEnvironment"> {
   readonly name: "devnet"
   config(): { readonly test: Readonly<Record<string, unknown>> }
 }
