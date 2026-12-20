@@ -44,7 +44,14 @@ describe("aa", () => {
     })
     const On = defineDevnet({
       chains: { app: ethereum() },
-      modules: [aa({ chains: ["app"], bundler: Bundler.dev({ bundling: "manual" }), paymaster: { policies: [] } })]
+      modules: [
+        aa({
+          chains: ["app"],
+          bundler: Bundler.dev({ bundling: "manual" }),
+          // A `sponsor` function keeps its contextual type.
+          paymaster: { policies: [{ id: "x", sponsor: ({ userOperation }) => userOperation.sender !== "0x" }] }
+        })
+      ]
     })
     expect<DevnetHandle<typeof Off>["app"]["aa"]["bundler"]>().type.toBe<undefined>()
     expect<DevnetHandle<typeof Off>["app"]["aa"]["paymaster"]>().type.toBe<undefined>()
