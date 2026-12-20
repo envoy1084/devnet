@@ -508,7 +508,7 @@ interface ChainHandle<out Name extends string = string, out Client = DevnetClien
   ) => Promise<DeployArtifactReturnType<abi, Client extends ViemClient ? Client : ViemClient>>
   readonly label: (
     parameters: { readonly address: Address; readonly label: string; readonly abi?: Abi | undefined },
-// … 5 more lines
+// … 6 more lines
 ```
 
 Re-exported from [`devnet/promise/types`](promise/types.md#chainhandle).
@@ -529,6 +529,8 @@ Re-exported from [`devnet/promise/types`](promise/types.md#chainhandle).
 - `label`: Names an address (with its ABI) for traces, logs and reverts.
 - `snapshot`: A snapshot of this chain only. Counterpart: `Chain.Handle.snapshot`.
 - `revert`: Reverts this chain to a snapshot; the snapshot stays usable, later ones are dropped.
+- `wallet`: An EIP-1193 wallet for `account` on this chain that serves EIP-5792 bundles, atomically with `atomic`.
+  Counterpart: `Chain.Handle.wallet`.
 
 ### Contract
 
@@ -688,6 +690,36 @@ type Snapshot = SnapshotValue
 ```
 
 Re-exported from [`devnet/effect/Snapshot`](effect/Snapshot.md#snapshot).
+
+### Wallet
+
+Since 0.0.1. Stability: unstable.
+
+A chain's EIP-5792 wallet for one account, from `chain.wallet(account, options)`.
+
+```ts
+interface Wallet extends DevnetWallet {
+  readonly use: <A>(
+    f: (client: DevnetWallet["client"], signal: AbortSignal) => PromiseLike<A>,
+    options?: CallOptions
+  ) => Promise<A>
+}
+```
+
+Re-exported from [`devnet/promise/types`](promise/types.md#wallet).
+
+**Example** (Sending an atomic bundle)
+
+```ts
+const wallet = devnet.l1.wallet(devnet.accounts[1]!, { atomic: true })
+const { id } = await wallet.client.sendCalls({ calls: [{ to: alice, value: 1n }, { to: bob, value: 2n }] })
+const { status } = await wallet.client.waitForCallsStatus({ id })
+// status === "success"
+```
+
+**Members**
+
+- `use`: Runs viem calls with the wallet's client bound to the call's signal.
 
 ## Sources
 

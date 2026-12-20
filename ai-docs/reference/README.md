@@ -91,6 +91,7 @@ This reference is generated from TSDoc. Regenerate with `node scripts/bin.ts doc
 - [`devnet/viem/schema`](viem/schema.md): The JSON-RPC methods of anvil 1.10.1 that viem's `TestRpcSchema` lacks, so `client.request` types them. Stability: unstable.
 - [`devnet/viem/signatures`](viem/signatures.md): Looking up unknown selectors in a public signature database: opt-in (decoding is offline unless one is passed), batched, and cached, positive and negative results alike. Stability: unstable.
 - [`devnet/viem/transport`](viem/transport.md): The viem transport of a devnet chain. Stability: unstable.
+- [`devnet/viem/wallet`](viem/wallet.md): A wallet for one local account on a devnet chain, as an app would see an injected one: an EIP-1193 provider that signs and sends as the account and serves EIP-5792 (`wallet_sendCalls`, `wallet_getCallsStatus`, `wallet_getCapabilities`, `wallet_showCallsStatus`), which anvil does not. Stability: unstable.
 
 ## Vitest
 

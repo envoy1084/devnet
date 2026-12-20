@@ -284,7 +284,7 @@ interface Handle<out Name extends string = string, out Client = DevnetClient> ex
   ) => Effect.Effect<void>
   readonly snapshot: Effect.Effect<SnapshotValue, DevnetError.DevnetError>
   readonly revert: (snapshot: SnapshotValue) => Effect.Effect<void, DevnetError.DevnetError>
-// … 1 more lines
+// … 2 more lines
 ```
 
 **Members**
@@ -310,6 +310,8 @@ interface Handle<out Name extends string = string, out Client = DevnetClient> ex
 - `label`: Names an address (with its ABI) for traces, logs and reverts.
 - `snapshot`: A snapshot of this chain only.
 - `revert`: Reverts to a snapshot; the snapshot stays usable, the later ones are dropped.
+- `wallet`: An EIP-1193 wallet for `account` on this chain that serves EIP-5792 bundles, atomically with `atomic`; see
+  `createDevnetWallet` in `devnet/viem`.
 
 ### Options
 
@@ -345,6 +347,48 @@ type Status =
 **Members**
 
 - `tail`: The last lines anvil printed.
+
+### Wallet
+
+Since 0.0.1. Stability: unstable.
+
+A wallet of a running chain (`chain.wallet(account, options)`): `createDevnetWallet`'s provider, transport and
+client, and `use` to run calls on its client as an effect.
+
+**Details**
+
+The wallet signs as its account and sends through the chain's node. `wallet_sendCalls` sends the whole bundle
+before it answers, so viem's `waitForCallsStatus` returns at once. With `atomic`, a bundle runs inside an
+`evm_snapshot` reverted when a call fails; `rejectAfter: n` rejects every send after the n-th with 4001.
+
+```ts
+interface Wallet extends DevnetWallet {
+  readonly use: <A>(
+    f: (client: DevnetWallet["client"], signal: AbortSignal) => PromiseLike<A>
+  ) => Effect.Effect<A, DevnetError.DevnetError>
+}
+```
+
+**Example** (Sending an atomic bundle)
+
+```ts
+import { Devnet } from "devnet/effect"
+import { Effect } from "effect"
+
+const program = Effect.gen(function*() {
+  const l1 = yield* Devnet.chain(Local, "l1")
+  const wallet = l1.wallet(l1.accounts[1]!, { atomic: true })
+  const status = yield* wallet.use(async (client) => {
+    const { id } = await client.sendCalls({ calls: [{ to: alice, value: 1n }, { to: bob, value: 2n }] })
+    return client.waitForCallsStatus({ id })
+  })
+  // status.status === "success"
+})
+```
+
+**Members**
+
+- `use`: Runs viem calls on the wallet's client as an effect, as `Handle.use` does on the chain's client.
 
 ## Services
 
