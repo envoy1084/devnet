@@ -140,7 +140,7 @@ What a capture did.
 
 ```ts
 interface CaptureReport {
-  readonly source: { readonly chainId: number; readonly blockNumber: bigint }
+  readonly source: { readonly chainId: number; readonly blockNumber: bigint; readonly timestamp: bigint }
   readonly accounts: number
   readonly slots: number
   readonly samples: ReadonlyArray<{ readonly label: string; readonly verified: boolean }>
@@ -151,6 +151,7 @@ interface CaptureReport {
 
 **Members**
 
+- `source`: The source chain, the pinned block and that block's timestamp, in seconds.
 - `codeHashes`: The code hash of each listed contract, by label.
 - `gateways`: The gateway answers the read script got, with `ccipRead`.
 
@@ -193,7 +194,11 @@ gateway answers it replays.
 type Data<C> =
   & { readonly [L in keyof C & string]: ContractRef.ContractRef<C[L] extends ContractSpec ? C[L]["abi"] : Abi, L> }
   & {
-    readonly source: { readonly chainId: number; readonly blockNumber: bigint }
+    readonly source: {
+      readonly chainId: number
+      readonly blockNumber: bigint
+      readonly timestamp?: bigint | undefined
+    }
     readonly accounts: number
     readonly slots: number
     readonly gateways: ReadonlyArray<GatewayAnswer>
@@ -202,6 +207,7 @@ type Data<C> =
 
 **Members**
 
+- `source`: The source chain, the pinned block and its timestamp (absent from a capture an earlier devnet cached).
 - `gateways`: The CCIP-Read answers recorded with `ccipRead`, which the chain's clients answer themselves.
 
 ### GatewayAnswer
