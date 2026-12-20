@@ -352,7 +352,10 @@ type Mirrored<E, P, Path extends string> = P extends (...args: infer A) => Promi
   : Differs<Path>
   : P extends (...args: ReadonlyArray<never>) => AsyncIterable<infer X>
     ? E extends Stream.Stream<infer Y, any, never> ? Same<Y, X> extends true ? never : Differs<Path> : Differs<Path>
-  : P extends (...args: ReadonlyArray<never>) => unknown ? Differs<Path>
+  : P extends (...args: infer A) => infer X
+    ? E extends (...args: infer B) => infer Y ? Same<A, B> extends true ? MemberParity<Y, X, `${Path}()`>
+      : Differs<Path>
+    : Differs<Path>
   : P extends object ? E extends object ? ParityMembers<E, P, `${Path}.`> : Differs<Path>
   : Differs<Path>
 
@@ -360,7 +363,8 @@ type Mirrored<E, P, Path extends string> = P extends (...args: infer A) => Promi
  * `true` when the Effect surface `E` mirrors the Promise surface `P`, recursively: identical data members, each
  * Promise verb matched by an Effect verb with the same parameters (the Promise one may add a trailing
  * `options?: CallOptions`) and success type, or, for a verb without other parameters, by an `Effect` field; a
- * Promise of an `AsyncDisposable` by a scoped effect; an `AsyncIterable` member by a `Stream`. `use` is excluded because it is generic and checked by
+ * Promise of an `AsyncDisposable` by a scoped effect; an `AsyncIterable` member by a `Stream`; a synchronous
+ * function by one with the same parameters whose results are in parity (`chain.wallet`). `use` is excluded because it is generic and checked by
  * its own tests. Otherwise a union of `DevnetTypeError`s naming each member path that differs.
  *
  * @since 0.0.1

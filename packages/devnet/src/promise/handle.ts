@@ -146,7 +146,16 @@ const chainHandle = (
     deploy: (parameters, options) => run(state, method("deploy"), chain.deploy(parameters), options),
     label: (parameters, options) => run(state, method("label"), chain.label(parameters), options),
     snapshot: (options) => run(state, method("snapshot"), chain.snapshot, options),
-    revert: (snapshot, options) => run(state, method("revert"), chain.revert(snapshot), options)
+    revert: (snapshot, options) => run(state, method("revert"), chain.revert(snapshot), options),
+    wallet: (account, walletOptions) => {
+      const wallet = chain.wallet(account, walletOptions)
+      // The Effect wallet is fresh, so its `use` is replaced in place, keeping the `requests` getter.
+      const { use } = wallet
+      return Object.assign(wallet, {
+        use: <A>(f: Parameters<typeof use<A>>[0], options?: CallOptions) =>
+          run(state, method("wallet.use"), use(f), options)
+      })
+    }
   }
   if (chain.family === "tempo") facade.tempo = tempoHandle(state, chain)
   for (const [key, value] of Object.entries(fields)) {

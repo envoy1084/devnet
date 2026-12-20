@@ -913,3 +913,24 @@ export * as tempo from "./actions/tempo.ts"
  * @since 0.0.1
  */
 export * as opStack from "./actions/opStack.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  createDevnetWallet,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type DevnetWallet,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type DevnetWalletOptions
+} from "./wallet.ts"

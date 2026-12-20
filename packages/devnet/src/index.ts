@@ -391,7 +391,15 @@ export {
    * @category models
    * @since 0.0.1
    */
-  type Isolation
+  type Isolation,
+  /**
+   * A chain's EIP-5792 wallet for one account, from `chain.wallet(account, options)`.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type Wallet
 } from "./promise/types.ts"
 
 export {
