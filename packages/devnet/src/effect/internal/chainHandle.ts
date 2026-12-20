@@ -205,10 +205,13 @@ export const makeHandle = (side: ViemSide, members: {
   readonly status: Handle["status"]
   readonly statusChanges: Handle["statusChanges"]
   readonly restart: Handle["restart"]
+  /** The seconds between blocks the chain declares, which `mine` sets back after its own interval. */
+  readonly timestampInterval: number | "wall-clock"
 }): Handle => {
   const { client } = side
+  const { timestampInterval, ...fields } = members
   return Object.assign(Object.create(HandleProto), {
-    ...members,
+    ...fields,
     chainId: side.chain.id,
     chain: side.chain,
     client,
@@ -216,7 +219,7 @@ export const makeHandle = (side: ViemSide, members: {
     accounts: side.accounts,
     use: <A>(f: (scoped: DevnetClient, signal: AbortSignal) => PromiseLike<A>) =>
       use(client, (scoped, signal) => Promise.resolve(f(scoped, signal))),
-    mine: (params?: Parameters<typeof Verbs.mine>[1]) => Verbs.mine(client, params),
+    mine: (params?: Parameters<typeof Verbs.mine>[1]) => Verbs.mine(client, params, timestampInterval),
     setBalance: (params: Parameters<typeof Verbs.setBalance>[1]) => Verbs.setBalance(client, params),
     impersonate: (params: Parameters<typeof Verbs.impersonate>[1]) => Verbs.impersonate(client, params),
     dealErc20: (params: Parameters<typeof Verbs.dealErc20>[1]) => Verbs.dealErc20(client, params),
@@ -375,7 +378,8 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
     logs: Stream.unwrap(Effect.map(Ref.get(current), (live) => live.instance.node.logs.lines)),
     status: SubscriptionRef.get(status),
     statusChanges: SubscriptionRef.changes(status),
-    restart
+    restart,
+    timestampInterval: declaration.timestampInterval
   })
   return {
     handle,

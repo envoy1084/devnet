@@ -83,7 +83,8 @@ export const attachChain = Effect.fnUntraced(function*(params: {
         chain: name,
         reason: new DevnetError.Unsupported({ capability: "restart", engine: "an attached devnet" })
       })
-    )
+    ),
+    timestampInterval: params.declaration.timestampInterval
   })
   return {
     handle,

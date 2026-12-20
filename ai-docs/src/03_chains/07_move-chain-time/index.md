@@ -82,6 +82,10 @@ chain is at the same timestamp.
 Between moves, each chain advances by its own interval per block, so chains drift apart again as they mine. The
 next `advance` or `warp` aligns them.
 
+`mine({ blocks, interval })` spaces its blocks `interval` seconds apart on that chain only:
+`devnet.op.mine({ blocks: 2, interval: 120 })` moves `op` 240 seconds. Later blocks use the chain's own interval
+again.
+
 The duration is a whole number of seconds, as a string (`"1 day"`, `"90 minutes"`) or any Effect `Duration`
 input.
 

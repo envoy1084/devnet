@@ -68,7 +68,7 @@ export interface ChainHandle<out Name extends string = string, out Client = Devn
     f: (client: Client, signal: AbortSignal) => PromiseLike<A>,
     options?: CallOptions
   ) => Promise<A>
-  /** Mines `blocks` blocks (1 by default), `interval` seconds apart (0 by default). */
+  /** Mines `blocks` blocks (1 by default), `interval` seconds apart (the chain's `timestampInterval` by default). */
   readonly mine: (
     params?: { readonly blocks?: number | undefined; readonly interval?: number | undefined },
     options?: CallOptions

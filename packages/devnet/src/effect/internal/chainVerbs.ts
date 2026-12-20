@@ -21,20 +21,42 @@ import type * as DevnetError from "../DevnetError.ts"
 import { use } from "./chainUse.ts"
 
 /**
- * Mines `blocks` blocks (1 by default), `interval` seconds apart (0 by default; anvil's own default is 1).
+ * Mines `blocks` blocks (1 by default), `interval` seconds apart (the chain's `timestampInterval` by default).
+ *
+ * **Details**
+ *
+ * anvil stamps blocks by the timestamp interval devnet sets on every chain and ignores `anvil_mine`'s own interval,
+ * so a given `interval` replaces the chain's for these blocks, and `timestampInterval` is set back afterwards, even on
+ * failure or interruption.
  *
  * @internal
  */
 export const mine = (
   client: Client,
-  options: { readonly blocks?: number | undefined; readonly interval?: number | undefined } = {}
-): Effect.Effect<void, DevnetError.DevnetError> =>
-  use(
+  options: { readonly blocks?: number | undefined; readonly interval?: number | undefined } = {},
+  timestampInterval: number | "wall-clock"
+): Effect.Effect<void, DevnetError.DevnetError> => {
+  const blocks = use(
     client,
-    (scoped) =>
-      request<void>(scoped, "anvil_mine", [numberToHex(options.blocks ?? 1), numberToHex(options.interval ?? 0)]),
+    (scoped) => request<void>(scoped, "anvil_mine", [numberToHex(options.blocks ?? 1)]),
     "mine"
   )
+  const interval = options.interval
+  if (interval === undefined) return blocks
+  return Effect.acquireUseRelease(
+    use(client, (scoped) => request<void>(scoped, "anvil_setBlockTimestampInterval", [interval]), "mine"),
+    () => blocks,
+    () =>
+      use(
+        client,
+        (scoped) =>
+          timestampInterval === "wall-clock"
+            ? request<boolean>(scoped, "anvil_removeBlockTimestampInterval").then(() => undefined)
+            : request<void>(scoped, "anvil_setBlockTimestampInterval", [timestampInterval]),
+        "mine"
+      )
+  )
+}
 
 /**
  * Sets an address's ether balance, in wei.

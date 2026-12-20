@@ -236,7 +236,7 @@ export interface Handle<out Name extends string = string, out Client = DevnetCli
   readonly use: <A>(
     f: (client: Client, signal: AbortSignal) => PromiseLike<A>
   ) => Effect.Effect<A, DevnetError.DevnetError>
-  /** Mines `blocks` blocks (1 by default), `interval` seconds apart (0 by default). */
+  /** Mines `blocks` blocks (1 by default), `interval` seconds apart (the chain's `timestampInterval` by default). */
   readonly mine: (
     params?: { readonly blocks?: number | undefined; readonly interval?: number | undefined }
   ) => Effect.Effect<void, DevnetError.DevnetError>
