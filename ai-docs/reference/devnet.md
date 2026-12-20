@@ -268,6 +268,7 @@ declare function defineDevnet<
     readonly anvil?: DevnetOptions["anvil"]
     readonly accounts?: DevnetOptions["accounts"]
     readonly genesisTimestamp?: DevnetOptions["genesisTimestamp"]
+    readonly cache?: DevnetOptions["cache"]
   }
 ): Devnet<Id, Chains, Ms[number]>
 ```

@@ -46,14 +46,14 @@ declare function define<C extends ModuleTypes.Contribution>(): <
       | ((
         context: ModuleTypes.ModuleRuntimeContext,
         options: Options
-      ) => Effect<ModuleTypes.ModuleInstance, DevnetError, Scope | R>)
+      ) => Effect.Effect<ModuleTypes.ModuleInstance, DevnetError.DevnetError, Scope.Scope | R>)
       | undefined
     readonly attach?:
       | ((
         context: ModuleTypes.ModuleRuntimeContext,
         options: Options,
         entries: Readonly<Record<string, ModuleTypes.ManifestEntry>>
-      ) => Effect<ModuleTypes.ModuleInstance, DevnetError, Scope>)
+      ) => Effect.Effect<ModuleTypes.ModuleInstance, DevnetError.DevnetError, Scope.Scope>)
       | undefined
   }
 ) => <const Chains extends string, const O extends Options>(

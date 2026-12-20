@@ -59,6 +59,7 @@ declare function define<
     readonly anvil?: Declaration.DevnetOptions["anvil"]
     readonly accounts?: Declaration.DevnetOptions["accounts"]
     readonly genesisTimestamp?: Declaration.DevnetOptions["genesisTimestamp"]
+    readonly cache?: Declaration.DevnetOptions["cache"]
   }
 ): Declaration.Devnet<Id, Chains, Ms[number]>
 ```

@@ -239,7 +239,12 @@ type Factory<
 
 Since 0.0.1. Stability: unstable.
 
-A value known at declaration that the module's cache key includes: an artifact, a file path, or a value.
+A value known at declaration that the module's cache key includes: an artifact, a file path, a directory, or a value.
+
+**Details**
+
+`{ directory, include }` is hashed by the relative path and contents of every file the `include` globs match (all
+files without it), listed again on each run: adding, removing or editing a matching file rebuilds the layer.
 
 ```ts
 type Input = ContextTypes.Input
