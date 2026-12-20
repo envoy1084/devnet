@@ -101,11 +101,11 @@ import { Effect } from "effect"
 import Local from "./devnet.ts"
 
 DevnetTest.layer(Local)("mixed", (it) => {
-  it.effect("reads the head", () =>
+  it.effect("reads the chain id", () =>
     Effect.gen(function*() {
       const l1 = yield* Devnet.chain(Local, "l1")
 
-      assert.isAtLeast(yield* l1.use((client) => client.getBlockNumber()), 0n)
+      assert.strictEqual(yield* l1.use((client) => client.getChainId()), l1.chainId)
     }))
 
   it.layer(DevnetTest.isolated(Local), { buildPerTest: true })((it) => {
