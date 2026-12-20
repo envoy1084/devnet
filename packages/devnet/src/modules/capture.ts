@@ -35,9 +35,9 @@ import * as SetupModule from "../effect/SetupModule.ts"
 import * as Source from "../effect/Source.ts"
 import { request } from "../viem/internal/request.ts"
 import { copy } from "./internal/capture/copy.ts"
-import { ccipReadOf, type GatewayAnswer, replay } from "./internal/capture/gateways.ts"
+import { ccipReadOf, type GatewayAnswer as RecordedAnswer, replay } from "./internal/capture/gateways.ts"
 import { exclude, merge, type Prestate, type TracerResult } from "./internal/capture/prestate.ts"
-import { type ReadContext, record } from "./internal/capture/reads.ts"
+import { type ReadContext as RecordingContext, record } from "./internal/capture/reads.ts"
 import { type Outcome, outcomeOf } from "./internal/capture/verify.ts"
 
 /**
@@ -106,6 +106,26 @@ export interface CaptureOptions<
   /** `"samples"` (default) re-runs each call sample on the copy; `"code"` checks the contracts' code only. */
   readonly verify?: "samples" | "code" | undefined
 }
+
+/**
+ * A CCIP-Read gateway's answer a capture recorded: the contract that asked, the calldata, the URLs it named, and the
+ * response.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface GatewayAnswer extends RecordedAnswer {}
+
+/**
+ * What a read script gets: a client of the fork that records the calls it sends, its transport for a client of your
+ * own (such as an SDK's), and the `ccipRead` option that records gateway answers for that client.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface ReadContext extends RecordingContext {}
 
 /**
  * A contract a capture must leave: its address and ABI.
@@ -335,25 +355,6 @@ export type Data<C> =
     readonly ccipRead: { readonly request: ReturnType<typeof ccipReadOf>["request"] }
   }
 
-/**
- * A CCIP-Read gateway's answer a capture recorded.
- *
- * @stability unstable
- * @category models
- * @since 0.0.1
- */
-export type { GatewayAnswer }
-
-/**
- * What a read script gets: a client of the fork that records the calls it sends, its transport for a client of your
- * own (such as an SDK's), and the `ccipRead` option that records gateway answers for that client.
- *
- * @stability unstable
- * @category models
- * @since 0.0.1
- */
-export type { ReadContext }
-
 type Install = (ctx: SetupModule.Context<{}>) => Effect.Effect<void, DevnetError.DevnetError>
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
@@ -407,6 +408,7 @@ const factory = SetupModule.define()({
  * clients (`chain.client`, `chain.use`) answer those lookups themselves, without the network, and `ccipRead` on the
  * outputs is viem's option for a client of your own. Other lookups still go to their gateways. Gateway URLs live in
  * the captured contracts, so no local route could serve them without the client's help.
+ *
  * `install` runs after the copy with the setup context, to add mocks, fund accounts or overlay feeds. Several
  * captures in one devnet need distinct `name`s.
  *
