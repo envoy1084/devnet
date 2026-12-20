@@ -184,7 +184,7 @@ describe("tokens", () => {
         Effect.gen(function*() {
           const app = yield* Devnet.chain(Local, "app")
 
-          assert.strictEqual(yield* app.appTokens.units("USDC", "1.5"), BigInt(1_500_000))
+          assert.strictEqual(app.appTokens.units("USDC", "1.5"), BigInt(1_500_000))
           assert.strictEqual(app.appTokens.decimals.OLD, 18)
         }))
     }

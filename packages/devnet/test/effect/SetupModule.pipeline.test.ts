@@ -102,7 +102,8 @@ describe("SetupModule pipeline", () => {
           const l1 = yield* Devnet.chain(Local, "l1")
 
           assert.strictEqual(yield* app.vault.totalAssets(), BigInt(0))
-          assert.strictEqual(yield* app.vault.feeBps(), BigInt(30))
+          // A helper that returns a plain value stays a plain function on the Effect handle.
+          assert.strictEqual(app.vault.feeBps(), BigInt(30))
           assert.strictEqual(app.vault.fee, BigInt(30))
           assert.strictEqual(app.vault.vault.address, app.contracts.vault.address)
           assert.strictEqual(app.contracts.vault, app.vault.vault)
