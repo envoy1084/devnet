@@ -15,6 +15,7 @@ import * as SetupModule from "devnet/effect/SetupModule"
 import * as Source from "devnet/effect/Source"
 
 import { anvilServices, startAnvil } from "../anvil.test-utils.ts"
+import { eventsAbi, eventsBytecode } from "../fixtures/contracts/events.ts"
 import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
 
 /** Setup runs per module, counted across devnets. */
@@ -174,6 +175,40 @@ describe("SetupModule cache", () => {
       yield* build
 
       assert.deepStrictEqual([unchanged, added, runsOf("sourced")[0]!], [before, before + 1, before + 2])
+    })).pipe(Effect.provide(anvilServices)))
+
+  it.live("keeps the setup's blocks and logs in a full cache", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const { cache } = yield* scratch
+      const emitter = module({
+        name: "emitter",
+        version: "1",
+        chains: ["l1"],
+        setup: async (ctx) => {
+          count("emitter")
+          const events = await ctx.deploy({ label: "events", abi: eventsAbi, bytecode: eventsBytecode })
+          await ctx.write(events, "emitAll", [])
+          await ctx.write(events, "emitAll", [])
+          return { events }
+        }
+      })
+      const devnet = Devnet.make("cache-history", { cache: { kind: "full" } })
+        .add({ l1: Chain.ethereum() })
+        .enable(emitter)
+      const logsOf = (context: Context.Context<never>) =>
+        Effect.gen(function*() {
+          const l1 = yield* Effect.orDie(Effect.provideContext(Effect.service(Devnet.chain(devnet, "l1")), context))
+          return yield* l1.use((client) => client.getLogs({ fromBlock: BigInt(0), toBlock: "latest" }))
+        })
+      const built = yield* withDevnet(devnet, cache, logsOf)
+      const before = runsOf("emitter")[0]!
+
+      const loaded = yield* withDevnet(devnet, cache, logsOf)
+
+      assert.strictEqual(runsOf("emitter")[0], before)
+      // Two `emitAll` calls, four events each.
+      assert.strictEqual(loaded.length, 8)
+      assert.deepStrictEqual(loaded, built)
     })).pipe(Effect.provide(anvilServices)))
 
   it.live("rebuilds an inline module whose setup text changes", () =>
