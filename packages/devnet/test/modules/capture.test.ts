@@ -299,7 +299,7 @@ describe("capture", () => {
             fork: { url: source.url, blockNumber: source.blockNumber },
             reads: ({ client }) =>
               Promise.all([
-                readContract(client, { address: source.token, abi: tokenAbi, functionName: "totalSupply" }),
+                readContract(client, { address: source.vault, abi: vaultAbi, functionName: "owner" }),
                 readContract(client, { address: source.vault, abi: vaultAbi, functionName: "totalAssets" })
               ]),
             contracts: contractsOf(source)
@@ -307,16 +307,16 @@ describe("capture", () => {
         ) {}
 
         const copied = yield* withL1(Read, (l1) =>
-          l1.use(() => Promise.all([l1.capture.token.read.totalSupply(), l1.capture.vault.read.totalAssets()])))
-        const supply = yield* use(
+          l1.use(() => Promise.all([l1.capture.vault.read.owner(), l1.capture.vault.read.totalAssets()])))
+        const owner = yield* use(
           createClient({ transport: http(source.url) }),
           (client) =>
-            readContract(client, { address: source.token, abi: tokenAbi, functionName: "totalSupply" })
+            readContract(client, { address: source.vault, abi: vaultAbi, functionName: "owner" })
         )
 
-        // No sample asked for the supply, so only the read script's call copies its slot.
-        assert.isAbove(supply, BigInt(0))
-        assert.deepStrictEqual(copied, [supply, BigInt(250)])
+        // Only the read script's call reads the vault's owner slot: without it, the copy's owner would be zero.
+        assert.notStrictEqual(BigInt(owner), BigInt(0))
+        assert.deepStrictEqual(copied, [owner, BigInt(250)])
       }))
 
     it.effect("records the CCIP-Read answers a read script gets, and replays them on the chain's clients", () =>

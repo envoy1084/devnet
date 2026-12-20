@@ -133,6 +133,64 @@ export const Dynamic = defineDevnet({
 A sample can also be a past transaction, `{ label, transaction: hash }`, whose prestate is copied. A transaction
 sample is not re-run during verification.
 
+## Capture what your own code reads
+
+Listing every call your SDK makes is brittle: a new read in the SDK reads a slot the copy lacks. `reads` runs a
+script against the fork instead. Every `eth_call` its client sends becomes a sample, labelled `read <n>`, so the copy
+holds every slot those calls touched, and each call is verified on the copy like a sample:
+
+```ts
+// test/reads.ts
+import { defineDevnet, ethereum } from "devnet"
+import { capture } from "devnet/modules/capture"
+import { normalize } from "viem/ens"
+
+export const Names = defineDevnet({
+  chains: { l1: ethereum({ chainId: 1 }) },
+  modules: [
+    capture({
+      chains: ["l1"],
+      fork: { url: process.env.ETH_RPC!, blockNumber: 21_000_000n },
+      reads: async ({ client }) => {
+        for (const name of ["vitalik.eth", "nick.eth"]) {
+          await client.getEnsAddress({ name: normalize(name) })
+          await client.getEnsText({ name: normalize(name), key: "avatar" })
+        }
+      },
+      ccipRead: true
+    })
+  ]
+})
+```
+
+The script also gets `transport`, to build a client of your own on it, such as an SDK's, and `ccipRead`, the option
+that records that client's gateway answers. A call with a state override, or without `to`, is not a sample. Reads
+of `eth_getStorageAt` and `eth_getCode` copy what they read.
+
+### Replay CCIP-Read answers
+
+With `ccipRead: true`, the gateway answers of the script's CCIP-Read (ERC-3668) lookups are stored with the capture,
+in `l1.capture.gateways`. The chain's own clients (`l1.client`, `l1.use`) answer those lookups themselves, so the
+tests never reach the gateways. Other lookups still go to their gateways. For a client of your own, pass the
+capture's `ccipRead`:
+
+```ts
+// test/replay.ts
+import { createDevnet } from "devnet"
+import { createPublicClient, http } from "viem"
+import { normalize } from "viem/ens"
+
+import { Names } from "./reads.ts"
+
+await using devnet = await createDevnet(Names)
+const client = createPublicClient({ transport: http(devnet.l1.rpcUrl), ccipRead: devnet.l1.capture.ccipRead })
+
+await client.getEnsAddress({ name: normalize("nick.eth") })
+```
+
+The gateway URLs live in the captured contracts, so no local gateway route could serve them unless the client
+rewrote them: the replay is the client's `ccipRead.request`.
+
 ## Change the copy with install
 
 `install` runs after the copy and before verification, with the setup context, to add mocks, fund accounts or
@@ -265,7 +323,9 @@ jobs:
 | Option      | Default     | Effect                                                                    |
 | ----------- | ----------- | ------------------------------------------------------------------------- |
 | `fork`      | required    | `{ url, blockNumber, headers }`; the URL and headers stay redacted        |
-| `samples`   | required    | Calls or transactions whose prestate is copied, or a function of the fork |
+| `samples`   | none        | Calls or transactions whose prestate is copied, or a function of the fork |
+| `reads`     | none        | A script run on the fork; every call it makes is a sample                 |
+| `ccipRead`  | `false`     | Store the script's gateway answers and replay them on the chain's clients |
 | `contracts` | none        | Contracts that must exist with the source's code; labelled outputs        |
 | `exclude`   | none        | Accounts, or some of their slots, to leave out of the copy                |
 | `copy`      | nonces only | `{ balances: true }` copies balances; `{ nonces: false }` skips nonces    |
