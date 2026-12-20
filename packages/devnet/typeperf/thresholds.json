@@ -1,38 +1,38 @@
 {
   "declaration/builder": {
-    "types": 15166,
-    "instantiations": 79059
+    "types": 14945,
+    "instantiations": 78889
   },
   "declaration/effect": {
-    "types": 14010,
-    "instantiations": 73697
+    "types": 13781,
+    "instantiations": 73444
   },
   "declaration/errorPath": {
-    "types": 19956,
-    "instantiations": 118367
+    "types": 19675,
+    "instantiations": 118424
   },
   "declaration/large": {
-    "types": 19435,
-    "instantiations": 115464
+    "types": 19155,
+    "instantiations": 115521
   },
   "declaration/realistic": {
-    "types": 15057,
-    "instantiations": 78968
+    "types": 14845,
+    "instantiations": 78798
   },
   "declaration/small": {
-    "types": 5299,
-    "instantiations": 20185
+    "types": 5218,
+    "instantiations": 20235
   },
   "abis/devnetSurface": {
-    "types": 18947,
-    "instantiations": 69547
+    "types": 11007,
+    "instantiations": 56800
   },
   "abis/viemBaseline": {
-    "types": 16530,
-    "instantiations": 55285
+    "types": 8737,
+    "instantiations": 42826
   },
   "declaration/builtins": {
-    "types": 36904,
-    "instantiations": 207317
+    "types": 44591,
+    "instantiations": 177635
   }
 }
