@@ -7,15 +7,13 @@
  * ```ts
  * import { DevnetTest } from "devnet/vitest/effect"
  *
- * DevnetTest.layer(Local)("vault", (it) => {
- *   it.layer(DevnetTest.isolated(Local), { buildPerTest: true })((it) => {
- *     it.effect("deposits", () =>
- *       Effect.gen(function*() {
- *         const l1 = yield* Devnet.chain(Local, "l1")
- *         const account = yield* DevnetTest.TestAccount
- *         yield* l1.send({ account, to: vault, value: 1n })
- *       }))
- *   })
+ * DevnetTest.layer(Local, { isolate: true })("vault", (it) => {
+ *   it.effect("deposits", () =>
+ *     Effect.gen(function*() {
+ *       const l1 = yield* Devnet.chain(Local, "l1")
+ *       const account = yield* DevnetTest.TestAccount
+ *       yield* l1.send({ account, to: vault, value: 1n })
+ *     }))
  * })
  * ```
  *
@@ -173,7 +171,8 @@ export const file = <const D extends Devnet.Devnet.Any>(
 /**
  * One test's isolation, for `it.layer(DevnetTest.isolated(config), { buildPerTest: true })`: a snapshot of every chain
  * and participant before the test and a revert after it, with `TestAccount` funded in between. Two tests at once on
- * one devnet fail with `Unsupported`. With the plugin's `isolation: "none"`, nothing is reverted: each test still
+ * one devnet fail with `Unsupported`. `DevnetTest.layer(config, { isolate: true })` applies it to every test of a
+ * block. With the plugin's `isolation: "none"`, nothing is reverted: each test still
  * gets a funded `TestAccount` of its own.
  *
  * @stability unstable
@@ -288,31 +287,83 @@ export const annotateOnFailure =
     ) as never
 
 /**
+ * The options of `DevnetTest.layer`: `@effect/vitest`'s layer options, when failing tests get the devnet report, and
+ * whether each test runs isolated.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.5
+ */
+export interface LayerOptions {
+  readonly timeout?: Duration.Input | undefined
+  readonly memoMap?: Layer.MemoMap | undefined
+  readonly excludeTestServices?: boolean | undefined
+  readonly attachments?: "on-failure" | "never" | undefined
+  /**
+   * `true` runs each test under `DevnetTest.isolated`: a snapshot before it, a revert after it and a funded
+   * `TestAccount`. `false` (default) shares the devnet's state between the block's tests.
+   */
+  readonly isolate?: boolean | undefined
+  /** How each test's `TestAccount` is funded, with `isolate: true`. */
+  readonly fund?: { readonly native?: bigint | undefined; readonly feeToken?: bigint | undefined } | undefined
+}
+
+/**
+ * A block `DevnetTest.layer` returns, with or without a name.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.5
+ */
+export interface Block<R> {
+  (f: (it: Vitest.MethodsNonLive<R>) => void): void
+  (name: string, f: (it: Vitest.MethodsNonLive<R>) => void): void
+}
+
+/**
  * `@effect/vitest`'s `layer` over `attach(config)`: the block's tests get the devnet's services, and failing
  * `it.effect` tests (in nested `it.layer` blocks too) carry the devnet report.
  *
  * **Details**
  *
+ * By default the block's tests share the devnet's state: what one test writes, the next one sees. With
+ * `isolate: true`, each test runs between a snapshot and a revert, with a `TestAccount` of its own, as under
+ * `it.layer(DevnetTest.isolated(config, { fund }), { buildPerTest: true })`. Isolation costs about 10 ms a test.
+ *
  * `excludeTestServices` is `true` by default: under `TestClock`, waits on the nodes would never end. Chain time is
  * the devnet's own (`ChainClock`), not `TestClock`.
+ *
+ * **Example** (Isolating each test)
+ *
+ * ```ts
+ * DevnetTest.layer(Local, { isolate: true })("vault", (it) => {
+ *   it.effect("deposits", () =>
+ *     Effect.gen(function*() {
+ *       const l1 = yield* Devnet.chain(Local, "l1")
+ *       const account = yield* DevnetTest.TestAccount
+ *       yield* l1.send({ account, to: vault, value: 1n })
+ *     }))
+ * })
+ * ```
  *
  * @stability unstable
  * @category layers
  * @since 0.0.1
  */
-export const layer = <const D extends Devnet.Devnet.Any>(
+export const layer: {
+  <const D extends Devnet.Devnet.Any>(
+    config: D,
+    options: LayerOptions & { readonly isolate: true }
+  ): Block<Devnet.Services<D> | TestAccount>
+  <const D extends Devnet.Devnet.Any>(
+    config: D,
+    options?: LayerOptions & { readonly isolate?: false | undefined; readonly fund?: undefined }
+  ): Block<Devnet.Services<D>>
+} = <const D extends Devnet.Devnet.Any>(
   config: D,
-  options: {
-    readonly timeout?: Duration.Input | undefined
-    readonly memoMap?: Layer.MemoMap | undefined
-    readonly excludeTestServices?: boolean | undefined
-    readonly attachments?: "on-failure" | "never" | undefined
-  } = {}
-): {
-  (f: (it: Vitest.MethodsNonLive<Devnet.Services<D>>) => void): void
-  (name: string, f: (it: Vitest.MethodsNonLive<Devnet.Services<D>>) => void): void
-} => {
-  const { attachments, ...rest } = options
+  options: LayerOptions = {}
+): Block<Devnet.Services<D> | TestAccount> => {
+  const { attachments, isolate, fund, ...rest } = options
   const run = vitestLayer(attach(config), {
     excludeTestServices: true,
     timeout: "60 seconds",
@@ -334,8 +385,13 @@ export const layer = <const D extends Devnet.Devnet.Any>(
         }
       }
     })
+  const body = (f: (it: object) => void) => (it: object) => {
+    const outer = wrapIt(it) as Vitest.MethodsNonLive<Devnet.Services<D>>
+    if (isolate !== true) return f(outer)
+    outer.layer(isolated(config, fund === undefined ? undefined : { fund }), { buildPerTest: true })(f as never)
+  }
   return ((...args: Array<unknown>) =>
     (run as (...args: Array<unknown>) => void)(
-      ...args.map((arg) => typeof arg === "function" ? (it: object) => (arg as (it: object) => void)(wrapIt(it)) : arg)
+      ...args.map((arg) => typeof arg === "function" ? body(arg as (it: object) => void) : arg)
     )) as never
 }

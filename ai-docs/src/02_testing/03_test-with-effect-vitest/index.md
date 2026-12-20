@@ -1,7 +1,7 @@
 # Writing integration tests with @effect/vitest
 
-Use `DevnetTest.layer` to provide the worker's devnet to an Effect test suite. Build `DevnetTest.isolated` per
-test so that each test has its own snapshot and funded account.
+Use `DevnetTest.layer` to provide the worker's devnet to an Effect test suite. Pass `isolate: true` so that each
+test has its own snapshot and funded account. Without it, the block's tests share the devnet's state.
 
 Use the devnet clock for block timestamps. Use `TestClock` for scheduling inside the Effect program.
 
@@ -36,8 +36,7 @@ export default defineConfig({ plugins: [devnet({ config: "./test/devnet.ts" })] 
 ## Attach with `DevnetTest.layer`
 
 [`DevnetTest.layer`](../../../reference/vitest/DevnetTest.md#layer) is `@effect/vitest`'s `layer` over the worker's
-devnet. Nest [`DevnetTest.isolated`](../../../reference/vitest/DevnetTest.md#isolated) with `buildPerTest: true` to
-isolate each test:
+devnet. Pass `isolate: true` to isolate each test:
 
 ```ts
 // test/treasury.test.ts
@@ -50,27 +49,25 @@ import Local from "./devnet.ts"
 
 const treasury = "0x000000000000000000000000000000000000dEaD"
 
-DevnetTest.layer(Local)("treasury", (it) => {
-  it.layer(DevnetTest.isolated(Local), { buildPerTest: true })((it) => {
-    it.effect("pays the treasury", () =>
-      Effect.gen(function*() {
-        const l1 = yield* Devnet.chain(Local, "l1")
-        const account = yield* DevnetTest.TestAccount
+DevnetTest.layer(Local, { isolate: true })("treasury", (it) => {
+  it.effect("pays the treasury", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Local, "l1")
+      const account = yield* DevnetTest.TestAccount
 
-        yield* l1.send({ account, to: treasury, value: parseEther("1") })
+      yield* l1.send({ account, to: treasury, value: parseEther("1") })
 
-        const balance = yield* l1.use((client) => client.getBalance({ address: treasury }))
-        assert.strictEqual(balance, parseEther("1"))
-      }))
+      const balance = yield* l1.use((client) => client.getBalance({ address: treasury }))
+      assert.strictEqual(balance, parseEther("1"))
+    }))
 
-    it.effect("starts from the baseline", () =>
-      Effect.gen(function*() {
-        const l1 = yield* Devnet.chain(Local, "l1")
+  it.effect("starts from the baseline", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Local, "l1")
 
-        const balance = yield* l1.use((client) => client.getBalance({ address: treasury }))
-        assert.strictEqual(balance, 0n)
-      }))
-  })
+      const balance = yield* l1.use((client) => client.getBalance({ address: treasury }))
+      assert.strictEqual(balance, 0n)
+    }))
 })
 ```
 
@@ -81,12 +78,50 @@ pnpm vitest run --reporter=verbose
 `DevnetTest.layer` attaches to the worker's **slot** and starts nothing. Its tests get the devnet's services, so
 `Devnet.chain`, `Snapshot` and `ChainClock` work in every `it.effect`.
 
-`DevnetTest.isolated` takes a **snapshot** before each test and reverts after it. It covers every chain and
+With `isolate: true`, each test runs between a **snapshot** and a revert. The revert covers every chain and
 every participant of the slot (bundler mempools, paymaster policies, modules), because the main process that
-owns the slot does the revert.
+owns the slot does it. Isolation costs about 10 ms a test.
 
-Leave out `buildPerTest: true` and the isolated layer is built once for the whole block, so its tests share one
-snapshot and one account.
+## Share state between tests
+
+`DevnetTest.layer(Local)` without `isolate` shares the devnet's state between the block's tests: what one test
+writes, the next one sees, and there is no `TestAccount`. Use it for reads, or for a sequence of tests that
+builds on what came before, such as an indexer that cannot follow a revert.
+
+To isolate only some tests of a shared block, nest
+[`DevnetTest.isolated`](../../../reference/vitest/DevnetTest.md#isolated) around them. `isolate: true` does the
+same for the whole block:
+
+```ts
+// test/mixed.test.ts
+import { assert } from "@effect/vitest"
+import { Devnet } from "devnet/effect"
+import { DevnetTest } from "devnet/vitest/effect"
+import { Effect } from "effect"
+import Local from "./devnet.ts"
+
+DevnetTest.layer(Local)("mixed", (it) => {
+  it.effect("reads the head", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Local, "l1")
+
+      assert.isAtLeast(yield* l1.use((client) => client.getBlockNumber()), 0n)
+    }))
+
+  it.layer(DevnetTest.isolated(Local), { buildPerTest: true })((it) => {
+    it.effect("writes and reverts", () =>
+      Effect.gen(function*() {
+        const l1 = yield* Devnet.chain(Local, "l1")
+        const account = yield* DevnetTest.TestAccount
+
+        yield* l1.setBalance({ address: account.address, value: 1n })
+      }))
+  })
+})
+```
+
+Leave out `buildPerTest: true` and the isolated layer is built once for the whole nested block, so its tests
+share one snapshot and one account.
 
 ## Use the test's account
 
@@ -105,24 +140,21 @@ import { Effect } from "effect"
 import { parseEther } from "viem"
 import Local from "./devnet.ts"
 
-const isolated = DevnetTest.isolated(Local, { fund: { native: parseEther("10000") } })
+DevnetTest.layer(Local, { isolate: true, fund: { native: parseEther("10000") } })("whale", (it) => {
+  it.effect("starts with 10,000 ether", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Local, "l1")
+      const account = yield* DevnetTest.TestAccount
 
-DevnetTest.layer(Local)("whale", (it) => {
-  it.layer(isolated, { buildPerTest: true })((it) => {
-    it.effect("starts with 10,000 ether", () =>
-      Effect.gen(function*() {
-        const l1 = yield* Devnet.chain(Local, "l1")
-        const account = yield* DevnetTest.TestAccount
-
-        const balance = yield* l1.use((client) => client.getBalance({ address: account.address }))
-        assert.strictEqual(balance, parseEther("10000"))
-      }))
-  })
+      const balance = yield* l1.use((client) => client.getBalance({ address: account.address }))
+      assert.strictEqual(balance, parseEther("10000"))
+    }))
 })
 ```
 
-`TestAccount` exists only inside `DevnetTest.isolated`. Yielding it in a test outside that layer is a type
-error, because the test's environment does not provide it.
+`TestAccount` exists only with `isolate: true` or inside `DevnetTest.isolated`. Yielding it in a shared block
+is a type error, because the test's environment does not provide it. `DevnetTest.isolated(Local, { fund })`
+takes the same `fund`.
 
 ## Moving chain time
 
@@ -140,16 +172,14 @@ import { DevnetTest } from "devnet/vitest/effect"
 import { DateTime, Effect } from "effect"
 import Local from "./devnet.ts"
 
-DevnetTest.layer(Local)("vesting", (it) => {
-  it.layer(DevnetTest.isolated(Local), { buildPerTest: true })((it) => {
-    it.effect("a year passes on chain", () =>
-      Effect.gen(function*() {
-        const start = yield* ChainClock.now(Local)
-        const later = yield* ChainClock.advance(Local, "365 days")
+DevnetTest.layer(Local, { isolate: true })("vesting", (it) => {
+  it.effect("a year passes on chain", () =>
+    Effect.gen(function*() {
+      const start = yield* ChainClock.now(Local)
+      const later = yield* ChainClock.advance(Local, "365 days")
 
-        assert.strictEqual(later - start, 365n * 86_400n)
-      }))
-  })
+      assert.strictEqual(later - start, 365n * 86_400n)
+    }))
 
   it.layer(ChainClock.layerFollowChain(Local))((it) => {
     it.effect("DateTime.now reads chain time", () =>
@@ -221,12 +251,14 @@ annotate it by hand.
 
 `DevnetTest.layer(config, options)`:
 
-| Option                | Default        | What it does                                                |
-| --------------------- | -------------- | ----------------------------------------------------------- |
-| `excludeTestServices` | `true`         | `false` brings back `TestClock` and the other test services |
-| `timeout`             | `"60 seconds"` | How long building the layer may take                        |
-| `attachments`         | `"on-failure"` | `"never"` turns failure reports off                         |
-| `memoMap`             | none           | `@effect/vitest`'s memo map, to share layers between blocks |
+| Option                | Default        | What it does                                                 |
+| --------------------- | -------------- | ------------------------------------------------------------ |
+| `isolate`             | `false`        | `true` reverts each test and gives it a funded `TestAccount` |
+| `fund`                | 100 ether      | How `TestAccount` is funded, with `isolate: true`            |
+| `excludeTestServices` | `true`         | `false` brings back `TestClock` and the other test services  |
+| `timeout`             | `"60 seconds"` | How long building the layer may take                         |
+| `attachments`         | `"on-failure"` | `"never"` turns failure reports off                          |
+| `memoMap`             | none           | `@effect/vitest`'s memo map, to share layers between blocks  |
 
 `DevnetTest.isolated(config, { fund })` takes `fund.native` and, on Tempo chains, `fund.feeToken`. With the
 plugin's `isolation: "none"`, it reverts nothing: tests keep what earlier tests wrote, and each still gets its
@@ -253,7 +285,8 @@ run one at a time; see [Keep parallel tests reliable](../06_keep-parallel-tests-
 
 ### Tests share an account or see each other's writes
 
-The isolated layer is built once for the block. Pass `{ buildPerTest: true }` to `it.layer`.
+The block shares the devnet's state. Pass `isolate: true` to `DevnetTest.layer`, or `{ buildPerTest: true }` to
+the `it.layer` around `DevnetTest.isolated`.
 
 ## Related guides
 
