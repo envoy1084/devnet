@@ -62,7 +62,7 @@ declare function capture<
     readonly chains: ReadonlyArray<Chains>
     readonly install?: Install | undefined
   }
-): SetupModule.SetupModule<Name, Data<C>, {}, never, Chains, never, StartServices>
+): SetupModule.SetupModule<Name, Data<C>, Api, never, Chains, never, StartServices>
 ```
 
 **Example** (Copy a token from mainnet)
@@ -81,6 +81,19 @@ capture({
 ```
 
 ## Models
+
+### Api
+
+Since 0.0.1. Stability: unstable.
+
+What `capture` adds next to its data: viem's `ccipRead` option, for a client of your own that should replay the
+recorded gateway answers too.
+
+```ts
+interface Api {
+  readonly ccipRead: { readonly request: (parameters: CcipRequestParameters) => Promise<Hex> }
+}
+```
 
 ### CaptureOptions
 
@@ -184,14 +197,12 @@ type Data<C> =
     readonly accounts: number
     readonly slots: number
     readonly gateways: ReadonlyArray<GatewayAnswer>
-    readonly ccipRead: { readonly request: ReturnType<typeof ccipReadOf>["request"] }
   }
 ```
 
 **Members**
 
 - `gateways`: The CCIP-Read answers recorded with `ccipRead`, which the chain's clients answer themselves.
-- `ccipRead`: viem's `ccipRead` option for a client of your own that should replay `gateways` too.
 
 ### GatewayAnswer
 

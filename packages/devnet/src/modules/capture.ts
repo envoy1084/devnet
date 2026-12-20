@@ -19,7 +19,17 @@ import type * as Path from "effect/Path"
 import * as Redacted from "effect/Redacted"
 import type * as Scope from "effect/Scope"
 import { createHash } from "node:crypto"
-import { type Abi, type Address, type Client, createClient, type Hash, type Hex, http, keccak256 } from "viem"
+import {
+  type Abi,
+  type Address,
+  type CcipRequestParameters,
+  type Client,
+  createClient,
+  type Hash,
+  type Hex,
+  http,
+  keccak256
+} from "viem"
 import { getBlock, getCode } from "viem/actions"
 
 import * as Anvil from "../effect/Anvil.ts"
@@ -351,9 +361,19 @@ export type Data<C> =
     readonly slots: number
     /** The CCIP-Read answers recorded with `ccipRead`, which the chain's clients answer themselves. */
     readonly gateways: ReadonlyArray<GatewayAnswer>
-    /** viem's `ccipRead` option for a client of your own that should replay `gateways` too. */
-    readonly ccipRead: { readonly request: ReturnType<typeof ccipReadOf>["request"] }
   }
+
+/**
+ * What `capture` adds next to its data: viem's `ccipRead` option, for a client of your own that should replay the
+ * recorded gateway answers too.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Api {
+  readonly ccipRead: { readonly request: (parameters: CcipRequestParameters) => Promise<Hex> }
+}
 
 type Install = (ctx: SetupModule.Context<{}>) => Effect.Effect<void, DevnetError.DevnetError>
 
@@ -449,7 +469,7 @@ export const capture = <
     readonly chains: ReadonlyArray<Chains>
     readonly install?: Install | undefined
   }
-): SetupModule.SetupModule<Name, Data<C>, {}, never, Chains, never, StartServices> => {
+): SetupModule.SetupModule<Name, Data<C>, Api, never, Chains, never, StartServices> => {
   const { install, name, reads, samples } = options
   const module = factory({
     ...options,
