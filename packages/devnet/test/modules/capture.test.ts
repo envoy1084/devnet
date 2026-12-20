@@ -4,7 +4,18 @@ import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Layer from "effect/Layer"
 import * as Path from "effect/Path"
-import { type Address, createClient, encodeFunctionData, http, keccak256, numberToHex, parseEther } from "viem"
+import * as Http from "node:http"
+import {
+  type Address,
+  createClient,
+  encodeFunctionData,
+  type Hex,
+  http,
+  keccak256,
+  numberToHex,
+  parseEther,
+  toHex
+} from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 import { foundry } from "viem/chains"
 
@@ -15,16 +26,20 @@ import { use } from "devnet/effect/internal/chainUse"
 import * as SetupModule from "devnet/effect/SetupModule"
 import { capture, runCapture, type Sample } from "devnet/modules/capture"
 import * as Redacted from "effect/Redacted"
-import { deployContract, getBalance, waitForTransactionReceipt } from "viem/actions"
+import { deployContract, getBalance, readContract, waitForTransactionReceipt } from "viem/actions"
 
 import { anvilServices, startAnvil } from "../anvil.test-utils.ts"
+import { offchainEchoAbi, offchainEchoBytecode } from "../fixtures/contracts/offchainEcho.ts"
 import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
 import { vaultAbi, vaultBytecode } from "../fixtures/contracts/vault.ts"
 import { processesMentioning } from "../promise/promise.test-utils.ts"
 
 const holder: Address = "0x00000000000000000000000000000000000a11ce"
 
-/** The chain captures read from: a local anvil with a token, a vault holding some of it, and a funded holder. */
+/**
+ * The chain captures read from: a local anvil with a token, a vault holding some of it, a funded holder, and a
+ * CCIP-Read contract whose gateway answers with the query's hash and counts its requests.
+ */
 interface SourceService {
   readonly url: string
   readonly blockNumber: bigint
@@ -32,11 +47,36 @@ interface SourceService {
   readonly timestamp: bigint
   readonly token: Address
   readonly vault: Address
+  readonly echo: Address
+  readonly gatewayRequests: () => number
 }
+
+const gatewayAnswer = (query: Hex) => keccak256(query)
+
+// A CCIP-Read gateway on 127.0.0.1 for the current scope: GET /{sender}/{data} answers `{ data: keccak256(data) }`.
+const startGateway = Effect.acquireRelease(
+  Effect.callback<{ readonly server: Http.Server; readonly url: string; readonly requests: () => number }>(
+    (resume) => {
+      let requests = 0
+      const server = Http.createServer((request, response) => {
+        requests++
+        const data = request.url!.split("/").at(-1) as Hex
+        response.setHeader("content-type", "application/json")
+        response.end(JSON.stringify({ data: gatewayAnswer(data) }))
+      })
+      server.listen(0, "127.0.0.1", () => {
+        const { port } = server.address() as { readonly port: number }
+        resume(Effect.succeed({ server, url: `http://127.0.0.1:${port}/{sender}/{data}`, requests: () => requests }))
+      })
+    }
+  ),
+  ({ server }) => Effect.callback<void>((resume) => void server.close(() => resume(Effect.void)))
+)
 class SourceChain extends Context.Service<SourceChain, SourceService>()("test/SourceChain") {
   static readonly layer = Layer.effect(
     SourceChain,
     Effect.gen(function*() {
+      const gateway = yield* startGateway
       const anvil = yield* startAnvil({ chainId: 4242 })
       const account = privateKeyToAccount(Redacted.value(anvil.accounts[0]!.privateKey))
       const client = createClient({
@@ -45,13 +85,18 @@ class SourceChain extends Context.Service<SourceChain, SourceService>()("test/So
         account,
         pollingInterval: 50
       })
-      const deploy = (abi: typeof tokenAbi | typeof vaultAbi, bytecode: `0x${string}`, args?: ReadonlyArray<unknown>) =>
+      const deploy = (
+        abi: typeof tokenAbi | typeof vaultAbi | typeof offchainEchoAbi,
+        bytecode: `0x${string}`,
+        args?: ReadonlyArray<unknown>
+      ) =>
         use(client, async (scoped) => {
           const hash = await deployContract(scoped, { abi, bytecode, args } as never)
           return (await waitForTransactionReceipt(scoped, { hash })).contractAddress!
         })
       const token = yield* deploy(tokenAbi, tokenBytecode)
       const vault = yield* deploy(vaultAbi, vaultBytecode, [token, account.address])
+      const echo = yield* deploy(offchainEchoAbi, offchainEchoBytecode, [gateway.url, BigInt(7)])
       const rpc = (method: string, params: ReadonlyArray<unknown>) =>
         use(
           client,
@@ -70,7 +115,9 @@ class SourceChain extends Context.Service<SourceChain, SourceService>()("test/So
         blockNumber: BigInt(block!.number!),
         timestamp: BigInt(block!.timestamp),
         token,
-        vault
+        vault,
+        echo,
+        gatewayRequests: gateway.requests
       }
     })
   ).pipe(Layer.provide(anvilServices))
@@ -242,6 +289,70 @@ describe("capture", () => {
 
         assert.deepStrictEqual([first, second], [BigInt(1000), BigInt(1000)])
       })).pipe(Effect.provide(anvilServices)))
+
+    it.effect("copies what a read script reads, and verifies each call it made", () =>
+      Effect.gen(function*() {
+        const source = yield* SourceChain
+        class Read extends Devnet.make("capture-reads").add({ l1: Chain.ethereum() }).enable(
+          capture({
+            chains: ["l1"],
+            fork: { url: source.url, blockNumber: source.blockNumber },
+            reads: ({ client }) =>
+              Promise.all([
+                readContract(client, { address: source.token, abi: tokenAbi, functionName: "totalSupply" }),
+                readContract(client, { address: source.vault, abi: vaultAbi, functionName: "totalAssets" })
+              ]),
+            contracts: contractsOf(source)
+          })
+        ) {}
+
+        const copied = yield* withL1(Read, (l1) =>
+          l1.use(() => Promise.all([l1.capture.token.read.totalSupply(), l1.capture.vault.read.totalAssets()])))
+        const supply = yield* use(
+          createClient({ transport: http(source.url) }),
+          (client) =>
+            readContract(client, { address: source.token, abi: tokenAbi, functionName: "totalSupply" })
+        )
+
+        // No sample asked for the supply, so only the read script's call copies its slot.
+        assert.isAbove(supply, BigInt(0))
+        assert.deepStrictEqual(copied, [supply, BigInt(250)])
+      }))
+
+    it.effect("records the CCIP-Read answers a read script gets, and replays them on the chain's clients", () =>
+      Effect.gen(function*() {
+        const source = yield* SourceChain
+        const query = toHex("alice.eth")
+        const lookup = (client: Parameters<typeof readContract>[0]) =>
+          readContract(client, { address: source.echo, abi: offchainEchoAbi, functionName: "lookup", args: [query] })
+        class Offchain extends Devnet.make("capture-ccip").add({ l1: Chain.ethereum() }).enable(
+          capture({
+            chains: ["l1"],
+            fork: { url: source.url, blockNumber: source.blockNumber },
+            reads: ({ client }) => lookup(client),
+            ccipRead: true
+          })
+        ) {}
+
+        const before = source.gatewayRequests()
+        const result = yield* withL1(Offchain, (l1) =>
+          Effect.gen(function*() {
+            const captured = source.gatewayRequests()
+            return {
+              answer: yield* l1.use((client) => lookup(client)),
+              gateways: l1.capture.gateways.map((answer: { readonly response: Hex }) => answer.response),
+              asked: source.gatewayRequests() - captured
+            }
+          }))
+
+        assert.strictEqual(source.gatewayRequests() - before, 1)
+        assert.deepStrictEqual(result.gateways, [gatewayAnswer(query)])
+        assert.strictEqual(result.asked, 0)
+        assert.strictEqual(
+          result.answer,
+          yield* use(createClient({ transport: http(source.url) }), (client) => lookup(client))
+        )
+      }))
 
     it.effect("captures into a running chain with runCapture", () =>
       Effect.gen(function*() {
