@@ -11,6 +11,12 @@ const space = workspace()
 const out = space.file("cache")
 const capture = (...flags: ReadonlyArray<string>) =>
   run(["capture", config("capture"), "--out", out, "--load-env", space.file("capture.env"), ...flags], space.env)
+// The same capture into a chain that starts at devnet's default genesis, not at the fork block's time.
+const unaligned = () =>
+  run(
+    ["capture", config("capture"), "--out", space.file("unaligned"), "--load-env", space.file("unaligned.env")],
+    space.env
+  )
 
 describe("devnet capture", () => {
   beforeAll(async () => {
@@ -20,12 +26,14 @@ describe("devnet capture", () => {
     })
     const hash = await source.l1.client.deployContract({ abi: tokenAbi, bytecode: tokenBytecode, chain: null })
     const { contractAddress, blockNumber } = await source.l1.client.waitForTransactionReceipt({ hash })
-    fs.writeFileSync(
-      space.file("capture.env"),
+    const { timestamp } = await source.l1.client.getBlock({ blockNumber })
+    const env =
       `CAPTURE_RPC=${source.l1.rpcUrl}/?apikey=${secret}\nCAPTURE_TOKEN=${contractAddress}\nCAPTURE_BLOCK=${blockNumber}\n`
-    )
-    const captured = await capture()
+    fs.writeFileSync(space.file("capture.env"), `${env}CAPTURE_TIME=${timestamp}\n`)
+    fs.writeFileSync(space.file("unaligned.env"), env)
+    const [captured, mismatched] = await Promise.all([capture(), unaligned()])
     fs.writeFileSync(space.file("captured.json"), JSON.stringify(captured))
+    fs.writeFileSync(space.file("unaligned.json"), JSON.stringify(mismatched))
   })
   afterAll(() => space.remove())
 
@@ -34,6 +42,17 @@ describe("devnet capture", () => {
     assert.strictEqual(captured.code, 0, captured.stderr)
     assert.match(captured.stdout, /capture\s+l1\s+\w+\s+captured/)
     assert.notInclude(captured.stdout + captured.stderr, secret)
+  })
+
+  it("fails when the captured state's clock does not start at the fork block's time, and keeps no layer", () => {
+    const mismatched = JSON.parse(fs.readFileSync(space.file("unaligned.json"), "utf8")) as Awaited<
+      ReturnType<typeof run>
+    >
+    assert.strictEqual(mismatched.code, 1)
+    assert.match(mismatched.stderr, /state of l1 starts at 1767225600, but the fork block \d+ is at 1767225612/)
+    assert.include(mismatched.stderr, "genesisTimestamp")
+    assert.notInclude(mismatched.stdout + mismatched.stderr, secret)
+    assert.deepStrictEqual(fs.readdirSync(space.file("unaligned")).filter((name) => !name.startsWith(".")), [])
   })
 
   it("verifies the cached capture without any RPC", async () => {
