@@ -9,9 +9,15 @@
  * @stability unstable
  * @since 0.0.1
  */
+import * as Effect from "effect/Effect"
+import type * as HttpServerRequest from "effect/http/HttpServerRequest"
+import type * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Predicate from "effect/Predicate"
+import type * as Scope from "effect/Scope"
 
+import * as DevnetError from "./DevnetError.ts"
 import type { Capability } from "./internal/chainConfig.ts"
+import { listen } from "./internal/httpListen.ts"
 import * as ModuleTypes from "./internal/moduleTypes.ts"
 
 /**
@@ -119,3 +125,64 @@ export const define = ModuleTypes.define
  */
 export const isModule = (u: unknown): u is ModuleTypes.AnyModule =>
   Predicate.hasProperty(u, "_tag") && (u._tag === "ProcessModule" || u._tag === "SetupModule")
+
+/**
+ * Serves an HTTP app in this process until the scope closes, and returns the base URL it answers on.
+ *
+ * **When to use**
+ *
+ * Use in a module's `start` to serve a gateway, a mock API or a webhook sink next to the chains: `start`'s scope
+ * lives as long as the devnet, so the server stops with it.
+ *
+ * **Details**
+ *
+ * It listens on `host` (`127.0.0.1` by default) and `port` (0 by default, a free one). The app reads the request
+ * from `HttpServerRequest`; its other requirements become the effect's.
+ *
+ * **Gotchas**
+ *
+ * A port already in use fails with `PortUnavailable`. Workers that attach to the devnet do not run `start`: record
+ * the URL in the instance's `manifest` and read it back in `attach`.
+ *
+ * **Example** (A module that serves a gateway)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { HttpServerResponse } from "effect/http"
+ * import { Module } from "devnet/effect"
+ *
+ * interface Gateway extends Module.Contribution {
+ *   readonly effect: { readonly gateway: { readonly url: string } }
+ *   readonly promise: { readonly gateway: { readonly url: string } }
+ * }
+ *
+ * export const gateway = Module.define<Gateway>()({
+ *   name: "gateway",
+ *   start: () =>
+ *     Effect.map(Module.serve(Effect.succeed(HttpServerResponse.text("ok"))), (url) => ({
+ *       chain: () => ({ gateway: { url } }),
+ *       manifest: () => ({ url })
+ *     }))
+ * })
+ * ```
+ *
+ * @stability unstable
+ * @category constructors
+ * @since 0.0.1
+ */
+export const serve = <E, R>(
+  app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+  options?: { readonly host?: string | undefined; readonly port?: number | undefined }
+): Effect.Effect<string, DevnetError.DevnetError, Exclude<R, HttpServerRequest.HttpServerRequest> | Scope.Scope> => {
+  const host = options?.host ?? "127.0.0.1"
+  const port = options?.port ?? 0
+  return listen(app, { host, port }).pipe(
+    Effect.mapError((cause) =>
+      new DevnetError.DevnetError({
+        module: "Module",
+        method: "serve",
+        reason: new DevnetError.PortUnavailable({ host, port, cause })
+      })
+    )
+  )
+}
