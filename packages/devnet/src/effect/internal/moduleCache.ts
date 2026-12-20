@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import * as Path from "effect/Path"
+import * as Schema from "effect/Schema"
 import { createHash } from "node:crypto"
 import { matchesGlob } from "node:path"
 import { keccak256 } from "viem"
@@ -24,6 +25,7 @@ import { type RecordedInput, valueHash } from "./setupContext.ts"
 import type { Input } from "./setupContextTypes.ts"
 import { runtimeOf } from "./setupModule.ts"
 import { type ChainRun, orderOn, runChain, type SetupEntry } from "./setupPipeline.ts"
+import * as StateFileIo from "./stateFileIo.ts"
 
 /**
  * How setup modules use the cache: `"use"` reads it and builds what is missing, `"frozen"` fails on anything missing
@@ -125,6 +127,16 @@ interface Layer {
   readonly entry: SetupEntry
 }
 
+const decodeManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(StateFile.Manifest))
+
+// The layer a state file's manifest records, read without the state itself; none for a missing or unreadable one.
+const layerAt = (file: string) =>
+  StateFileIo.readText(StateFileIo.manifestPathOf(file)).pipe(
+    Effect.flatMap(decodeManifest),
+    Effect.map((manifest) => manifest.modules.layer as Layer | undefined),
+    Effect.orElseSucceed(() => undefined)
+  )
+
 const resolve = (staticKey: string, inputs: ReadonlyArray<RecordedInput>) => sha256(staticKey + canonical(inputs))
 
 // A layer is still valid when every file its setup read has the hash it had.
@@ -211,14 +223,12 @@ export const runCached = Effect.fnUntraced(function*(
   })
   const fileOf = (staticKey: string) => path.join(directory, staticKey, "layer.state.json.gz")
 
-  // The deepest valid prefix of layers.
-  const hits = new Map<string, SetupEntry>()
-  let deepest: StateFile.StateFile | undefined
+  // The deepest valid prefix of layers, from their manifests.
+  const prefix: Array<{ readonly module: string; readonly file: string; readonly layer: Layer }> = []
   for (const [index, module] of ordered.entries()) {
     const staticKey = yield* staticKeyOf(module, index)
     const file = fileOf(staticKey)
-    const read = yield* Effect.option(StateFile.read(file))
-    const layer = Option.isSome(read) ? read.value.manifest.modules.layer as Layer | undefined : undefined
+    const layer = yield* layerAt(file)
     const valid = layer !== undefined && (yield* stillValid(layer.entry.inputs))
     if (!valid) {
       if (mode === "frozen") {
@@ -232,9 +242,23 @@ export const runCached = Effect.fnUntraced(function*(
       break
     }
     resolved.set(module.name, layer!.resolvedKey)
-    hits.set(module.name, layer!.entry)
-    deepest = Option.getOrThrow(read)
+    prefix.push({ module: module.name, file, layer: layer! })
   }
+  // Only the deepest layer is loaded, so only its state is read and checked against its hash; one that fails the
+  // check gives way to the layer before it.
+  let deepest: StateFile.StateFile | undefined
+  while (prefix.length > 0) {
+    const last = prefix.at(-1)!
+    const read = yield* Effect.option(StateFile.read(last.file))
+    if (Option.isSome(read)) {
+      deepest = read.value
+      break
+    }
+    if (mode === "frozen") return yield* frozenMiss(last.file, last.module, run.chain.name, "missing")
+    prefix.pop()
+    resolved.delete(last.module)
+  }
+  const hits = new Map(prefix.map(({ layer, module }) => [module, layer.entry] as const))
 
   if (deepest !== undefined) yield* StateFile.load(deepest, run.handle)
   if (mode === "frozen") {

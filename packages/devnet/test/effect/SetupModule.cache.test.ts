@@ -226,6 +226,33 @@ describe("SetupModule cache", () => {
       assert.deepStrictEqual(runsOf("inline:1", "inline:2"), [1, 1])
     })).pipe(Effect.provide(anvilServices)))
 
+  it.live("reruns only the last module when its layer's state no longer matches its manifest", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const { cache, fs, input } = yield* scratch
+      const devnet = declare("cache-corrupt", input)
+      const first = yield* withDevnet(devnet, cache, headOf(devnet))
+      const manifests = (yield* fs.readDirectory(cache, { recursive: true })).filter((entry) =>
+        entry.endsWith("layer.state.manifest.json")
+      )
+      const layers = yield* Effect.forEach(
+        manifests,
+        (entry) =>
+          Effect.map(fs.readFileString(`${cache}/${entry}`), (text) => ({
+            entry,
+            module: (JSON.parse(text) as { readonly modules: { readonly layer: { readonly module: string } } }).modules
+              .layer.module
+          }))
+      )
+      const last = layers.find((layer) => layer.module === "last")!.entry
+      yield* fs.writeFileString(`${cache}/${last.replace(/manifest\.json$/, "json.gz")}`, "not gzip")
+      const before = runsOf("token:a", "reader", "last")
+
+      const second = yield* withDevnet(devnet, cache, headOf(devnet))
+
+      assert.deepStrictEqual(runsOf("token:a", "reader", "last"), [before[0]!, before[1]!, before[2]! + 1])
+      assert.deepStrictEqual(second, first)
+    })).pipe(Effect.provide(anvilServices)))
+
   it.live("fails in frozen mode when a layer is missing or stale", () =>
     Effect.scoped(Effect.gen(function*() {
       const { cache, fs, input } = yield* scratch
