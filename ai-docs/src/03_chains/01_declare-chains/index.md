@@ -232,6 +232,9 @@ devnet starts anvil with these defaults so runs are deterministic. Each one can 
   Under heavy load a burst can span two blocks. A test that checks exact block contents uses `{ mode: "manual" }`.
 - `chain`: genesis at 2026-01-01T00:00:00Z, then a fixed number of seconds per block (the table in "Pick a family").
   `timestampInterval` on the chain changes it. See [Move chain time](../07_move-chain-time/index.md).
+  `slotsInAnEpoch` is 0, so the `safe` and `finalized` tags name the latest block. anvil's own 32 puts them 32 and 64
+  blocks back, which a chain loaded from a state no longer holds: the tags return `null` and indexers waiting for
+  them stall. Set `anvil: { chain: { slotsInAnEpoch: 32 } }` for anvil's depth.
 - `evm`: a base fee of zero on every family except Tempo.
 - `logging`: no colour.
 
