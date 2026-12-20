@@ -155,7 +155,7 @@ export const initNitro = (chain: string, rpcUrl: string): Effect.Effect<void, De
           nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
           rpcUrls: { default: { http: [rpcUrl] } }
         }),
-        transport: http(rpcUrl, { retryCount: 0 })
+        transport: http(rpcUrl, { retryCount: 0, maxResponseBodySize: false })
       }).extend(publicActions)
       const confirm = async (hash: Hex) => {
         const receipt = await client.waitForTransactionReceipt({ hash, pollingInterval: 100 })

@@ -125,9 +125,13 @@ export function makeTransportHandle(parameters: {
   readonly timeout?: number | undefined
   readonly onRequest?: RequestHook | undefined
 }): TransportHandle {
-  const inner = http(parameters.rpcUrl, { retryCount: 0, batch: false, timeout: parameters.timeout ?? 30_000 })({
-    retryCount: 0
-  }).request
+  // A local node's response size is no security boundary, and a state dump easily passes viem's 10 MiB default.
+  const inner = http(parameters.rpcUrl, {
+    retryCount: 0,
+    batch: false,
+    timeout: parameters.timeout ?? 30_000,
+    maxResponseBodySize: false
+  })({ retryCount: 0 }).request
   const rpcLog = createRpcLog(parameters.logSize)
   let closed = false
   const pending = new Map<number, string>()

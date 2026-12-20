@@ -128,7 +128,8 @@ export const makeWallet = (options: {
     | undefined
 
   const makeClient = () =>
-    createWalletClient({ account, transport: http(current.rpcUrl, { retryCount: 0 }) }).extend(publicActions)
+    createWalletClient({ account, transport: http(current.rpcUrl, { retryCount: 0, maxResponseBodySize: false }) })
+      .extend(publicActions)
   // Rebuilt only when the test switches chain or account.
   let cached:
     | { readonly rpcUrl: string; readonly account: PrivateKeyAccount; readonly client: ReturnType<typeof makeClient> }

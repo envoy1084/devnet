@@ -180,7 +180,7 @@ const startFork = Effect.fnUntraced(function*(source: CaptureSource) {
     timestampInterval: 12,
     directory: `${directory}/fork`
   })
-  return { instance, client: createClient({ transport: http(instance.rpcUrl) }) }
+  return { instance, client: createClient({ transport: http(instance.rpcUrl, { maxResponseBodySize: false }) }) }
 })
 
 const isCall = (sample: Sample): sample is Extract<Sample, { readonly to: Address }> => "to" in sample
