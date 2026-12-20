@@ -58,7 +58,7 @@ await using devnet = await createDevnet(Local)
 
 const owner = await devnet.accounts.derive("erc-7562: owner", { fund: false })
 const account = await devnet.l1.aa.accounts.simple({ owner })
-const bundler = devnet.l1.aa.bundler!
+const bundler = devnet.l1.aa.bundler
 
 // viem types every prepared field as optional; at run time the operation is complete.
 const prepared = (await bundler.client({ account, sponsor: true }).prepareUserOperation({

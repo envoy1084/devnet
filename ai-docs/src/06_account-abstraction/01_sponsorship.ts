@@ -38,6 +38,6 @@ const { receipt } = await l1.aa.sendUserOperation({
 
 // Inclusion alone does not tell us whether the account's call succeeded.
 assert.equal(receipt.success, true)
-assert.equal(receipt.paymaster, l1.aa.paymaster!.addresses["0.7"])
+assert.equal(receipt.paymaster, l1.aa.paymaster.addresses["0.7"])
 assert.equal(await USDC.read.allowance([account.address, spender]), amount)
 assert.equal(await l1.client.getBalance({ address: account.address }), 0n)

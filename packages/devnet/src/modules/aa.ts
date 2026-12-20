@@ -378,18 +378,59 @@ export interface AaPaymasterPromise extends Omit<AaPaymaster, "setPolicy"> {
 }
 
 /**
- * What `aa`'s start half adds to `devnet.<chain>.aa`, next to its setup data.
+ * The `bundler` option of `aa`.
  *
  * @stability unstable
  * @category models
  * @since 0.0.1
  */
-export interface AaContribution<A extends AccountId = AccountId> extends Module.Contribution {
+export type BundlerOption = "dev" | "none" | Bundler.Declaration | undefined
+
+/**
+ * The `paymaster` option of `aa`.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export type PaymasterOption = boolean | PaymasterOptions | undefined
+
+/**
+ * `T` when the `bundler` option `B` starts a bundler, `undefined` for `"none"`.
+ *
+ * @stability unstable
+ * @category utility types
+ * @since 0.0.1
+ */
+export type WithBundler<B extends BundlerOption, T> = B extends "none" ? undefined : T
+
+/**
+ * `T` when the `paymaster` option `P` starts the mock paymaster, `undefined` for `false`.
+ *
+ * @stability unstable
+ * @category utility types
+ * @since 0.0.1
+ */
+export type WithPaymaster<P extends PaymasterOption, T> = P extends false ? undefined : T
+
+/**
+ * What `aa`'s start half adds to `devnet.<chain>.aa`, next to its setup data. `bundler` and `paymaster` follow the
+ * options `B` and `P`: present by default, `undefined` with `bundler: "none"` or `paymaster: false`.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface AaContribution<
+  A extends AccountId = AccountId,
+  B extends BundlerOption = BundlerOption,
+  P extends PaymasterOption = PaymasterOption
+> extends Module.Contribution {
   readonly effect: {
     /** `undefined` with `bundler: "none"`. */
-    readonly bundler: AaBundler | undefined
+    readonly bundler: WithBundler<B, AaBundler>
     /** `undefined` with `paymaster: false`. */
-    readonly paymaster: AaPaymaster | undefined
+    readonly paymaster: WithPaymaster<P, AaPaymaster>
     readonly accounts: AccountHelpers<A, "effect">
     /**
      * Sends a user operation and waits for its receipt: signs the EIP-7702 authorization a 7702 account still needs,
@@ -407,8 +448,8 @@ export interface AaContribution<A extends AccountId = AccountId> extends Module.
     readonly upkeep: Effect.Effect<void, DevnetError.DevnetError>
   }
   readonly promise: {
-    readonly bundler: AaBundlerPromise | undefined
-    readonly paymaster: AaPaymasterPromise | undefined
+    readonly bundler: WithBundler<B, AaBundlerPromise>
+    readonly paymaster: WithPaymaster<P, AaPaymasterPromise>
     readonly accounts: AccountHelpers<A, "promise">
     readonly sendUserOperation: (
       options: SendUserOperationOptions,
@@ -481,19 +522,25 @@ export interface PaymasterOptions {
  * @category models
  * @since 0.0.1
  */
-export interface AaOptions<Chains extends string, V extends EntryPointVersion, A extends AccountId> {
+export interface AaOptions<
+  Chains extends string,
+  V extends EntryPointVersion,
+  A extends AccountId,
+  B extends BundlerOption = BundlerOption,
+  P extends PaymasterOption = PaymasterOption
+> {
   readonly chains: ReadonlyArray<Chains>
   /** All four by default. */
   readonly entryPoints?: ReadonlyArray<V> | undefined
   /** `["simple", "simple7702"]` by default. */
   readonly accounts?: ReadonlyArray<A> | undefined
   /** The mock paymaster: on by default. */
-  readonly paymaster?: boolean | PaymasterOptions | undefined
+  readonly paymaster?: P
   /**
    * The bundler on each chain: `"dev"` (the default, in process), `"none"`, or a declaration such as
    * `Bundler.dev({ bundling: "manual" })`.
    */
-  readonly bundler?: "dev" | "none" | Bundler.Declaration | undefined
+  readonly bundler?: B
   /** Approve and stake Kernel's factory on its FactoryStaker (true by default; Kernel 3.3 needs it under ERC-7562). */
   readonly staking?: { readonly factories?: boolean | undefined } | undefined
 }
@@ -560,10 +607,12 @@ export const aa: {
   <
     const Chains extends string,
     const V extends EntryPointVersion = EntryPointVersion,
-    const A extends AccountId = "simple" | "simple7702"
+    const A extends AccountId = "simple" | "simple7702",
+    const B extends BundlerOption = "dev",
+    const P extends PaymasterOption = true
   >(
-    options: AaOptions<Chains, V, A> & Compatible<NoInfer<V>, NoInfer<A>>
-  ): SetupModule.SetupModule<"aa", Data<V>, {}, never, Chains, never, never, AaContribution<A>>
+    options: AaOptions<Chains, V, A, B, P> & Compatible<NoInfer<V>, NoInfer<A>>
+  ): SetupModule.SetupModule<"aa", Data<V>, {}, never, Chains, never, never, AaContribution<A, B, P>>
   readonly ref: SetupModule.Ref<"aa", Data, {}>
 } = Object.assign(
   (options: AaOptions<string, EntryPointVersion, AccountId>) => {
