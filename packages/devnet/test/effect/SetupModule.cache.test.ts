@@ -144,6 +144,38 @@ describe("SetupModule cache", () => {
       assert.deepStrictEqual(runsOf("token:a", "reader", "last"), [before[0]!, before[1]! + 1, before[2]! + 1])
     })).pipe(Effect.provide(anvilServices)))
 
+  it.live("rebuilds a module whose directory input gains or changes an included file", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const { cache, fs, input } = yield* scratch
+      const path = yield* Path.Path
+      const source = path.join(path.dirname(input), "src")
+      yield* fs.makeDirectory(path.join(source, "nested"), { recursive: true })
+      yield* fs.writeFileString(path.join(source, "module.ts"), "one")
+      const sourced = module({
+        name: "sourced",
+        version: "1",
+        chains: ["l1"],
+        inputs: { src: { directory: source, include: ["**/*.ts"] } },
+        setup: async () => ({ value: count("sourced") })
+      })
+      const devnet = Devnet.make("cache-directory").add({ l1: Chain.ethereum() }).enable(sourced)
+      const build = withDevnet(devnet, cache, () => Effect.void)
+      yield* build
+      const before = runsOf("sourced")[0]!
+
+      yield* build
+      yield* fs.writeFileString(path.join(source, "notes.md"), "not included")
+      yield* build
+      const unchanged = runsOf("sourced")[0]!
+      yield* fs.writeFileString(path.join(source, "nested", "helper.ts"), "added")
+      yield* build
+      const added = runsOf("sourced")[0]!
+      yield* fs.writeFileString(path.join(source, "nested", "helper.ts"), "edited")
+      yield* build
+
+      assert.deepStrictEqual([unchanged, added, runsOf("sourced")[0]!], [before, before + 1, before + 2])
+    })).pipe(Effect.provide(anvilServices)))
+
   it.live("rebuilds an inline module whose setup text changes", () =>
     Effect.scoped(Effect.gen(function*() {
       const { cache } = yield* scratch
