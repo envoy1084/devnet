@@ -79,6 +79,56 @@ export const greeter = Module.define<Greeter>()({
 })
 ```
 
+### serve
+
+Since 0.0.1. Stability: unstable.
+
+Serves an HTTP app in this process until the scope closes, and returns the base URL it answers on.
+
+**When to use**
+
+Use to serve, from a module's `start`, a gateway, a mock API or a webhook sink next to the chains: `start`'s scope
+lives as long as the devnet, so the server stops with it.
+
+**Details**
+
+It listens on `host` (`127.0.0.1` by default) and `port` (0 by default, a free one). The app reads the request
+from `HttpServerRequest`; its other requirements become the effect's.
+
+**Gotchas**
+
+A port already in use fails with `PortUnavailable`. Workers that attach to the devnet do not run `start`: record
+the URL in the instance's `manifest` and read it back in `attach`.
+
+```ts
+declare function serve<E, R>(
+  app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+  options?: { readonly host?: string | undefined; readonly port?: number | undefined }
+): Effect.Effect<string, DevnetError.DevnetError, Exclude<R, HttpServerRequest.HttpServerRequest> | Scope.Scope>
+```
+
+**Example** (A module that serves a gateway)
+
+```ts
+import { Module } from "devnet/effect"
+import { Effect } from "effect"
+import { HttpServerResponse } from "effect/http"
+
+interface Gateway extends Module.Contribution {
+  readonly effect: { readonly gateway: { readonly url: string } }
+  readonly promise: { readonly gateway: { readonly url: string } }
+}
+
+export const gateway = Module.define<Gateway>()({
+  name: "gateway",
+  start: () =>
+    Effect.map(Module.serve(Effect.succeed(HttpServerResponse.text("ok"))), (url) => ({
+      chain: () => ({ gateway: { url } }),
+      manifest: () => ({ url })
+    }))
+})
+```
+
 ## Guards
 
 ### isModule

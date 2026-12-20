@@ -131,7 +131,7 @@ export const isModule = (u: unknown): u is ModuleTypes.AnyModule =>
  *
  * **When to use**
  *
- * Use in a module's `start` to serve a gateway, a mock API or a webhook sink next to the chains: `start`'s scope
+ * Use to serve, from a module's `start`, a gateway, a mock API or a webhook sink next to the chains: `start`'s scope
  * lives as long as the devnet, so the server stops with it.
  *
  * **Details**
