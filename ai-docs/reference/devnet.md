@@ -382,6 +382,54 @@ const tokens = module({
 })
 ```
 
+### withChainIds
+
+Since 0.0.1. Stability: unstable.
+
+Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options.
+
+**Details**
+
+The result has its own identifier (`id`, by default the original's with the new ids, such as `local@l1-1`), so its
+Vitest slots, cached layers and dev accounts derived by label are its own. Chains not named keep their ids; two
+chains on one id throw `DeclarationError`.
+
+```ts
+declare const withChainIds: {
+  <const ChainIds extends Readonly<Record<string, number>>, const Id extends string = never>(
+    chainIds: ChainIds,
+    options?: { readonly id?: Id | undefined } | undefined
+  ): <D extends Devnet.Any>(
+    self:
+      & D
+      & (keyof ChainIds extends ChainNames<D> ? unknown : never)
+  ) => WithChainIds<D, ChainIds, [Id] extends [never] ? DerivedIdentifier<IdOf<D>, ChainIds> : Id>
+  <
+    D extends Devnet.Any,
+    const ChainIds extends { readonly [K in ChainNames<D>]?: number },
+    const Id extends string = never
+  >(
+    self: D,
+    chainIds: ChainIds & { readonly [K in Exclude<keyof ChainIds, ChainNames<D>>]: never },
+    options?: { readonly id?: Id | undefined } | undefined
+  ): WithChainIds<D, ChainIds, [Id] extends [never] ? DerivedIdentifier<IdOf<D>, ChainIds> : Id>
+}
+```
+
+Re-exported from [`devnet/effect/Devnet`](effect/Devnet.md#withchainids).
+
+**Example** (A copy on chain id 1)
+
+```ts
+import { defineDevnet, ethereum, withChainIds } from "devnet"
+
+const Local = defineDevnet({ id: "local", chains: { l1: ethereum() } })
+const OnMainnetId = withChainIds(Local, { l1: 1 })
+
+OnMainnetId.identifier // => "local@l1-1"
+OnMainnetId.chains.l1.chainId // => 1
+```
+
 ## Errors
 
 ### DeclarationError
