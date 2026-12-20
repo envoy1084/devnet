@@ -275,7 +275,18 @@ const vault = SetupModule.make({
 export class Local extends Devnet.make("local").add({ l1: Chain.ethereum() }).enable(usdc, vault) {}
 ```
 
-On the Effect handle every helper returns an effect, and a rejected Promise becomes a `DevnetError`. `setup`'s
+A helper keeps the kind of value it returns, on both handles and in a dependent's `ctx.modules`:
+
+| `expose` helper returns   | Effect handle                           | Promise handle         |
+| ------------------------- | --------------------------------------- | ---------------------- |
+| a plain value (selectors) | the value, unchanged                    | the value, unchanged   |
+| a Promise                 | an effect; a rejection is `DevnetError` | the Promise            |
+| an effect                 | the effect                              | a Promise that runs it |
+
+So a selector such as `where(tags)` returns an array everywhere. Every helper runs when it is called, which is the
+only way to tell a selector from an async helper: an effect built from a Promise helper waits for work already
+started, and running it again does not repeat it. Return an effect from a helper that must start when its effect
+runs (and on each retry). `setup`'s
 failures keep their type as the cause of `ModuleFailed`, and its requirements join the devnet layer's.
 `SetupModule.define` is the reusable form; its optional `start` runs a process next to the chains, as a [process module](../03_write-a-process-module/index.md) does.
 

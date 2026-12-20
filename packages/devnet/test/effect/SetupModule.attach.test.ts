@@ -62,7 +62,7 @@ describe("SetupModule attach", () => {
             const l1 = yield* Devnet.chain(Shared, "l1")
             return {
               assets: yield* l1.vault.totalAssets(),
-              asset: yield* l1.vault.asset(),
+              asset: l1.vault.asset(),
               vault: l1.contracts.vault.address,
               minted: l1.tokens.minted,
               outputs: yield* Devnet.module(Shared, "l1", "vault")
