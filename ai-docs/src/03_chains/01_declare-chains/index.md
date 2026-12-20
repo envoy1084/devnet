@@ -133,6 +133,29 @@ export default defineDevnet({
 Explicit ids are taken first, and fresh chains skip them. Two chains with the same explicit id throw a
 `DeclarationError` when the devnet is declared. A fork keeps its upstream chain's id: see [Fork a live chain](../02_fork-a-live-chain/index.md).
 
+### Run a declaration on other chain ids
+
+[`withChainIds`](../../../reference/devnet.md#withchainids) derives a declaration with the same chains and
+modules, some on other ids. Use it when one suite needs real ids, such as an indexer that only serves chain 1:
+
+```ts
+// devnet.indexed.ts
+import { defineDevnet, ethereum, withChainIds } from "devnet"
+import { tokens } from "devnet/modules/tokens"
+
+export const Local = defineDevnet({
+  id: "local",
+  chains: { l1: ethereum() },
+  modules: [tokens({ chains: ["l1"], tokens: { USDC: { decimals: 6 } } })]
+})
+
+export const Indexed = withChainIds(Local, { l1: 1 }, { id: "indexed" })
+```
+
+The derived declaration has its own identifier, so it runs in its own Vitest slots and caches its setup modules'
+layers apart from the original. Without `id`, the identifier is the original's with the new ids, such as
+`local@l1-1`. The other chains keep their ids.
+
 ## Choose a hardfork
 
 Every chain runs an explicit hardfork, because anvil's own default changes between releases. The default is

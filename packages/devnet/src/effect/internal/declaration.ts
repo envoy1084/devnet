@@ -10,7 +10,7 @@ import * as DevnetError from "../DevnetError.ts"
 
 import type { ChainRecord } from "./chainConfig.ts"
 import type { AnyModule } from "./moduleTypes.ts"
-import { validateChains, validateModules } from "./names.ts"
+import { DeclarationError, resolveChainIds, validateChains, validateModules } from "./names.ts"
 import type {
   ChainNames,
   ChainServiceIds,
@@ -142,6 +142,34 @@ export const defineDevnet = <
     .add(config.chains as never)
   const modules = (config.modules ?? []) as ReadonlyArray<AnyModule>
   return (modules.length === 0 ? declared : declared.enable(...(modules as never))) as never
+}
+
+/**
+ * The declaration with the named chains on other chain ids, under `identifier`: the same chains (the others on the
+ * ids they resolved to), modules and options, checked again as a new declaration.
+ *
+ * @since 0.0.1
+ */
+export const withChainIds = (
+  self: AnyDevnet,
+  chainIds: Readonly<Record<string, number>>,
+  identifier: string
+): AnyDevnet => {
+  for (const name of Object.keys(chainIds)) {
+    if (!Object.hasOwn(self.chains, name)) {
+      throw new DeclarationError(`devnet: withChainIds names chain "${name}", which is not declared`)
+    }
+  }
+  // Every other chain keeps the id it resolved to: a fresh chain's default id would otherwise move to one freed here.
+  const resolved = resolveChainIds(self.chains)
+  const chains: ChainRecord = Object.fromEntries(
+    Object.entries(self.chains as ChainRecord).map(([name, chain]) => [
+      name,
+      { ...chain, chainId: Object.hasOwn(chainIds, name) ? chainIds[name] : resolved[name] }
+    ])
+  )
+  const checked = validateChains({}, chains)
+  return makeDevnet(identifier, checked, validateModules(checked, [], self.modules), self.options)
 }
 
 /** @since 0.0.1 */

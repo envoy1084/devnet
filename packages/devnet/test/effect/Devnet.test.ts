@@ -136,6 +136,56 @@ describe("Devnet", () => {
     })
   })
 
+  describe("withChainIds", () => {
+    const ids = (declaration: Devnet.Devnet.Any) =>
+      (JSON.parse(canonicalJson(declaration)) as { chains: Array<{ chainId: number }> }).chains.map((c) => c.chainId)
+    const local = Devnet.define({
+      id: "local",
+      chains: { l1: Chain.ethereum(), op: Chain.opStack({ parent: "l1" }) },
+      modules: [sidecar({ chains: ["op"] })]
+    })
+
+    it("changes the named chains' ids and keeps the chains and modules", () => {
+      const derived = Devnet.withChainIds(local, { l1: 1 })
+
+      // The op chain keeps the id it resolved to, though its family's default (31337) is free now.
+      assert.deepStrictEqual(ids(local), [31337, 31338])
+      assert.deepStrictEqual(ids(derived), [1, 31338])
+      assert.deepStrictEqual(derived.toJSON(), {
+        _id: "Devnet",
+        identifier: "local@l1-1",
+        chains: ["l1", "op"],
+        modules: ["sidecar"]
+      })
+      assert.strictEqual(derived.modules[0], local.modules[0])
+      assert.strictEqual(Devnet.fingerprint(local.pipe(Devnet.withChainIds({ l1: 1 }))), Devnet.fingerprint(derived))
+    })
+
+    it("gives the derived declaration its own identity", () => {
+      const derived = Devnet.withChainIds(local, { l1: 1, op: 10 }, { id: "mainnet" })
+
+      assert.strictEqual(derived.identifier, "mainnet")
+      assert.strictEqual(Devnet.withChainIds(local, { l1: 1, op: 10 }).identifier, "local@l1-1,op-10")
+      assert.notStrictEqual(Devnet.fingerprint(derived), Devnet.fingerprint(local))
+      assert.notStrictEqual(Devnet.tag(derived).key, Devnet.tag(local).key)
+    })
+
+    it("rejects an undeclared chain and a chain id another chain uses", () => {
+      const pinned = Devnet.define({
+        chains: { l1: Chain.ethereum(), op: Chain.opStack({ parent: "l1", chainId: 10 }) }
+      })
+
+      throwsDeclaration(
+        () => Devnet.withChainIds(local, { l3: 1 } as never),
+        `devnet: withChainIds names chain "l3", which is not declared`
+      )
+      throwsDeclaration(
+        () => Devnet.withChainIds(pinned, { l1: 10 }),
+        `devnet: chains "l1" and "op" both use chain id 10`
+      )
+    })
+  })
+
   describe("fingerprint", () => {
     const fresh = () => Devnet.define({ chains: { l1: Chain.ethereum(), l2: Chain.ethereum() } })
 
