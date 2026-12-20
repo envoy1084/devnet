@@ -120,12 +120,9 @@ export const capture = Effect.fnUntraced(function*(options: CaptureOptions) {
     const problem = before.get(layer.key) === layer.writtenAt ? undefined : clockProblem(layer, declaration)
     return problem === undefined ? [] : [{ layer, problem }]
   })
-  if (problems.length > 0) {
-    // A capture whose time disagrees with its source must not be reused; the ones set aside come back.
-    for (const { layer } of problems) Fs.rmSync(layer.directory, { recursive: true, force: true })
-    yield* restore
-    return yield* new CheckFailed({ check: "capture", problems: problems.map(({ problem }) => problem) })
-  }
+  // Most captured state does not depend on time, so a clock that starts elsewhere is a warning: signatures and time
+  // locks the samples passed on the source can fail on the copy, and the warning says how to align the two.
+  for (const { problem } of problems) yield* Console.error(`devnet: warning: ${problem}`)
   Fs.rmSync(asideRoot, { recursive: true, force: true })
   const rows = captured.map((layer) => ({
     module: layer.module!,

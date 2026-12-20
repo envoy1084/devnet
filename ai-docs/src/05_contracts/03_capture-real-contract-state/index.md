@@ -59,7 +59,7 @@ The target chain uses the source's chain id, 1. Contracts that cache an EIP-712 
 then behave as on the source; with another id, devnet logs a warning.
 
 The target chain also starts at the fork block's time, so signatures, time locks and validity windows the samples
-passed on the source still pass on the copy. `devnet capture` refuses a capture whose state starts at another time.
+passed on the source still pass on the copy. `devnet capture` warns when a captured state starts at another time.
 
 ## Run the capture
 
@@ -194,11 +194,10 @@ capture  l1     3908c28122bf  captured
 `--load-env` loads an env file before the config is read, so `process.env.ETH_RPC` is set. A second run prints
 `cached` and makes no RPC call.
 
-A capture whose state does not start at the fork block's time fails, and the run keeps no layer for it:
+A capture whose state does not start at the fork block's time is kept, with a warning that says how to align it:
 
 ```text
-  the captured state of l1 starts at 1767225600, but the fork block 21000000 is at 1729…: start the chain at the fork block's time, with anvil: { chain: { genesisTimestamp: 1729…n } }
-capture: failed
+devnet: warning: the captured state of l1 starts at 1767225600, but the fork block 21000000 is at 1729…: start the chain at the fork block's time, with anvil: { chain: { genesisTimestamp: 1729…n } }
 ```
 
 The state's head is counted back to the chain's first block at the chain's interval, so blocks that `install` or

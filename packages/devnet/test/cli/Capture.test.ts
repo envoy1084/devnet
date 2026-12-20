@@ -44,15 +44,17 @@ describe("devnet capture", () => {
     assert.notInclude(captured.stdout + captured.stderr, secret)
   })
 
-  it("fails when the captured state's clock does not start at the fork block's time, and keeps no layer", () => {
+  it("warns when the captured state's clock does not start at the fork block's time, and says how to align it", () => {
     const mismatched = JSON.parse(fs.readFileSync(space.file("unaligned.json"), "utf8")) as Awaited<
       ReturnType<typeof run>
     >
-    assert.strictEqual(mismatched.code, 1)
-    assert.match(mismatched.stderr, /state of l1 starts at 1767225600, but the fork block \d+ is at 1767225612/)
+    assert.strictEqual(mismatched.code, 0, mismatched.stderr)
+    assert.match(
+      mismatched.stderr,
+      /warning: the captured state of l1 starts at 1767225600, but the fork block \d+ is at 1767225612/
+    )
     assert.include(mismatched.stderr, "genesisTimestamp")
     assert.notInclude(mismatched.stdout + mismatched.stderr, secret)
-    assert.deepStrictEqual(fs.readdirSync(space.file("unaligned")).filter((name) => !name.startsWith(".")), [])
   })
 
   it("verifies the cached capture without any RPC", async () => {
