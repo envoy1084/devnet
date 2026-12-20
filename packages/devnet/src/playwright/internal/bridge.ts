@@ -39,6 +39,8 @@ export const installWallet = async (context: BrowserContext, options: {
   readonly account: PrivateKeyAccount
   readonly approval: "auto" | "manual"
   readonly connected: boolean
+  readonly atomic?: boolean | undefined
+  readonly paymaster?: boolean | undefined
   readonly info?: WalletInfo | undefined
   readonly eip6963: boolean
   readonly windowEthereum: boolean

@@ -1,25 +1,22 @@
 /**
  * The test wallet's Node side: an EIP-1193 request handler over viem local accounts. It answers account and chain
- * methods itself, signs locally, sends transactions mined synchronously, queues requests for the test to approve in
- * manual mode, emits provider events through a callback, and forwards everything else to the current chain.
+ * methods itself, signs locally, sends transactions mined synchronously, serves EIP-5792 bundles (with
+ * `createDevnetWallet`'s implementation), queues requests for the test to approve in manual mode, emits provider
+ * events through a callback, and forwards everything else to the current chain.
  * Playwright-free, so it is tested against anvil without a browser.
  *
  * @since 0.0.1
  */
+import { createWalletClient, type Hex, http, type PrivateKeyAccount, publicActions, toHex } from "viem"
+
 import {
-  createWalletClient,
-  decodeErrorResult,
-  formatTransactionReceipt,
-  type Hex,
-  http,
-  keccak256,
-  parseAbi,
-  type PrivateKeyAccount,
-  publicActions,
-  type RpcTransactionReceipt,
-  toHex,
-  type TransactionReceipt
-} from "viem"
+  makeCallsHandlers,
+  makeSerial,
+  ProviderError,
+  revertReason,
+  submitTransaction,
+  type TransactionParams
+} from "../../viem/internal/calls.ts"
 
 /**
  * A chain the wallet can use.
@@ -62,20 +59,13 @@ export interface WalletRequestLogEntry {
 }
 
 /**
- * An EIP-1193 provider error: what the page's `request` rejects with.
- */
-interface ProviderError {
-  readonly code: number
-  readonly message: string
-  readonly data?: unknown
-}
-
-/**
  * What the page receives for a request.
  *
  * @internal
  */
-export type Envelope = { readonly result: unknown } | { readonly error: ProviderError }
+export type Envelope =
+  | { readonly result: unknown }
+  | { readonly error: { readonly code: number; readonly message: string; readonly data?: unknown } }
 
 /**
  * The provider events the wallet emits to every frame.
@@ -83,40 +73,6 @@ export type Envelope = { readonly result: unknown } | { readonly error: Provider
  * @internal
  */
 export type WalletEvent = "connect" | "disconnect" | "chainChanged" | "accountsChanged"
-
-class RequestError extends Error {
-  readonly code: number
-  readonly data: unknown
-  constructor(code: number, message: string, data?: unknown) {
-    super(message)
-    this.code = code
-    this.data = data
-  }
-}
-
-const errorAbi = parseAbi(["error Error(string)", "error Panic(uint256)"])
-
-// The revert data in a viem error's cause chain, when the node returned some.
-const revertData = (error: unknown): Hex | undefined => {
-  for (
-    let current = error as { readonly data?: unknown; readonly cause?: unknown } | undefined;
-    current !== undefined;
-  ) {
-    if (typeof current.data === "string" && /^0x[0-9a-fA-F]*$/.test(current.data)) return current.data as Hex
-    current = current.cause as typeof current
-  }
-  return undefined
-}
-
-const revertReason = (data: Hex | undefined): string | undefined => {
-  if (data === undefined || data.length < 10) return undefined
-  try {
-    const decoded = decodeErrorResult({ abi: errorAbi, data })
-    return decoded.errorName === "Error" ? String(decoded.args[0]) : `${decoded.errorName}(${decoded.args.join(", ")})`
-  } catch {
-    return `custom error ${data.slice(0, 10)}`
-  }
-}
 
 const summarize = (value: unknown) => {
   const text = JSON.stringify(value, (_key, field) => (typeof field === "bigint" ? field.toString() : field)) ?? ""
@@ -136,10 +92,6 @@ const needsApproval = new Set([
 // Methods that need the dApp to be connected first (EIP-1193 4100).
 const needsAuthorization = new Set(["personal_sign", "eth_signTypedData_v4", "eth_sendTransaction", "wallet_sendCalls"])
 
-type Bigintish = string | number | bigint | undefined
-
-const toBigint = (value: Bigintish) => (value === undefined ? undefined : BigInt(value))
-
 /**
  * A wallet: its request handler and the test's controls.
  *
@@ -151,6 +103,10 @@ export const makeWallet = (options: {
   readonly account: PrivateKeyAccount
   readonly approval: "auto" | "manual"
   readonly connected: boolean
+  /** Whether EIP-5792 bundles are atomic; see `makeCallsHandlers`. `false` by default. */
+  readonly atomic?: boolean | undefined
+  /** Whether the wallet reports and accepts ERC-7677's `paymasterService`. `false` by default. */
+  readonly paymaster?: boolean | undefined
   readonly emit: (event: WalletEvent, payload: unknown) => Promise<void>
 }) => {
   let account = options.account
@@ -166,7 +122,6 @@ export const makeWallet = (options: {
     }
   > = []
   const listeners = new Set<(request: WalletRequest) => void>()
-  const calls = new Map<string, { readonly chainId: number; readonly hashes: ReadonlyArray<Hex> }>()
   let nextId = 0
   let lastRevert:
     | { readonly reason: string | undefined; readonly data: Hex | undefined; readonly message: string }
@@ -191,50 +146,43 @@ export const makeWallet = (options: {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: params ?? [] })
     })
-    const reply = (await response.json()) as { readonly result?: unknown; readonly error?: ProviderError }
-    if (reply.error !== undefined) throw new RequestError(reply.error.code, reply.error.message, reply.error.data)
+    const reply = (await response.json()) as {
+      readonly result?: unknown
+      readonly error?: { readonly code: number; readonly message: string; readonly data?: unknown }
+    }
+    if (reply.error !== undefined) throw new ProviderError(reply.error.code, reply.error.message, reply.error.data)
     return reply.result
   }
 
   const chainHex = () => toHex(current.chainId)
 
-  const sendTransaction = async (request: {
-    readonly to?: Hex | null
-    readonly data?: Hex
-    readonly value?: Bigintish
-    readonly gas?: Bigintish
-    readonly nonce?: Bigintish
-  }): Promise<Hex> => {
-    const wallet = client()
-    let serialized: Hex
+  // A revert before sending or a mined one, kept for the failure report.
+  const submit = async (request: TransactionParams) => {
     try {
-      const prepared = await wallet.prepareTransactionRequest({
-        account,
-        chain: null,
-        to: request.to ?? undefined,
-        data: request.data,
-        value: toBigint(request.value),
-        gas: toBigint(request.gas),
-        nonce: request.nonce === undefined ? undefined : Number(request.nonce)
-      } as never)
-      serialized = await account.signTransaction({ ...prepared, chainId: current.chainId } as never)
-    } catch (cause) {
-      const data = revertData(cause)
-      const reason = revertReason(data)
-      const message = reason === undefined
-        ? (cause as Error).message.split("\n")[0]!
-        : `execution reverted: ${reason}`
-      lastRevert = { reason, data, message }
-      throw new RequestError(data === undefined ? -32603 : 3, message, data)
+      const receipt = await submitTransaction(client(), account, request)
+      if (receipt.status !== "0x1") {
+        lastRevert = { reason: undefined, data: undefined, message: `transaction ${receipt.transactionHash} reverted` }
+      }
+      return receipt
+    } catch (error) {
+      if (error instanceof ProviderError && error.code === 3) {
+        const data = error.data as Hex | undefined
+        lastRevert = { reason: revertReason(data), data, message: error.message }
+      }
+      throw error
     }
-    // Mined before the page sees the hash.
-    const receipt = (await rpc("eth_sendRawTransactionSync", [serialized])) as RpcTransactionReceipt
-    const formatted: TransactionReceipt = formatTransactionReceipt(receipt)
-    if (formatted.status === "reverted") {
-      lastRevert = { reason: undefined, data: undefined, message: `transaction ${formatted.transactionHash} reverted` }
-    }
-    return formatted.transactionHash
   }
+  const serial = makeSerial()
+  const calls = makeCallsHandlers({
+    atomic: options.atomic ?? false,
+    paymaster: options.paymaster ?? false,
+    address: () => account.address,
+    chainId: () => current.chainId,
+    chainIds: () => options.chains.map((chain) => chain.chainId),
+    send: submit,
+    node: rpc,
+    serial
+  })
 
   const handlers: Record<string, (params: ReadonlyArray<any>) => Promise<unknown>> = {
     eth_accounts: async () => (connected ? accounts.map((entry) => entry.address) : []),
@@ -251,7 +199,7 @@ export const makeWallet = (options: {
     wallet_switchEthereumChain: async ([parameter]) => {
       const wanted = Number(BigInt((parameter as { readonly chainId: string }).chainId))
       const target = options.chains.find((chain) => chain.chainId === wanted)
-      if (target === undefined) throw new RequestError(4902, `Unrecognized chain ID ${toHex(wanted)}.`)
+      if (target === undefined) throw new ProviderError(4902, `Unrecognized chain ID ${toHex(wanted)}.`)
       if (target !== current) {
         current = target
         await options.emit("chainChanged", chainHex())
@@ -261,7 +209,7 @@ export const makeWallet = (options: {
     wallet_addEthereumChain: async ([parameter]) => {
       const wanted = Number(BigInt((parameter as { readonly chainId: string }).chainId))
       if (options.chains.some((chain) => chain.chainId === wanted)) return null
-      throw new RequestError(4902, `Unrecognized chain ID ${toHex(wanted)}: the devnet has no such chain.`)
+      throw new ProviderError(4902, `Unrecognized chain ID ${toHex(wanted)}: the devnet has no such chain.`)
     },
     wallet_requestPermissions: async () => {
       await handlers["eth_requestAccounts"]!([])
@@ -276,44 +224,9 @@ export const makeWallet = (options: {
     personal_sign: async ([message]) => account.signMessage({ message: { raw: message as Hex } }),
     eth_signTypedData_v4: async ([, typed]) =>
       account.signTypedData((typeof typed === "string" ? JSON.parse(typed) : typed) as never),
-    eth_sendTransaction: async ([request]) => sendTransaction(request as never),
-    wallet_getCapabilities: async () =>
-      Object.fromEntries(options.chains.map((chain) => [toHex(chain.chainId), { atomic: { status: "unsupported" } }])),
-    // EIP-5792 without atomicity: the calls are sent one after the other.
-    wallet_sendCalls: async ([parameters]) => {
-      const { calls: requested } = parameters as {
-        readonly calls: ReadonlyArray<{ readonly to?: Hex; readonly data?: Hex; readonly value?: Bigintish }>
-      }
-      const hashes: Array<Hex> = []
-      for (const entry of requested) hashes.push(await sendTransaction(entry))
-      const id = keccak256(toHex(hashes.join("")))
-      calls.set(id, { chainId: current.chainId, hashes })
-      return { id }
-    },
-    wallet_getCallsStatus: async ([id]) => {
-      const batch = calls.get(id as string)
-      if (batch === undefined) throw new RequestError(5730, `Unknown bundle id ${String(id)}.`)
-      const receipts = await Promise.all(
-        batch.hashes.map((hash) => rpc("eth_getTransactionReceipt", [hash]))
-      ) as ReadonlyArray<
-        RpcTransactionReceipt
-      >
-      return {
-        version: "2.0.0",
-        id,
-        chainId: toHex(batch.chainId),
-        status: receipts.every((receipt) => receipt.status === "0x1") ? 200 : 500,
-        atomic: false,
-        receipts: receipts.map((receipt) => ({
-          logs: receipt.logs,
-          status: receipt.status,
-          blockHash: receipt.blockHash,
-          blockNumber: receipt.blockNumber,
-          gasUsed: receipt.gasUsed,
-          transactionHash: receipt.transactionHash
-        }))
-      }
-    }
+    eth_sendTransaction: async ([request]) =>
+      (await serial(() => submit(request as TransactionParams))).transactionHash,
+    ...calls
   }
 
   const run = async (method: string, params: ReadonlyArray<unknown>): Promise<Envelope> => {
@@ -321,15 +234,15 @@ export const makeWallet = (options: {
     let envelope: Envelope
     try {
       if (needsAuthorization.has(method) && !connected) {
-        throw new RequestError(4100, "The requested account and/or method has not been authorized by the user.")
+        throw new ProviderError(4100, "The requested account and/or method has not been authorized by the user.")
       }
       const handler = handlers[method]
       if (handler !== undefined) envelope = { result: await handler(params) }
       else if (method === "eth_sign" || method.startsWith("wallet_")) {
-        throw new RequestError(4200, `The devnet wallet does not support ${method}.`)
+        throw new ProviderError(4200, `The devnet wallet does not support ${method}.`)
       } else envelope = { result: await rpc(method, params) }
     } catch (error) {
-      envelope = error instanceof RequestError
+      envelope = error instanceof ProviderError
         ? { error: { code: error.code, message: error.message, data: error.data } }
         : { error: { code: -32603, message: error instanceof Error ? error.message : String(error) } }
     }

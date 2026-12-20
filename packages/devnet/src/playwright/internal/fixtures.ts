@@ -37,6 +37,8 @@ export interface FixtureOptions {
       readonly icon?: string | undefined
     } | undefined
     readonly connected?: boolean | undefined
+    readonly atomic?: boolean | undefined
+    readonly paymaster?: boolean | undefined
   } | undefined
   readonly clock?: "chain" | "none" | undefined
   readonly isolation?: "test" | "none" | undefined
@@ -182,6 +184,8 @@ export const makeTest = (config: Devnet.Devnet.Any, options: FixtureOptions) => 
             account,
             approval: wallet.approval ?? "auto",
             connected: wallet.connected ?? false,
+            atomic: wallet.atomic,
+            paymaster: wallet.paymaster,
             info: wallet.info,
             eip6963: wallet.announce?.eip6963 ?? true,
             windowEthereum: wallet.announce?.windowEthereum ?? true
