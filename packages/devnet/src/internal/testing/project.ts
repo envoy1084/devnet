@@ -92,7 +92,7 @@ export const runSession = async (
   }
   const logsDir = options.logsDir ?? Path.join(project.config.root, ".devnet", "vitest")
   const id = Crypto.randomUUID()
-  // Slots after the first start together and compete for the machine, so each one adds to the default.
+  // Slots start together and compete for the machine, so each one after the first adds to the default.
   const startupTimeout = options.startupTimeout ?? 60_000 + 15_000 * (slots - 1)
   const session = await runtime.runPromise(
     startSession(devnet, { session: id, slots, logsDir, startupTimeout }).pipe(

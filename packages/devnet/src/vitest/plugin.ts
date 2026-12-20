@@ -53,7 +53,7 @@ export interface DevnetPluginOptions {
   readonly logsDir?: string | undefined
   /**
    * How long all slots may take to start, in milliseconds: by default 60 000 plus 15 000 for each slot after the first,
-   * since those start together and compete for the machine. On a timeout, the error names each slot still starting and
+   * since slots start together and compete for the machine. On a timeout, the error names each slot still starting and
    * the startup steps it waits on (`chain:l1`, `setup:l1`, `module:aa`).
    */
   readonly startupTimeout?: number | undefined

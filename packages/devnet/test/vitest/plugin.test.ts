@@ -76,7 +76,7 @@ describe("devnet vite plugin", () => {
       assert.lengthOf(tests, 0)
       assert.include(unhandled[0], "the devnet slots did not start within 1000 ms")
       assert.match(unhandled[0]!, /slot 1: waiting on [^\n]*module:stall/)
-      assert.include(unhandled[0], "slot 2: not begun, waits for slot 1")
+      assert.match(unhandled[0]!, /slot 2: waiting on [^\n]*module:stall/)
     } finally {
       Fs.rmSync(logs, { recursive: true, force: true })
     }
