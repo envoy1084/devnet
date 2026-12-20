@@ -339,8 +339,11 @@ all of them.
 | `attachments`    | `"on-failure"`   | `"always"` or `"never"`                                           |
 | `reuse`          | `true`           | In watch mode, revert slots on a rerun instead of restarting them |
 | `logsDir`        | `.devnet/vitest` | Where slot logs and failure reports go                            |
-| `startupTimeout` | `60000`          | Milliseconds all slots may take to start                          |
+| `startupTimeout` | see below        | Milliseconds all slots may take to start                          |
 | `attach`         | none             | The manifest of a running devnet; no slot starts                  |
+
+`startupTimeout` is 60 000 ms plus 15 000 ms for each slot after the first by default, since those slots start
+together and compete for the machine. Set it to fix the limit.
 
 `devnetTest(config, options)` takes `isolation` and `attachments`, which override the plugin's, and `fund`. See
 [`DevnetTestOptions`](../../../reference/vitest.md#devnettestoptions).
@@ -370,6 +373,21 @@ devnet: the global setup could not start 2 slot(s): module "aa" failed during st
     FastifyError: logger options only accepts a configuration object.
   slot logs: .devnet/vitest/<session>/0
 ```
+
+When the start took longer than `startupTimeout`, the message names each slot still starting and the startup
+steps it waits on: a chain (`chain:l1`), its setup modules (`setup:l1`) or a process module (`module:aa`). Slots
+after the first wait for it, so the module cache it writes serves them:
+
+```text
+devnet: the global setup could not start 4 slot(s): the devnet slots did not start within 105000 ms
+  slot 1: waiting on setup:l1
+  slot 2: not begun, waits for slot 1
+  slot 3: not begun, waits for slot 1
+  slot 4: not begun, waits for slot 1
+  slot logs: .devnet/vitest/<session>/0
+```
+
+A machine under load starts slots more slowly. Lower `slots`, or raise `startupTimeout`.
 
 ### `FixtureParseError`
 

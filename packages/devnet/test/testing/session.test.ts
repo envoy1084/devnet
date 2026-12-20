@@ -21,7 +21,7 @@ const withSession = <A, E, R>(
 ) =>
   Effect.scoped(Effect.gen(function*() {
     const logsDir = yield* FileSystem.FileSystem.use((fs) => fs.makeTempDirectoryScoped())
-    return yield* f(yield* startSession(Local, { slots: 2, logsDir }))
+    return yield* f(yield* startSession(Local, { slots: 2, logsDir, startupTimeout: 60_000 }))
   })).pipe(Effect.provide(anvilServices))
 
 const balanceOn = (url: string) =>

@@ -55,7 +55,8 @@ export const Concurrency: Context.Reference<Concurrency> = Context.Reference<Con
 )
 
 /**
- * Observes the startup graph, for tests that assert ordering from events instead of timing.
+ * Observes the startup graph, for tests that assert ordering from events instead of timing, and for test hosts that
+ * report where a slot's start hangs.
  *
  * @internal
  */
