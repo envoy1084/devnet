@@ -58,6 +58,8 @@ describe("StateFile", () => {
       Effect.gen(function*() {
         yield* populate
         const l1 = yield* Devnet.chain(Origin, "l1")
+        // Past anvil's 64-block finality depth, which a slim state no longer holds.
+        yield* l1.mine({ blocks: 64 })
         const directory = yield* FileSystem.FileSystem.use((fs) => fs.makeTempDirectoryScoped())
         const file = yield* Effect.flatMap(StateFile.dump(l1), (dumped) =>
           StateFile.write(dumped, { directory, name: "origin" }))
@@ -66,12 +68,24 @@ describe("StateFile", () => {
           client.getBlock()
         )
 
-        const [actual, loadedHead, next] = yield* fromState(file, (chain) =>
+        const [actual, loadedHead, checkpoints, next] = yield* fromState(file, (chain) =>
           Effect.gen(function*() {
             const accounts = yield* snapshotOf(chain)
             const latest = yield* chain.use((client) => client.getBlock())
+            // Indexers wait for both tags; a slim state keeps only the head, so they must name it.
+            const tags = yield* Effect.forEach(["safe", "finalized"] as const, (tag) =>
+              chain.use((client) =>
+                client.request({ method: "eth_getBlockByNumber", params: [tag, false] }).then((block) =>
+                  block?.number ?? null
+                )
+              ))
             yield* chain.mine()
-            return [accounts, latest, yield* chain.use((client) => client.getBlock())] as const
+            return [
+              accounts,
+              latest,
+              tags,
+              yield* chain.use((client) => client.getBlock())
+            ] as const
           }))
 
         assert.deepStrictEqual(actual, expected)
@@ -79,6 +93,7 @@ describe("StateFile", () => {
         assert.strictEqual(file.manifest.head.timestamp, head.timestamp)
         assert.strictEqual(loadedHead.number, head.number)
         assert.strictEqual(loadedHead.timestamp, head.timestamp)
+        assert.deepStrictEqual(checkpoints, [numberToHex(head.number), numberToHex(head.number)])
         assert.strictEqual(next.timestamp, head.timestamp + BigInt(12))
         assert.isAtLeast(file.manifest.accounts, 50)
       }).pipe(Effect.scoped))
