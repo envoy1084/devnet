@@ -52,6 +52,18 @@ describe("devnet vite plugin", () => {
       Fs.rmSync(logs, { recursive: true, force: true })
     }
   })
+
+  it("names each slot still starting when startup times out, and what it waits on", async () => {
+    const { tests, unhandled } = await runFixture("failing", {
+      maxWorkers: 2,
+      env: { DEVNET_FIXTURE_CONFIG: "./stall.ts", DEVNET_FIXTURE_SLOTS: "2", DEVNET_FIXTURE_TIMEOUT: "1000" }
+    })
+
+    assert.lengthOf(tests, 0)
+    assert.include(unhandled[0], "the devnet slots did not start within 1000 ms")
+    assert.match(unhandled[0]!, /slot 1: waiting on [^\n]*module:stall/)
+    assert.include(unhandled[0], "slot 2: not begun, waits for slot 1")
+  })
 })
 
 describe("devnet vite plugin attached to a running devnet", () => {

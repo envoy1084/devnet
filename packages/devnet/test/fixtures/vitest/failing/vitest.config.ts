@@ -6,8 +6,11 @@ export default defineConfig({
   plugins: [
     devnet({
       config: process.env.DEVNET_FIXTURE_CONFIG ?? "../devnet.ts",
-      slots: 1,
-      logsDir: process.env.DEVNET_FIXTURE_LOGS
+      slots: Number(process.env.DEVNET_FIXTURE_SLOTS ?? 1),
+      logsDir: process.env.DEVNET_FIXTURE_LOGS,
+      startupTimeout: process.env.DEVNET_FIXTURE_TIMEOUT === undefined
+        ? undefined
+        : Number(process.env.DEVNET_FIXTURE_TIMEOUT)
     })
   ],
   resolve: { alias: devnetAliases },
