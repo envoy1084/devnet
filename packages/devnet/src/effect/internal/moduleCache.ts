@@ -174,6 +174,8 @@ export const runCached = Effect.fnUntraced(function*(
     readonly anvil: { readonly version: string; readonly commit: string | undefined }
     /** A fork without a pinned block follows its upstream, so it is never cached. */
     readonly cacheable: boolean
+    /** What each layer keeps: the accounts and the head, or the whole history too. */
+    readonly kind: "accounts" | "full"
   }
 ) {
   const { directory, mode } = yield* settings
@@ -188,6 +190,8 @@ export const runCached = Effect.fnUntraced(function*(
     const runtime = runtimeOf(module)
     return sha256(canonical({
       format: 1,
+      // Only a full layer adds its kind, so the keys of existing accounts layers stay as they were.
+      ...(chain.kind === "full" ? { kind: chain.kind } : {}),
       devnetVersion: packageVersion,
       anvil: chain.anvil,
       chain: chain.fingerprint,
@@ -256,7 +260,7 @@ export const runCached = Effect.fnUntraced(function*(
         const resolvedKey = resolve(staticKey, entry.inputs)
         resolved.set(module.name, resolvedKey)
         const layer: Layer = { format: 1, staticKey, resolvedKey, module: module.name, chain: run.chain.name, entry }
-        const dumped = yield* StateFile.dump(run.handle)
+        const dumped = yield* StateFile.dump(run.handle, { kind: chain.kind })
         yield* StateFile.write(dumped, {
           directory: path.join(directory, staticKey),
           name: "layer",

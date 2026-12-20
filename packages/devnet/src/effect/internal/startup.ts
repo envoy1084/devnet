@@ -348,6 +348,7 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
       if (mode._tag === "start") {
         const source = declaration.source
         const result = yield* runCached(setupModules, run, {
+          kind: devnet.options.cache?.kind ?? "accounts",
           fingerprint: { chain: canonicalChain(declaration, handle.chainId), accounts: devnet.options.accounts },
           anvil: chains.get(name)!.anvil,
           // A fork is pinned by a non-negative block or a transaction; a negative block counts back from the moving head.
@@ -475,7 +476,12 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
     .find((engine) => engine.name !== "anvil")
   const store = !isolatesChains || engineChain !== undefined
     ? undefined
-    : yield* makeStore({ devnet: identifier, registry, chains: storeChains })
+    : yield* makeStore({
+      devnet: identifier,
+      registry,
+      chains: storeChains,
+      baselineKind: devnet.options.cache?.kind ?? "accounts"
+    })
   const isolationOf = (method: string) =>
     store === undefined
       ? Effect.fail(unsupportedIsolation(identifier, method, isolatesChains ? engineChain : undefined))

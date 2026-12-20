@@ -35,6 +35,27 @@ vault   l1     6b5a6ddf844b  7.5 KiB   built
 Each row is a **layer**: one setup module's state on one chain, stored as a slim state file under
 `.devnet/cache/<key>/`. A second run starts each chain from its deepest valid layer and runs no setup.
 
+## Keep the setup's history
+
+A slim layer keeps every account and the head block, not the blocks before it: on a chain started from the cache,
+`eth_getLogs` finds none of the setup's events, and an indexer has no history to read. Declare the devnet with
+`cache: { kind: "full" }` to keep every block, transaction and receipt in each layer:
+
+```ts
+import { Chain, Devnet } from "devnet/effect"
+import { tokens } from "devnet/modules/tokens"
+
+export class Local extends Devnet.make("local", { cache: { kind: "full" } })
+  .add({ l1: Chain.ethereum() })
+  .enable(tokens({ chains: ["l1"], tokens: { USDC: { decimals: 6 } } }))
+{}
+```
+
+`defineDevnet({ cache: { kind: "full" }, … })` takes the same option. A chain started from a full layer has the
+blocks with their original hashes, the receipts and the logs, so event reads from block 0 return what setup
+emitted. Isolated copies (`Devnet.layerIsolated`) start from a full baseline too. Full layers are larger than slim
+ones and have keys of their own, so switching the kind rebuilds the cache.
+
 ## Inputs that invalidate a cached layer
 
 A layer's key includes:
@@ -43,7 +64,7 @@ A layer's key includes:
 - the module's `identifier`, name, `version` (for an inline module, a hash of the text of `setup`) and options;
 - the files and values declared in its `inputs`;
 - the chain's declaration (family, chain id, hardfork, source, anvil options) and the devnet's `accounts`;
-- the anvil version and commit, and the devnet version.
+- the anvil version and commit, the devnet version, and the cache kind when it is `"full"`.
 
 The files setup read through `ctx.artifact` and `ctx.readFile` are checked again on every run. A changed
 artifact after `forge build` rebuilds the layer, even though its key is the same.

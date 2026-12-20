@@ -39,6 +39,12 @@ export interface DevnetOptions {
    * the wall clock when the devnet starts. `Anvil.defaults.genesisTimestamp` (2026-01-01T00:00:00Z) by default.
    */
   readonly genesisTimestamp?: bigint | "now" | undefined
+  /**
+   * What the setup module cache keeps of each layer: `"accounts"` (the default) the accounts and the head, `"full"`
+   * every block, transaction and receipt too, so logs and block history survive a cached start. Isolated copies
+   * start from a baseline of the same kind.
+   */
+  readonly cache?: { readonly kind?: "accounts" | "full" | undefined } | undefined
 }
 
 /** @since 0.0.1 */
@@ -125,11 +131,13 @@ export const defineDevnet = <
   readonly anvil?: DevnetOptions["anvil"]
   readonly accounts?: DevnetOptions["accounts"]
   readonly genesisTimestamp?: DevnetOptions["genesisTimestamp"]
+  readonly cache?: DevnetOptions["cache"]
 }): Devnet<Id, Chains, Ms[number]> => {
   const declared = (make(config.id ?? "devnet", {
     anvil: config.anvil,
     accounts: config.accounts,
-    genesisTimestamp: config.genesisTimestamp
+    genesisTimestamp: config.genesisTimestamp,
+    cache: config.cache
   }) as AnyDevnet)
     .add(config.chains as never)
   const modules = (config.modules ?? []) as ReadonlyArray<AnyModule>

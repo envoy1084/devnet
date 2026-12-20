@@ -195,11 +195,12 @@ describe("SetupModule cache", () => {
       const devnet = Devnet.make("cache-history", { cache: { kind: "full" } })
         .add({ l1: Chain.ethereum() })
         .enable(emitter)
-      const logsOf = (context: Context.Context<never>) =>
-        Effect.gen(function*() {
-          const l1 = yield* Effect.orDie(Effect.provideContext(Effect.service(Devnet.chain(devnet, "l1")), context))
-          return yield* l1.use((client) => client.getLogs({ fromBlock: BigInt(0), toBlock: "latest" }))
-        })
+      const logsOf = Effect.fnUntraced(function*(context: Context.Context<never>) {
+        const l1 = yield* Effect.orDie(
+          Effect.provideContext(Effect.service(Devnet.chain(devnet, "l1")), context as never)
+        ) as Effect.Effect<Chain.Handle>
+        return yield* l1.use((client) => client.getLogs({ fromBlock: BigInt(0), toBlock: "latest" }))
+      })
       const built = yield* withDevnet(devnet, cache, logsOf)
       const before = runsOf("emitter")[0]!
 

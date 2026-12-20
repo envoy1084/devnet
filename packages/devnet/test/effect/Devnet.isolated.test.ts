@@ -2,6 +2,7 @@ import { assert, describe, layer } from "@effect/vitest"
 import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
 import * as Module from "devnet/effect/Module"
+import * as SetupModule from "devnet/effect/SetupModule"
 import * as Snapshot from "devnet/effect/Snapshot"
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
@@ -11,6 +12,7 @@ import * as Layer from "effect/Layer"
 import { parseEther } from "viem"
 
 import { anvilServices } from "../anvil.test-utils.ts"
+import { eventsAbi, eventsBytecode } from "../fixtures/contracts/events.ts"
 
 const keyless = "0x000000000000000000000000000000000000dEaD"
 
@@ -24,6 +26,22 @@ const seed = Module.define()({
 })
 
 class Shared extends Devnet.make("isolation").add({ l1: Chain.ethereum() }).enable(seed({ chains: ["l1"] })) {}
+
+const emitter = SetupModule.make({
+  name: "emitter",
+  chains: ["l1"],
+  setup: (ctx) =>
+    Effect.gen(function*() {
+      const events = yield* ctx.deploy({ label: "events", abi: eventsAbi, bytecode: eventsBytecode })
+      yield* ctx.write(events, "emitAll", [])
+      return { events }
+    })
+})
+
+class History extends Devnet.make("isolation-history", { cache: { kind: "full" } })
+  .add({ l1: Chain.ethereum() })
+  .enable(emitter)
+{}
 
 const balanceOf = (chain: Chain.Handle) => chain.use((client) => client.getBalance({ address: keyless }))
 const instanceOf = (chain: Chain.Handle) =>
@@ -88,6 +106,23 @@ describe("Devnet.layerIsolated", () => {
           const exit = yield* Effect.exit(Effect.scoped(Layer.build(Devnet.layerIsolated(Other, manifest))))
 
           assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause))
+        }))
+    }
+  )
+
+  layer(Layer.provideMerge(Devnet.layer(History), anvilServices), { timeout: "60 seconds", excludeTestServices: true })(
+    (it) => {
+      it.effect("a copy of a devnet with a full cache keeps the setup's logs", () =>
+        Effect.gen(function*() {
+          const manifest = yield* Devnet.describe(History)
+
+          const logs = yield* Effect.gen(function*() {
+            const l1 = yield* Devnet.chain(History, "l1")
+            return yield* l1.use((client) => client.getLogs({ fromBlock: BigInt(0), toBlock: "latest" }))
+          }).pipe(Effect.provide(Devnet.layerIsolated(History, manifest)))
+
+          // One `emitAll`: four events.
+          assert.strictEqual(logs.length, 4)
         }))
     }
   )

@@ -96,6 +96,8 @@ export const makeStore = Effect.fnUntraced(function*(params: {
   readonly devnet: string
   readonly registry: Isolation.Registry
   readonly chains: ReadonlyArray<StoreChain>
+  /** What a baseline file keeps: the accounts and the head, or the whole history too. */
+  readonly baselineKind: "accounts" | "full"
 }) {
   const { chains, devnet, registry } = params
   const lock = yield* Semaphore.make(1)
@@ -253,7 +255,7 @@ export const makeStore = Effect.fnUntraced(function*(params: {
         const cached = files.get(name)
         if (cached !== undefined) return cached
         const chain = chains.find((candidate) => candidate.name === name)!
-        const dumped = yield* StateFile.fromDump(chain.handle, baselineDumps.get(name)!, "accounts")
+        const dumped = yield* StateFile.fromDump(chain.handle, baselineDumps.get(name)!, params.baselineKind)
         const file = yield* StateFile.write(dumped, { directory, name: `${name}-${generation}` })
         files.set(name, file)
         return file
