@@ -77,7 +77,12 @@ console.log((await devnet.l1.client.getBlock()).timestamp)
 ```
 
 The chain keeps the head's number and timestamp, and the next block follows at the chain's interval: block 4 is
-at genesis plus four 12-second intervals.
+at genesis plus four 12-second intervals. `genesisTimestamp`, on the devnet or in `anvil.chain`, does not apply to a
+chain started from a state. For another time, write the state again at that time, or move the clock after the start.
+
+A slim state keeps the head but not the blocks before it. The `safe` and `finalized` tags still resolve, to the
+head, because devnet starts anvil with `slotsInAnEpoch: 0`. See
+[devnet's defaults](../01_declare-chains/index.md#know-devnets-defaults).
 
 anvil reads plain JSON only, so devnet decompresses a `.json.gz` file before the start. A plain `.json` file can
 also be written back: `state(path, { persist: "loadAndDump" })` dumps the state to the same file when the chain

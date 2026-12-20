@@ -104,7 +104,14 @@ export const validateModules = (
   for (const module of added) {
     const name = module.name
     if (isReservedModuleName(name)) fail(`devnet: module name "${name}" collides with a chain handle member`)
-    if (seen.has(name)) fail(`devnet: module name "${name}" is used twice`)
+    if (seen.has(name)) {
+      // Only a setup module can be renamed, so only its message names `.as`.
+      fail(
+        module._tag === "SetupModule"
+          ? `devnet: module name "${name}" is used twice; rename the second with .as(newName)`
+          : `devnet: module name "${name}" is used twice`
+      )
+    }
     seen.add(name)
     for (const chain of module.chains) {
       if (!Object.hasOwn(chains, chain)) {

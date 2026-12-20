@@ -17,8 +17,8 @@ pnpm --filter @devnet-examples/effect-vitest test
 - [`test/devnet.ts`](test/devnet.ts): the declaration, built with `Devnet.make`.
 - [`test/counter.test.ts`](test/counter.test.ts): `DevnetTest.layer` and `DevnetTest.isolated` around each test,
   `Devnet.chain` for the chain handle, and `DevnetTest.TestAccount` for the test's own funded account.
-- [`test/isolation.test.ts`](test/isolation.test.ts): a test writes a balance, and the next one starts from the
-  baseline.
+- [`test/isolation.test.ts`](test/isolation.test.ts): `DevnetTest.layer(Local, { isolate: true })`. A test writes
+  a balance, and the next one starts from the baseline.
 - [`test/errors.test.ts`](test/errors.test.ts): a reverting send fails with a `DevnetError`, handled by its
   `ContractReverted` reason with `Effect.catchTag`.
 - [`src/contracts.ts`](src/contracts.ts): the ABIs and bytecode of `Counter` and `TimeLock`.

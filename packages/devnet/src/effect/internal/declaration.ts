@@ -1,12 +1,16 @@
 import * as Context from "effect/Context"
+import * as Effect from "effect/Effect"
+import * as Effectable from "effect/Effectable"
 import * as Inspectable from "effect/Inspectable"
+import * as Option from "effect/Option"
 import * as Pipeable from "effect/Pipeable"
 
 import type { AccountsOptions } from "../AnvilOptions.ts"
+import * as DevnetError from "../DevnetError.ts"
 
 import type { ChainRecord } from "./chainConfig.ts"
 import type { AnyModule } from "./moduleTypes.ts"
-import { validateChains, validateModules } from "./names.ts"
+import { DeclarationError, resolveChainIds, validateChains, validateModules } from "./names.ts"
 import type {
   ChainNames,
   ChainServiceIds,
@@ -35,6 +39,12 @@ export interface DevnetOptions {
    * the wall clock when the devnet starts. `Anvil.defaults.genesisTimestamp` (2026-01-01T00:00:00Z) by default.
    */
   readonly genesisTimestamp?: bigint | "now" | undefined
+  /**
+   * What the setup module cache keeps of each layer: `"accounts"` (the default) the accounts and the head, `"full"`
+   * every block, transaction and receipt too, so logs and block history survive a cached start. Isolated copies
+   * start from a baseline of the same kind.
+   */
+  readonly cache?: { readonly kind?: "accounts" | "full" | undefined } | undefined
 }
 
 /** @since 0.0.1 */
@@ -121,15 +131,45 @@ export const defineDevnet = <
   readonly anvil?: DevnetOptions["anvil"]
   readonly accounts?: DevnetOptions["accounts"]
   readonly genesisTimestamp?: DevnetOptions["genesisTimestamp"]
+  readonly cache?: DevnetOptions["cache"]
 }): Devnet<Id, Chains, Ms[number]> => {
   const declared = (make(config.id ?? "devnet", {
     anvil: config.anvil,
     accounts: config.accounts,
-    genesisTimestamp: config.genesisTimestamp
+    genesisTimestamp: config.genesisTimestamp,
+    cache: config.cache
   }) as AnyDevnet)
     .add(config.chains as never)
   const modules = (config.modules ?? []) as ReadonlyArray<AnyModule>
   return (modules.length === 0 ? declared : declared.enable(...(modules as never))) as never
+}
+
+/**
+ * The declaration with the named chains on other chain ids, under `identifier`: the same chains (the others on the
+ * ids they resolved to), modules and options, checked again as a new declaration.
+ *
+ * @since 0.0.1
+ */
+export const withChainIds = (
+  self: AnyDevnet,
+  chainIds: Readonly<Record<string, number>>,
+  identifier: string
+): AnyDevnet => {
+  for (const name of Object.keys(chainIds)) {
+    if (!Object.hasOwn(self.chains, name)) {
+      throw new DeclarationError(`devnet: withChainIds names chain "${name}", which is not declared`)
+    }
+  }
+  // Every other chain keeps the id it resolved to: a fresh chain's default id would otherwise move to one freed here.
+  const resolved = resolveChainIds(self.chains)
+  const chains: ChainRecord = Object.fromEntries(
+    Object.entries(self.chains as ChainRecord).map(([name, chain]) => [
+      name,
+      { ...chain, chainId: Object.hasOwn(chainIds, name) ? chainIds[name] : resolved[name] }
+    ])
+  )
+  const checked = validateChains({}, chains)
+  return makeDevnet(identifier, checked, validateModules(checked, [], self.modules), self.options)
 }
 
 /** @since 0.0.1 */
@@ -138,16 +178,53 @@ export const isDevnet = (u: unknown): u is AnyDevnet => typeof u === "function" 
 const keys = new Map<string, Context.Service<unknown, unknown>>()
 
 /**
- * The one `Context.Service` for a key string, so keys built in separate calls share a slot.
+ * Makes yielding `service` without a provider die with `missing()` instead of Effect's bare "Service not found".
+ * Only the key's own evaluation changes: lookups, layers and `Context` maps still go by the key string.
+ */
+const dieWhenMissing = (service: Context.Service<unknown, unknown>, missing: () => DevnetError.DevnetError) => {
+  const evaluate = function(this: Effect.Effect<unknown>) {
+    return Effect.flatMap(
+      Effect.serviceOption(this as unknown as Context.Service<unknown, unknown>),
+      Option.match({ onNone: () => Effect.die(missing()), onSome: Effect.succeed })
+    )
+  }
+  // `Effectable.Prototype` stores `evaluate` under Effect's own key; reuse that key, whatever it is.
+  const primitive = Effectable.Prototype<Effect.Effect<unknown>>({ label: "Service", evaluate }) as object
+  const slot = Reflect.ownKeys(primitive).find((key) => Reflect.get(primitive, key) === evaluate)
+  if (slot === undefined) return
+  Object.setPrototypeOf(service, Object.create(Object.getPrototypeOf(service), { [slot]: { value: evaluate } }))
+}
+
+/**
+ * The one `Context.Service` for a key string, so keys built in separate calls share a slot. With `missing`, yielding
+ * it without a provider dies with that error.
  *
  * @since 0.0.1
  */
-export const keyFor = (key: string) => {
+export const keyFor = (key: string, missing?: () => DevnetError.DevnetError) => {
   const existing = keys.get(key)
   if (existing !== undefined) return existing
   const created = Context.Service<unknown, unknown>(key)
+  if (missing !== undefined) dieWhenMissing(created, missing)
   keys.set(key, created)
   return created
+}
+
+/**
+ * The error of a devnet service yielded without the layer that provides it, naming the call, the declaration and the
+ * layer.
+ *
+ * @since 0.0.1
+ */
+export const notProvided = (devnet: AnyDevnet, method: string, service: (declaration: string) => string) => () => {
+  const declaration = devnet.name !== "" && devnet.name !== "Devnet"
+    ? devnet.name
+    : `Devnet.make(${JSON.stringify(devnet.identifier)})`
+  return new DevnetError.DevnetError({
+    module: "Devnet",
+    method,
+    reason: new DevnetError.NotProvided({ service: service(declaration), devnet: devnet.identifier, declaration })
+  })
 }
 
 /** @since 0.0.1 */
@@ -171,7 +248,11 @@ export const moduleKey = (devnet: string, chain: string, module: string) => `dev
 export const chain = <D extends AnyDevnet, const K extends ChainNames<D>>(
   devnet: D,
   name: K
-): Context.Service<ChainServiceIds<IdOf<D>, K>, EffectChain<D, K>> => keyFor(chainKey(devnet.identifier, name)) as never
+): Context.Service<ChainServiceIds<IdOf<D>, K>, EffectChain<D, K>> =>
+  keyFor(
+    chainKey(devnet.identifier, name),
+    notProvided(devnet, "chain", (declaration) => `Devnet.chain(${declaration}, ${JSON.stringify(name)})`)
+  ) as never
 
 /**
  * The keyed Effect service of one module's outputs on one chain.
@@ -183,4 +264,11 @@ export const module = <D extends AnyDevnet, const K extends ChainNames<D>, const
   chainName: K,
   name: M
 ): Context.Service<ModuleServiceId<IdOf<D>, K, M>, EffectModuleOutput<D, K, M>> =>
-  keyFor(moduleKey(devnet.identifier, chainName, name)) as never
+  keyFor(
+    moduleKey(devnet.identifier, chainName, name),
+    notProvided(
+      devnet,
+      "module",
+      (declaration) => `Devnet.module(${declaration}, ${JSON.stringify(chainName)}, ${JSON.stringify(name)})`
+    )
+  ) as never

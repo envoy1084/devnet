@@ -1,6 +1,6 @@
 /**
- * The singletons real code assumes on every chain: the CREATE2 deployer, Multicall3, Permit2, WETH and the Safe
- * singleton factory, at their canonical addresses.
+ * The singletons real code assumes on every chain: the CREATE2 deployer, Multicall3, Permit2, WETH, the Safe
+ * singleton factory and ERC-6492's UniversalSigValidator, at their canonical addresses.
  *
  * Each is written in place (etched) when its address is empty: no transaction, no block, so time does not move.
  * That is safe because none of them has constructor storage, and Permit2's EIP-712 domain recomputes itself on
@@ -20,8 +20,15 @@ import { request, use } from "../effect/internal/chainUse.ts"
 import { saltOf } from "../effect/internal/deployer.ts"
 import type { SetupContext } from "../effect/internal/setupContextTypes.ts"
 import * as SetupModule from "../effect/SetupModule.ts"
-import { multicall3Abi, permit2Abi } from "./internal/canonical/abis.ts"
-import { create2Deployer, multicall3, permit2, safeSingletonFactory, weth } from "./internal/canonical/bytecode.ts"
+import { multicall3Abi, permit2Abi, universalSigValidatorAbi } from "./internal/canonical/abis.ts"
+import {
+  create2Deployer,
+  multicall3,
+  permit2,
+  safeSingletonFactory,
+  universalSigValidator,
+  weth
+} from "./internal/canonical/bytecode.ts"
 
 /**
  * The singletons `canonical` can install.
@@ -30,14 +37,21 @@ import { create2Deployer, multicall3, permit2, safeSingletonFactory, weth } from
  * @category models
  * @since 0.0.1
  */
-export type Singleton = "create2Deployer" | "multicall3" | "permit2" | "weth" | "safeSingletonFactory"
+export type Singleton =
+  | "create2Deployer"
+  | "multicall3"
+  | "permit2"
+  | "weth"
+  | "safeSingletonFactory"
+  | "universalSigValidator"
 
 const singletons: ReadonlyArray<Singleton> = [
   "create2Deployer",
   "multicall3",
   "permit2",
   "weth",
-  "safeSingletonFactory"
+  "safeSingletonFactory",
+  "universalSigValidator"
 ]
 
 /**
@@ -62,6 +76,7 @@ export type Data<I extends Singleton = Singleton> =
     readonly multicall3: ContractRef.ContractRef<typeof multicall3Abi, "multicall3">
     readonly permit2: ContractRef.ContractRef<typeof permit2Abi, "permit2">
     readonly weth: ContractRef.ContractRef<typeof weth.abi, "weth">
+    readonly universalSigValidator: ContractRef.ContractRef<typeof universalSigValidatorAbi, "universalSigValidator">
     readonly create2Deployer: Address
     readonly safeSingletonFactory: Address
   }, I>
@@ -166,6 +181,14 @@ const setup = Effect.fnUntraced(function*(ctx: Context, options: typeof Options.
     yield* place("safeSingletonFactory", safeSingletonFactory.address, safeSingletonFactory.runtime)
     data.safeSingletonFactory = safeSingletonFactory.address
   }
+  if (include.includes("universalSigValidator")) {
+    yield* place("universalSigValidator", universalSigValidator.address, universalSigValidator.runtime)
+    data.universalSigValidator = yield* ctx.at({
+      label: "universalSigValidator",
+      abi: universalSigValidatorAbi,
+      address: universalSigValidator.address
+    })
+  }
   if (include.includes("weth")) {
     const fixed = options.weth?.address as Address | undefined ??
       (ctx.chain.family === "opStack" || ctx.chain.family === "base" ? opStackWeth : undefined)
@@ -185,18 +208,20 @@ const factory = SetupModule.define()({
   options: Options,
   setup: (ctx, options) => setup(ctx as Context, options) as Effect.Effect<Data, DevnetError.DevnetError>,
   expose: (ctx, data) => {
-    // viem's `client.multicall` reads Multicall3 from the chain: point it at the installed one.
-    if (data.multicall3 !== undefined) {
-      const contracts = (ctx.client.chain as { contracts?: Record<string, unknown> }).contracts ??= {}
-      contracts.multicall3 = { address: multicall3.address }
+    // viem reads Multicall3 (`client.multicall`) and the ERC-6492 verifier (`verifyHash`, `verifyMessage`) from the
+    // chain: point them at the installed ones.
+    const contracts = () => (ctx.client.chain as { contracts?: Record<string, unknown> }).contracts ??= {}
+    if (data.multicall3 !== undefined) contracts().multicall3 = { address: multicall3.address }
+    if (data.universalSigValidator !== undefined) {
+      contracts().erc6492Verifier = { address: universalSigValidator.address }
     }
     return {}
   }
 })
 
 /**
- * Installs the canonical singletons on a chain: the CREATE2 deployer, Multicall3, Permit2, WETH and the Safe
- * singleton factory, or those in `include`.
+ * Installs the canonical singletons on a chain: the CREATE2 deployer, Multicall3, Permit2, WETH, the Safe
+ * singleton factory and ERC-6492's UniversalSigValidator, or those in `include`.
  *
  * **Details**
  *
@@ -204,8 +229,10 @@ const factory = SetupModule.define()({
  * `install: "presigned"`, Multicall3 and the CREATE2 deployer are deployed by their canonical pre-EIP-155
  * transactions instead (anvil accepts them; each mines a block). Code already at an address must have the singleton's
  * code hash (`CodeMismatch` otherwise); `onExisting: "keep"` accepts any code. WETH is at `0x4200…0006` on OP Stack
- * and Base chains and elsewhere at the address its CREATE2 deploy would give (or at `weth.address`). The chain's viem `contracts` gain
- * `multicall3`, so `client.multicall` works.
+ * and Base chains and elsewhere at the address its CREATE2 deploy would give (or at `weth.address`). The
+ * UniversalSigValidator (`0x164a…35E9`, as on mainnet, Base and OP Mainnet) checks ECDSA, ERC-1271 and ERC-6492
+ * signatures, those of accounts not deployed yet included. The chain's viem `contracts` gain `multicall3` and
+ * `erc6492Verifier`, so `client.multicall` and `client.verifyHash` use the installed ones.
  *
  * **Example** (Singletons on two chains)
  *

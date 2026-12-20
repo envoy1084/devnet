@@ -2,8 +2,17 @@ import { describe, expect, it } from "tstyche"
 import type { Address } from "viem"
 
 import { defineDevnet, ethereum } from "devnet"
-import type { DevnetHandle } from "devnet/effect/internal/surface"
-import { aa, type AaContribution, type SentUserOperation } from "devnet/modules/aa"
+import { Bundler } from "devnet/effect"
+import type { DevnetHandle, EffectChain } from "devnet/effect/internal/surface"
+import {
+  aa,
+  type AaBundler,
+  type AaBundlerPromise,
+  type AaContribution,
+  type AaPaymaster,
+  type AaPaymasterPromise,
+  type SentUserOperation
+} from "devnet/modules/aa"
 import type { SmartAccount } from "viem/account-abstraction"
 
 const Local = defineDevnet({
@@ -22,10 +31,35 @@ describe("aa", () => {
   })
 
   it("adds the bundler and the paymaster, with Promise verbs on the Promise handle", () => {
-    expect(devnet.app.aa.bundler!.url).type.toBe<string>()
-    expect(devnet.app.aa.bundler!.flush()).type.toBe<Promise<void>>()
-    expect(devnet.app.aa.paymaster!.setPolicy({ id: "free", sponsor: "always" })).type.toBe<Promise<void>>()
-    expect(devnet.app.aa.paymaster!.addresses["0.7"]).type.toBe<Address | undefined>()
+    expect(devnet.app.aa.bundler.url).type.toBe<string>()
+    expect(devnet.app.aa.bundler.flush()).type.toBe<Promise<void>>()
+    expect(devnet.app.aa.paymaster.setPolicy({ id: "free", sponsor: "always" })).type.toBe<Promise<void>>()
+    expect(devnet.app.aa.paymaster.addresses["0.7"]).type.toBe<Address | undefined>()
+  })
+
+  it("types the bundler and the paymaster from the options: present by default, undefined when turned off", () => {
+    const Off = defineDevnet({
+      chains: { app: ethereum() },
+      modules: [aa({ chains: ["app"], bundler: "none", paymaster: false })]
+    })
+    const On = defineDevnet({
+      chains: { app: ethereum() },
+      modules: [
+        aa({
+          chains: ["app"],
+          bundler: Bundler.dev({ bundling: "manual" }),
+          // A `sponsor` function keeps its contextual type.
+          paymaster: { policies: [{ id: "x", sponsor: ({ userOperation }) => userOperation.sender !== "0x" }] }
+        })
+      ]
+    })
+    expect<DevnetHandle<typeof Off>["app"]["aa"]["bundler"]>().type.toBe<undefined>()
+    expect<DevnetHandle<typeof Off>["app"]["aa"]["paymaster"]>().type.toBe<undefined>()
+    expect<EffectChain<typeof Off, "app">["aa"]["bundler"]>().type.toBe<undefined>()
+    expect<DevnetHandle<typeof On>["app"]["aa"]["bundler"]>().type.toBe<AaBundlerPromise>()
+    expect<DevnetHandle<typeof On>["app"]["aa"]["paymaster"]>().type.toBe<AaPaymasterPromise>()
+    expect<EffectChain<typeof On, "app">["aa"]["bundler"]>().type.toBe<AaBundler>()
+    expect<EffectChain<typeof On, "app">["aa"]["paymaster"]>().type.toBe<AaPaymaster>()
   })
 
   it("gives a constructor for each selected account only", () => {

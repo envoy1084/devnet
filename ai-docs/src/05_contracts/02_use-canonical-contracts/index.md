@@ -30,13 +30,14 @@ so chain time does not move.
 
 ## Find the addresses
 
-| Singleton              | Address                                                                                                              | On the handle                    |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| Multicall3             | `0xcA11bde05977b3631167028862bE2a173976CA11`                                                                         | `canonical.multicall3`           |
-| Permit2                | `0x000000000022D473030F116dDEE9F6B43aC78BA3`                                                                         | `canonical.permit2`              |
-| WETH                   | `0x4200000000000000000000000000000000000006` on OP Stack and Base, else `0xB1D2eEbDD971833a8eF24310f85eACD3527F88A5` | `canonical.weth`                 |
-| CREATE2 deployer       | `0x4e59b44847b379578588920ca78fbf26c0b4956c`                                                                         | `canonical.create2Deployer`      |
-| Safe singleton factory | `0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7`                                                                         | `canonical.safeSingletonFactory` |
+| Singleton              | Address                                                                                                              | On the handle                     |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Multicall3             | `0xcA11bde05977b3631167028862bE2a173976CA11`                                                                         | `canonical.multicall3`            |
+| Permit2                | `0x000000000022D473030F116dDEE9F6B43aC78BA3`                                                                         | `canonical.permit2`               |
+| WETH                   | `0x4200000000000000000000000000000000000006` on OP Stack and Base, else `0xB1D2eEbDD971833a8eF24310f85eACD3527F88A5` | `canonical.weth`                  |
+| CREATE2 deployer       | `0x4e59b44847b379578588920ca78fbf26c0b4956c`                                                                         | `canonical.create2Deployer`       |
+| Safe singleton factory | `0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7`                                                                         | `canonical.safeSingletonFactory`  |
+| UniversalSigValidator  | `0x164af34fAF9879394370C7f09064127C043A35E9`                                                                         | `canonical.universalSigValidator` |
 
 WETH has no single canonical address. On OP Stack and Base chains it takes the predeploy address. Elsewhere it
 sits where a CREATE2 deploy from devnet would put it, the same on every chain, unless `weth: { address }` names
@@ -58,6 +59,7 @@ devnet.l1.canonical.installed
 //   multicall3: "installed",
 //   permit2: "installed",
 //   safeSingletonFactory: "installed",
+//   universalSigValidator: "installed",
 //   weth: "installed"
 // }
 ```
@@ -66,8 +68,8 @@ anvil already has the CREATE2 deployer, so devnet checks its code and keeps it.
 
 ## Call the singletons
 
-Multicall3, Permit2 and WETH are viem contracts with their full ABIs, under `canonical` and in the chain's
-`contracts`:
+Multicall3, Permit2, WETH and the UniversalSigValidator are viem contracts with their full ABIs, under `canonical`
+and in the chain's `contracts`:
 
 ```ts
 // test/weth.ts
@@ -96,6 +98,29 @@ await canonical.permit2.read.allowance([alice.address, canonical.weth.address, a
 
 `client.multicall` works because the module points the chain's viem `contracts.multicall3` at the installed
 Multicall3.
+
+## Verify signatures of accounts not deployed yet
+
+The UniversalSigValidator is ERC-6492's singleton, at its address on mainnet, Base and OP Mainnet. Contracts that
+accept a signature from an account before it exists, such as ENS's reverse registrars, call it there. The module
+points the chain's viem `contracts.erc6492Verifier` at it, so `verifyHash` and `verifyMessage` check an
+ERC-6492-wrapped signature against the installed validator:
+
+```ts
+// test/counterfactual.ts
+import { createDevnet } from "devnet"
+import { type Address, type Hex, keccak256, toHex } from "viem"
+
+import { Local } from "./devnet.ts"
+
+await using devnet = await createDevnet(Local)
+declare const account: Address // a smart account's CREATE2 address, before its deploy
+declare const signature: Hex // its owner's signature, wrapped with the factory call (`serializeErc6492Signature`)
+
+await devnet.l1.client.verifyHash({ address: account, hash: keccak256(toHex("hello")), signature }) // => true
+```
+
+The check runs in an `eth_call`, so the account stays undeployed.
 
 WETH is Solady's WETH: ABI- and event-compatible with WETH9, which devnet does not ship because it is GPL.
 
@@ -137,7 +162,7 @@ export const Forked = defineDevnet({
 
 | Option       | Default    | Effect                                                                                                           |
 | ------------ | ---------- | ---------------------------------------------------------------------------------------------------------------- |
-| `include`    | all five   | The singletons to install                                                                                        |
+| `include`    | all six    | The singletons to install                                                                                        |
 | `install`    | `"etch"`   | `"presigned"` deploys Multicall3 and the CREATE2 deployer by their pre-EIP-155 transactions, mining a block each |
 | `onExisting` | `"verify"` | `"keep"` accepts any code already at an address                                                                  |
 | `weth`       | none       | `{ address }` puts WETH at another address                                                                       |
@@ -155,6 +180,7 @@ code hash after installing it:
 | Multicall3             | MIT       | `mds1/multicall3`                          |
 | Permit2                | MIT       | `Uniswap/permit2`                          |
 | Safe singleton factory | MIT       | `safe-fndn/safe-singleton-factory`         |
+| UniversalSigValidator  | CC0-1.0   | `AmbireTech/signature-validator`           |
 | WETH                   | MIT       | `Vectorized/solady`, `src/tokens/WETH.sol` |
 
 devnet itself is Apache-2.0, and the bytecode keeps its own license. The commits and copyright lines are in

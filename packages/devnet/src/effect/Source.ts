@@ -168,6 +168,12 @@ export const genesis = (genesis: { readonly path: string } | { readonly json: un
 /**
  * Creates a source that starts from a saved state, loading it only unless `persist` says otherwise.
  *
+ * **Gotchas**
+ *
+ * The chain keeps the state's head, its block number and timestamp: `genesisTimestamp`, on the devnet or in
+ * `anvil.chain`, does not apply. For another time, write the state again at that time, or move the clock after the
+ * start.
+ *
  * @stability unstable
  * @category constructors
  * @since 0.0.1

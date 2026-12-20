@@ -101,7 +101,7 @@ export interface SetupModule<
   readonly dependsOn: ReadonlyArray<AnyModuleRef>
   /** Part of the cache key: the package version of a reusable module, a hash of `setup` for an inline one. */
   readonly version: string
-  /** Renames the module, so one module can be enabled twice on a chain. */
+  /** Renames the module, so it can be enabled twice in a devnet, with other options or chains. */
   as<const N extends string>(name: N): SetupModule<N, Data, Api, Deps, Chains, E, R, C>
   /** Retargets the module to other chains. */
   on<const C2 extends string>(...chains: ReadonlyArray<C2>): SetupModule<Name, Data, Api, Deps, C2, E, R, C>
@@ -302,8 +302,9 @@ export type ContributionOf<M> = M extends ProcessModule<string, infer C, string,
 export type OptionsOf<M> = M extends ProcessModule<string, Contribution, string, infer O, Capability, any> ? O : never
 
 /**
- * A module's helpers on the Effect handle: every function returns an effect, run when the effect runs; a Promise
- * rejection becomes a `DevnetError`.
+ * A module's helpers on the Effect handle: a helper returning an effect keeps it, one returning a Promise returns an
+ * effect instead (a rejection becomes a `DevnetError`), and one returning a plain value, such as a selector, stays
+ * as it is.
  *
  * @since 0.0.1
  */
@@ -311,11 +312,15 @@ export type Effectify<Api> = {
   readonly [K in keyof Api]: Api[K] extends (...args: infer A) => Effect.Effect<infer X, infer E, infer R>
     ? (...args: A) => Effect.Effect<X, E, R>
     : Api[K] extends (...args: infer A) => PromiseLike<infer X> ? (...args: A) => Effect.Effect<X, DevnetError>
-    : Api[K] extends (...args: infer A) => infer X ? (...args: A) => Effect.Effect<X, DevnetError>
     : Api[K]
 }
 
-/** @since 0.0.1 */
+/**
+ * A module's helpers on the Promise handle: a helper returning an effect returns a Promise instead; the others stay as
+ * they are.
+ *
+ * @since 0.0.1
+ */
 export type Promisify<Api> = {
   readonly [K in keyof Api]: Api[K] extends (...args: infer A) => Effect.Effect<infer X, any, any>
     ? (...args: A) => Promise<X>

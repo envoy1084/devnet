@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { createDevnet, defineDevnet, ethereum, fork, isDevnetError, opStack } from "devnet"
+import { createDevnet, defineDevnet, ethereum, fork, isDevnetError, opStack, withChainIds } from "devnet"
 
 import { dataDirectory, isRefused, occupiedPort, processesMentioning, silentUpstream } from "./promise.test-utils.ts"
 
@@ -25,6 +25,21 @@ describe("createDevnet", () => {
 
     assert.deepStrictEqual(await Promise.all(urls.map(isRefused)), [true, true])
     assert.deepStrictEqual(processesMentioning(data.directory), [])
+    data.remove()
+  })
+
+  it("starts a declaration withChainIds derived on its new chain id", async () => {
+    const data = dataDirectory()
+    const local = defineDevnet({ id: "local", chains: { l1: ethereum() } })
+    {
+      await using devnet = await createDevnet(withChainIds(local, { l1: 1 }), {
+        dataDir: data.directory,
+        handleSignals: false
+      })
+
+      assert.strictEqual(devnet.id, "local@l1-1")
+      assert.deepStrictEqual([await devnet.l1.client.getChainId(), devnet.l1.chainId], [1, 1])
+    }
     data.remove()
   })
 

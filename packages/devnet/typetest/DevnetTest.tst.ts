@@ -22,6 +22,15 @@ describe("DevnetTest", () => {
     })
   })
 
+  it("gives every test of an isolating block a TestAccount", () => {
+    DevnetTest.layer(Local, { isolate: true })("block", (block) => {
+      block.effect("account", () =>
+        Effect.gen(function*() {
+          expect(yield* DevnetTest.TestAccount).type.toBe<PrivateKeyAccount>()
+        }))
+    })
+  })
+
   it("needs the devnet's services for isolated", () => {
     expect(DevnetTest.isolated(Local)).type.toBeAssignableTo<
       Layer.Layer<DevnetTest.TestAccount, unknown, Devnet.Services<typeof Local>>

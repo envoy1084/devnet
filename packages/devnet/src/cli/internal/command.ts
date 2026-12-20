@@ -69,26 +69,36 @@ const upCommand = Command.make("up", {
 
 const buildCommand = Command.make("build", {
   config,
-  exportName,
+  exportNames: Flag.String("export").pipe(
+    Flag.withDescription("The config module's exports holding the declarations, comma-separated, built in order"),
+    Flag.withDefault("default")
+  ),
   out: optionalString("out", "The cache directory (default: $DEVNET_CACHE_DIR/modules, else .devnet/cache)"),
   check: Flag.Boolean("check").pipe(
     Flag.withDescription("Build nothing; fail when a layer is missing or stale"),
     Flag.withDefault(false)
   ),
   force: Flag.Boolean("force").pipe(
-    Flag.withDescription("Delete the cache directory first, so every layer is built again"),
+    Flag.withDescription(
+      "Delete the cache directory once, before the first export builds, so every layer is built again"
+    ),
+    Flag.withDefault(false)
+  ),
+  determinism: Flag.Boolean("determinism").pipe(
+    Flag.withDescription("Build every layer twice into fresh directories; fail when their files differ"),
     Flag.withDefault(false)
   ),
   json: jsonFlag
 }, (input) =>
   stateBuild({
     config: Option.getOrUndefined(input.config),
-    exportName: input.exportName,
+    exportNames: input.exportNames.split(",").map((name) => name.trim()).filter((name) => name.length > 0),
     out: Option.getOrUndefined(input.out),
     check: input.check,
     force: input.force,
+    determinism: input.determinism,
     json: input.json
-  })).pipe(Command.withDescription("Build the cached state of every setup module of a declaration"))
+  })).pipe(Command.withDescription("Build the cached state of every setup module of one or more declarations"))
 
 const stateCommand = Command.make("state").pipe(
   Command.withDescription("Cached chain state"),

@@ -13,6 +13,8 @@ offline.
   node.
 - anvil 1.10.1. The capture forks the source with it during setup.
 - The URL in an environment variable, such as `ETH_RPC`. Never write it in the config.
+- The pinned block's timestamp, such as `ETH_BLOCK_TIME` (`cast block 21000000 --field timestamp`), for the target
+  chain's start.
 
 ## Declare a capture
 
@@ -30,9 +32,11 @@ import { encodeFunctionData, erc20Abi } from "viem"
 
 const usdc = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
 const holder = "0x000000000000000000000000000000000000dEaD"
+// Block 21,000,000's timestamp: the copy starts at the source's time.
+const forkTime = BigInt(process.env.ETH_BLOCK_TIME!)
 
 export default defineDevnet({
-  chains: { l1: ethereum({ chainId: 1 }) },
+  chains: { l1: ethereum({ chainId: 1, anvil: { chain: { genesisTimestamp: forkTime } } }) },
   modules: [
     capture({
       chains: ["l1"],
@@ -54,6 +58,9 @@ export default defineDevnet({
 The target chain uses the source's chain id, 1. Contracts that cache an EIP-712 domain bound to the chain id
 then behave as on the source; with another id, devnet logs a warning.
 
+The target chain also starts at the fork block's time, so signatures, time locks and validity windows the samples
+passed on the source still pass on the copy. `devnet capture` warns when a captured state starts at another time.
+
 ## Run the capture
 
 Start the devnet as usual. The first start captures; later starts load the result from the cache:
@@ -66,7 +73,7 @@ import Local from "../devnet.config.ts"
 
 await using devnet = await createDevnet(Local)
 
-devnet.l1.capture.source // => { chainId: 1, blockNumber: 21000000n }
+devnet.l1.capture.source // => { chainId: 1, blockNumber: 21000000n, timestamp: 1729…n }
 await devnet.l1.capture.USDC.read.totalSupply() // => USDC's supply at block 21,000,000
 await devnet.l1.contracts.USDC.read.balanceOf(["0x000000000000000000000000000000000000dEaD"])
 ```
@@ -125,6 +132,64 @@ export const Dynamic = defineDevnet({
 
 A sample can also be a past transaction, `{ label, transaction: hash }`, whose prestate is copied. A transaction
 sample is not re-run during verification.
+
+## Capture what your own code reads
+
+Listing every call your SDK makes is brittle: a new read in the SDK reads a slot the copy lacks. `reads` runs a
+script against the fork instead. Every `eth_call` its client sends becomes a sample, labelled `read <n>`, so the copy
+holds every slot those calls touched, and each call is verified on the copy like a sample:
+
+```ts
+// test/reads.ts
+import { defineDevnet, ethereum } from "devnet"
+import { capture } from "devnet/modules/capture"
+import { normalize } from "viem/ens"
+
+export const Names = defineDevnet({
+  chains: { l1: ethereum({ chainId: 1 }) },
+  modules: [
+    capture({
+      chains: ["l1"],
+      fork: { url: process.env.ETH_RPC!, blockNumber: 21_000_000n },
+      reads: async ({ client }) => {
+        for (const name of ["vitalik.eth", "nick.eth"]) {
+          await client.getEnsAddress({ name: normalize(name) })
+          await client.getEnsText({ name: normalize(name), key: "avatar" })
+        }
+      },
+      ccipRead: true
+    })
+  ]
+})
+```
+
+The script also gets `transport`, to build a client of your own on it, such as an SDK's, and `ccipRead`, the option
+that records that client's gateway answers. A call with a state override, or without `to`, is not a sample. Reads
+of `eth_getStorageAt` and `eth_getCode` copy what they read.
+
+### Replay CCIP-Read answers
+
+With `ccipRead: true`, the gateway answers of the script's CCIP-Read (ERC-3668) lookups are stored with the capture,
+in `l1.capture.gateways`. The chain's own clients (`l1.client`, `l1.use`) answer those lookups themselves, so the
+tests never reach the gateways. Other lookups still go to their gateways. For a client of your own, pass the
+capture's `ccipRead`:
+
+```ts
+// test/replay.ts
+import { createDevnet } from "devnet"
+import { createPublicClient, http } from "viem"
+import { normalize } from "viem/ens"
+
+import { Names } from "./reads.ts"
+
+await using devnet = await createDevnet(Names)
+const client = createPublicClient({ transport: http(devnet.l1.rpcUrl), ccipRead: devnet.l1.capture.ccipRead })
+
+await client.getEnsAddress({ name: normalize("nick.eth") })
+```
+
+The gateway URLs live in the captured contracts, so no local gateway route could serve them unless the client
+rewrote them: the replay is the client's `ccipRead.request`.
 
 ## Change the copy with install
 
@@ -187,6 +252,17 @@ capture  l1     3908c28122bf  captured
 `--load-env` loads an env file before the config is read, so `process.env.ETH_RPC` is set. A second run prints
 `cached` and makes no RPC call.
 
+A capture whose state does not start at the fork block's time is kept, with a warning that says how to align it:
+
+```text
+devnet: warning: the captured state of l1 starts at 1767225600, but the fork block 21000000 is at 1729…: start the chain at the fork block's time, with anvil: { chain: { genesisTimestamp: 1729…n } }
+```
+
+The state's head is counted back to the chain's first block at the chain's interval, so blocks that `install` or
+another module mined do not count. Chains with `timestampInterval: "wall-clock"`, or that start from a fork, a
+genesis file or a state, are not checked. A chain started from the captured state keeps the state's time:
+`genesisTimestamp` does not apply to it.
+
 | Flag            | Effect                                                                         |
 | --------------- | ------------------------------------------------------------------------------ |
 | `--load-env`    | An env file to load before the config, for fork RPC URLs                       |
@@ -247,7 +323,9 @@ jobs:
 | Option      | Default     | Effect                                                                    |
 | ----------- | ----------- | ------------------------------------------------------------------------- |
 | `fork`      | required    | `{ url, blockNumber, headers }`; the URL and headers stay redacted        |
-| `samples`   | required    | Calls or transactions whose prestate is copied, or a function of the fork |
+| `samples`   | none        | Calls or transactions whose prestate is copied, or a function of the fork |
+| `reads`     | none        | A script run on the fork; every call it makes is a sample                 |
+| `ccipRead`  | `false`     | Store the script's gateway answers and replay them on the chain's clients |
 | `contracts` | none        | Contracts that must exist with the source's code; labelled outputs        |
 | `exclude`   | none        | Accounts, or some of their slots, to leave out of the copy                |
 | `copy`      | nonces only | `{ balances: true }` copies balances; `{ nonces: false }` skips nonces    |

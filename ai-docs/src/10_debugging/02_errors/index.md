@@ -83,20 +83,21 @@ The set of reasons is open: minor releases add new ones. Keep a fallback instead
 
 The full list, with every field, is in the [`DevnetError` reference](../../../reference/effect/DevnetError.md#reasons).
 
-| Reason               | What it means                                                        | What to do                                                  |
-| -------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `BinaryNotFound`     | anvil is not in any place devnet searched; the message lists them    | `foundryup --install v1.10.1`, or set `DEVNET_ANVIL_BINARY` |
-| `VersionUnsupported` | The anvil found is older than 1.10.1                                 | Install 1.10.1, or point `DEVNET_ANVIL_BINARY` at it        |
-| `InvalidConfig`      | An option is invalid, such as a hardfork the family lacks            | Fix the option the message names                            |
-| `StartupTimeout`     | A process was not ready in time; `lastOutput` has its last lines     | Read `lastOutput`; start fewer chains at once on a busy CI  |
-| `ProcessCrashed`     | anvil or another process exited; `outputTail` has its last 50 lines  | Read `outputTail`: a bad flag, an unreachable fork          |
-| `ContractReverted`   | A `send` or call reverted; the revert is decoded to the deepest call | Fix the call, or assert the revert                          |
-| `ClockBackwards`     | `warp` targeted a time a chain has passed                            | Revert to a snapshot to go back                             |
-| `SnapshotNotFound`   | The snapshot was dropped by a revert to an earlier one, or a restart | Take a new snapshot after the revert                        |
-| `IsolationFailed`    | A revert could not complete, often a request still in flight         | Await every write before the test ends                      |
-| `StateInvalid`       | A state file or cache layer is missing or stale                      | Run `devnet state build`, or unset `DEVNET_CACHE=frozen`    |
-| `Unsupported`        | The operation does not apply, such as Tempo verbs on another family  | Use a chain or backend that supports it                     |
-| `Disposed`           | The devnet was stopped before or during the call                     | Keep the handle alive until every call has settled          |
+| Reason               | What it means                                                          | What to do                                                            |
+| -------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `BinaryNotFound`     | anvil is not in any place devnet searched; the message lists them      | `foundryup --install v1.10.1`, or set `DEVNET_ANVIL_BINARY`           |
+| `VersionUnsupported` | The anvil found is older than 1.10.1                                   | Install 1.10.1, or point `DEVNET_ANVIL_BINARY` at it                  |
+| `InvalidConfig`      | An option is invalid, such as a hardfork the family lacks              | Fix the option the message names                                      |
+| `StartupTimeout`     | A process was not ready in time; `lastOutput` has its last lines       | Read `lastOutput`; start fewer chains at once on a busy CI            |
+| `ProcessCrashed`     | anvil or another process exited; `outputTail` has its last 50 lines    | Read `outputTail`: a bad flag, an unreachable fork                    |
+| `ContractReverted`   | A `send` or call reverted; the revert is decoded to the deepest call   | Fix the call, or assert the revert                                    |
+| `ClockBackwards`     | `warp` targeted a time a chain has passed                              | Revert to a snapshot to go back                                       |
+| `SnapshotNotFound`   | The snapshot was dropped by a revert to an earlier one, or a restart   | Take a new snapshot after the revert                                  |
+| `IsolationFailed`    | A revert could not complete, often a request still in flight           | Await every write before the test ends                                |
+| `StateInvalid`       | A state file or cache layer is missing or stale                        | Run `devnet state build`, or unset `DEVNET_CACHE=frozen`              |
+| `Unsupported`        | The operation does not apply, such as Tempo verbs on another family    | Use a chain or backend that supports it                               |
+| `Disposed`           | The devnet was stopped before or during the call                       | Keep the handle alive until every call has settled                    |
+| `NotProvided`        | `Devnet.chain(D, …)` ran without the layer that provides it (a defect) | Provide `Devnet.layer(D)`, or wrap the suite in `DevnetTest.layer(D)` |
 
 ## Errors that are not `DevnetError`
 

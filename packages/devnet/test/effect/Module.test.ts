@@ -1,6 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Module from "devnet/effect/Module"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Scope from "effect/Scope"
+
+import { isRefused, post } from "../http.test-utils.ts"
 
 const greeter = Module.define()({
   name: "greeter",
@@ -32,6 +37,29 @@ describe("Module", () => {
         assert.strictEqual(empty.identifier, "test/empty")
         assert.deepStrictEqual(yield* empty.start({} as Module.StartContext), {})
         assert.isFalse(Module.isModule({ name: "empty" }))
+      }).pipe(Effect.scoped))
+  })
+
+  describe("serve", () => {
+    it.live("answers on its URL until the scope closes", () =>
+      Effect.gen(function*() {
+        const scope = yield* Scope.make()
+        const url = yield* Module.serve(Effect.succeed(HttpServerResponse.text("pong"))).pipe(Scope.provide(scope))
+
+        assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/)
+        assert.strictEqual(yield* post(url, "/ping"), "pong")
+        yield* Scope.close(scope, Exit.void)
+        assert.isTrue(yield* isRefused(url))
+      }))
+
+    it.live("fails with PortUnavailable on a port in use", () =>
+      Effect.gen(function*() {
+        const url = yield* Module.serve(Effect.succeed(HttpServerResponse.text("pong")))
+        const error = yield* Effect.flip(
+          Module.serve(Effect.succeed(HttpServerResponse.text("pong")), { port: Number(new URL(url).port) })
+        )
+
+        assert.strictEqual(error.reason._tag, "PortUnavailable")
       }).pipe(Effect.scoped))
   })
 })

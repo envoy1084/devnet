@@ -77,7 +77,33 @@ export {
    * @category models
    * @since 0.0.1
    */
-  type Manifest
+  type Manifest,
+  /**
+   * Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options.
+   *
+   * **Details**
+   *
+   * The result has its own identifier (`id`, by default the original's with the new ids, such as `local@l1-1`), so its
+   * Vitest slots, cached layers and dev accounts derived by label are its own. Chains not named keep their ids; two
+   * chains on one id throw `DeclarationError`.
+   *
+   * **Example** (A copy on chain id 1)
+   *
+   * ```ts import.meta.vitest
+   * import { defineDevnet, ethereum, withChainIds } from "devnet"
+   *
+   * const Local = defineDevnet({ id: "local", chains: { l1: ethereum() } })
+   * const OnMainnetId = withChainIds(Local, { l1: 1 })
+   *
+   * OnMainnetId.identifier // => "local@l1-1"
+   * OnMainnetId.chains.l1.chainId // => 1
+   * ```
+   *
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  withChainIds
 } from "./effect/Devnet.ts"
 
 export {
@@ -391,7 +417,15 @@ export {
    * @category models
    * @since 0.0.1
    */
-  type Isolation
+  type Isolation,
+  /**
+   * A chain's EIP-5792 wallet for one account, from `chain.wallet(account, options)`.
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type Wallet
 } from "./promise/types.ts"
 
 export {

@@ -12,6 +12,7 @@
 import type * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import type * as FileSystem from "effect/FileSystem"
+import { dual } from "effect/Function"
 import type * as HttpClient from "effect/http/HttpClient"
 import type * as Inspectable from "effect/Inspectable"
 import * as Layer from "effect/Layer"
@@ -24,7 +25,7 @@ import type * as Binary from "./Binary.ts"
 import type * as Chain from "./Chain.ts"
 import type * as DevnetError from "./DevnetError.ts"
 import type { DevnetClock } from "./internal/chainClock.ts"
-import type { ChainRecord } from "./internal/chainConfig.ts"
+import type { ChainConfig, ChainRecord } from "./internal/chainConfig.ts"
 import * as DataDirInternal from "./internal/dataDir.ts"
 import * as Declaration from "./internal/declaration.ts"
 import * as Fingerprint from "./internal/fingerprint.ts"
@@ -38,6 +39,7 @@ import * as Startup from "./internal/startup.ts"
 import type {
   ChainNames,
   ChainServiceIds,
+  ChainsOf,
   DevnetServiceId,
   DevnetSurface,
   EffectChain,
@@ -45,6 +47,7 @@ import type {
   IdOf,
   ModuleNamesOn,
   ModuleServiceId,
+  ModulesOf,
   ProcessRequirements,
   Requirements as SetupRequirements,
   Services as LayerServices
@@ -177,6 +180,109 @@ export const make = Declaration.make
  * @since 0.0.1
  */
 export const define = Declaration.defineDevnet
+
+// The one key of a record type, or `never` when it has none or several.
+type SingleKey<T> = { [K in keyof T]-?: [Exclude<keyof T, K>] extends [never] ? K : never }[keyof T]
+
+/**
+ * The identifier `withChainIds` gives a derived declaration without an `id`: `local@l1-1` for `{ l1: 1 }`, and
+ * `` `local@${string}` `` for several chains, whose order the types do not keep.
+ *
+ * @stability unstable
+ * @category utility types
+ * @since 0.0.1
+ */
+export type DerivedIdentifier<Id extends string, ChainIds> = [SingleKey<ChainIds>] extends [never] ? `${Id}@${string}`
+  : `${Id}@${SingleKey<ChainIds> & string}-${ChainIds[SingleKey<ChainIds>] & number}`
+
+/**
+ * The declaration `withChainIds` derives: `D`'s chains with the ids of `ChainIds`, its modules, under `Id`.
+ *
+ * @stability unstable
+ * @category utility types
+ * @since 0.0.1
+ */
+export type WithChainIds<D, ChainIds, Id extends string> = Declaration.Devnet<
+  Id,
+  {
+    readonly [K in keyof ChainsOf<D>]: K extends keyof ChainIds
+      ? ChainsOf<D>[K] extends ChainConfig<infer F, number, infer P> ? ChainConfig<F, ChainIds[K] & number, P>
+      : ChainsOf<D>[K]
+      : ChainsOf<D>[K]
+  },
+  ModulesOf<D>
+>
+
+type IdentifierOf<D, ChainIds, Id extends string> = [Id] extends [never] ? DerivedIdentifier<IdOf<D>, ChainIds> : Id
+
+type ChainIdsOf<D> = { readonly [K in ChainNames<D>]?: number }
+
+type OnlyChainsOf<D, ChainIds> = ChainIds & { readonly [K in Exclude<keyof ChainIds, ChainNames<D>>]: never }
+
+/**
+ * Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options, so a
+ * second declaration does not repeat the module list.
+ *
+ * **When to use**
+ *
+ * Use when code under test only knows some chain ids, such as an indexer that serves chain 1 and 11155111, or a
+ * library whose deployments are keyed by chain id.
+ *
+ * **Details**
+ *
+ * The derived declaration has its own identifier (`id`, by default the original's with the new ids, such as
+ * `local@l1-1`), so its services, Vitest slots and dev accounts derived by label are its own, and its fingerprint
+ * differs, so setup modules cache their layers apart. Chains not named keep their ids, and the result is checked
+ * as a new declaration: two chains on one id throw `DeclarationError`.
+ *
+ * **Gotchas**
+ *
+ * With several chains and no `id`, the identifier's type is `` `local@${string}` ``: pass `id` when two declarations
+ * derived from one must have types that tell them apart.
+ *
+ * **Example** (A copy on chain id 1)
+ *
+ * ```ts import.meta.vitest
+ * import { Chain, Devnet } from "devnet/effect"
+ *
+ * const Local = Devnet.define({ id: "local", chains: { l1: Chain.ethereum() } })
+ * const OnMainnetId = Devnet.withChainIds(Local, { l1: 1 })
+ *
+ * OnMainnetId.identifier // => "local@l1-1"
+ * OnMainnetId.chains.l1.chainId // => 1
+ * Local.pipe(Devnet.withChainIds({ l1: 1 }, { id: "indexed" })).identifier // => "indexed"
+ * ```
+ *
+ * @stability unstable
+ * @category combinators
+ * @since 0.0.1
+ */
+export const withChainIds: {
+  <const ChainIds extends Readonly<Record<string, number>>, const Id extends string = never>(
+    chainIds: ChainIds,
+    options?: { readonly id?: Id | undefined } | undefined
+  ): <D extends Devnet.Any>(
+    self: D & (keyof ChainIds extends ChainNames<D> ? unknown : never)
+  ) => WithChainIds<D, ChainIds, IdentifierOf<D, ChainIds, Id>>
+  <D extends Devnet.Any, const ChainIds extends ChainIdsOf<D>, const Id extends string = never>(
+    self: D,
+    chainIds: OnlyChainsOf<D, ChainIds>,
+    options?: { readonly id?: Id | undefined } | undefined
+  ): WithChainIds<D, ChainIds, IdentifierOf<D, ChainIds, Id>>
+} = dual(
+  (args) => isDevnet(args[0]),
+  (
+    self: Devnet.Any,
+    chainIds: Readonly<Record<string, number>>,
+    options?: { readonly id?: string | undefined }
+  ) =>
+    Declaration.withChainIds(
+      self,
+      chainIds,
+      options?.id ??
+        `${self.identifier}@${Object.entries(chainIds).map(([name, chainId]) => `${name}-${chainId}`).join(",")}`
+    )
+) as never
 
 /**
  * Checks whether a value is a devnet declaration.
@@ -345,7 +451,10 @@ export const layer = <D extends Devnet.Any>(
 export const tag = <D extends Devnet.Any>(
   self: D
 ): Context.Service<DevnetServiceId<Devnet.Identifier<D>>, Handle<D>> =>
-  Declaration.keyFor(Declaration.devnetKey(self.identifier)) as never
+  Declaration.keyFor(
+    Declaration.devnetKey(self.identifier),
+    Declaration.notProvided(self, "tag", (declaration) => `Devnet.tag(${declaration})`)
+  ) as never
 
 /**
  * The service of one running chain, keyed by devnet and chain name.
@@ -355,6 +464,12 @@ export const tag = <D extends Devnet.Any>(
  * The service is an `Effect` of the chain, so `yield*`, `Effect.map` and `Effect.flatMap` take it directly. A union
  * of names (`"l1" | "op"`) gives one service that requires each named chain, which `layer` provides; its client
  * has the actions every named chain shares, so `client.extend(…)` works on it.
+ *
+ * **Gotchas**
+ *
+ * Without `layer` (or `DevnetTest.layer`) the type checker reports the missing requirement. When a harness hides
+ * it, yielding the service dies with a `DevnetError` whose `NotProvided` reason names the declaration and the layer
+ * to provide, instead of Effect's bare `Service not found`.
  *
  * **Example** (Using a chain)
  *

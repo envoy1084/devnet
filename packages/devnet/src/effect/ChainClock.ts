@@ -4,8 +4,9 @@
  * Every chain starts at a pinned timestamp (or at the wall clock of the start, with the devnet option
  * `genesisTimestamp: "now"`) and advances a fixed interval per block, so block `n` is at the genesis time plus `n`
  * intervals, whatever the wall clock says. `advance` and `warp` move every chain of a devnet to one
- * shared timestamp by mining a block on each. `layerFollowChain` gives Effect code a `Clock` that reads chain time,
- * so `DateTime.now` in the code under test agrees with `block.timestamp`.
+ * shared timestamp by mining a block on each; with `chain`, or through a chain handle's `clock`, they move that chain
+ * alone and leave it ahead of the others on purpose. `layerFollowChain` gives Effect code a `Clock` that reads chain
+ * time, so `DateTime.now` in the code under test agrees with `block.timestamp`.
  *
  * @stability unstable
  * @since 0.0.1
@@ -18,12 +19,32 @@ import * as Layer from "effect/Layer"
 import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simulateAt.ts"
 import * as Devnet from "./Devnet.ts"
 import type * as DevnetError from "./DevnetError.ts"
-import type { Span } from "./internal/chainClock.ts"
+import type { ChainClock, Span } from "./internal/chainClock.ts"
 import type { ChainServiceIds, DevnetServiceId } from "./internal/surface.ts"
 
 type Service<D extends Devnet.Devnet.Any> = DevnetServiceId<Devnet.Devnet.Identifier<D>>
 
 export type {
+  /**
+   * The clock of one chain, as `clock` on a chain handle: `now`, and `advance` and `warp` that move that chain alone.
+   *
+   * **Details**
+   *
+   * A move of one chain leaves it ahead of the others; the next devnet-wide `advance` or `warp` aligns them again.
+   * It waits for any devnet-wide move in progress, so the two never interleave.
+   *
+   * **Example** (A day later on one chain)
+   *
+   * ```ts
+   * const l1 = yield* Devnet.chain(Local, "l1")
+   * const later = yield* l1.clock.advance("1 day")
+   * ```
+   *
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  ChainClock,
   /**
    * A span of chain time: a `Duration`, `"1 day"`, `{ hours: 2 }` or `[seconds, nanos]`, never a bare number.
    *
@@ -48,18 +69,26 @@ export const now = <D extends Devnet.Devnet.Any>(
 
 /**
  * Mines one block on every chain at the latest timestamp of all chains plus `by`, and returns that timestamp. With
- * `mine: false`, only sets the next block's timestamp.
+ * `mine: false`, only sets the next block's timestamp; with `chain`, moves that chain alone.
  *
  * **Details**
  *
  * `by` is a `Span` of whole seconds (`InvalidConfig` otherwise): `"1 day"`, `Duration.hours(2)`, `{ minutes: 5 }`. A
  * bare number is refused, because Effect reads it as milliseconds. After it, every chain is at the same timestamp;
- * between moves each chain advances by its own interval per block.
+ * between moves each chain advances by its own interval per block. With `chain`, the target is that chain's latest
+ * timestamp plus `by`, and the other chains stay where they are: the chain is ahead of them until the next move of
+ * every chain.
  *
  * **Example** (A day later on every chain)
  *
  * ```ts
  * const later = yield* ChainClock.advance(Local, "1 day")
+ * ```
+ *
+ * **Example** (An hour later on one chain)
+ *
+ * ```ts
+ * const ahead = yield* ChainClock.advance(Local, "1 hour", { chain: "op" })
  * ```
  *
  * @stability unstable
@@ -69,13 +98,13 @@ export const now = <D extends Devnet.Devnet.Any>(
 export const advance = <D extends Devnet.Devnet.Any>(
   devnet: D,
   by: Span,
-  options?: { readonly mine?: boolean | undefined }
+  options?: { readonly mine?: boolean | undefined; readonly chain?: Devnet.Devnet.ChainName<D> | undefined }
 ): Effect.Effect<bigint, DevnetError.DevnetError, Service<D>> =>
   Effect.flatMap(Devnet.tag(devnet), (handle) => handle.clock.advance(by, options))
 
 /**
- * Mines one block on every chain at exactly `to`; fails with `ClockBackwards` if any chain is already there or
- * past it.
+ * Mines one block on every chain (or only `chain`) at exactly `to`; fails with `ClockBackwards` if a chain it moves
+ * is already there or past it.
  *
  * @stability unstable
  * @category combinators
@@ -84,7 +113,7 @@ export const advance = <D extends Devnet.Devnet.Any>(
 export const warp = <D extends Devnet.Devnet.Any>(
   devnet: D,
   to: bigint | DateTime.DateTime,
-  options?: { readonly mine?: boolean | undefined }
+  options?: { readonly mine?: boolean | undefined; readonly chain?: Devnet.Devnet.ChainName<D> | undefined }
 ): Effect.Effect<void, DevnetError.DevnetError, Service<D>> =>
   Effect.flatMap(Devnet.tag(devnet), (handle) => handle.clock.warp(to, options))
 

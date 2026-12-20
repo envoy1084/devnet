@@ -8,6 +8,7 @@ import {
   type Hex,
   keccak256,
   parseEther,
+  serializeErc6492Signature,
   toHex
 } from "viem"
 
@@ -21,10 +22,12 @@ import {
   multicall3,
   permit2,
   safeSingletonFactory,
+  universalSigValidator,
   weth
 } from "devnet/modules/internal/canonical/bytecode"
 
 import { anvilServices } from "../anvil.test-utils.ts"
+import { ownedWalletFactoryAbi, ownedWalletFactoryBytecode } from "../fixtures/contracts/ownedWallet.ts"
 
 class Local extends Devnet.make("canonical").add({
   l1: Chain.ethereum(),
@@ -66,6 +69,7 @@ describe("canonical", () => {
             multicall3: "installed",
             permit2: "installed",
             safeSingletonFactory: "installed",
+            universalSigValidator: "installed",
             weth: "installed"
           })
           assert.strictEqual(bare.canonical.installed.create2Deployer, "installed")
@@ -76,6 +80,7 @@ describe("canonical", () => {
                 multicall3.address,
                 permit2.address,
                 safeSingletonFactory.address,
+                universalSigValidator.address,
                 l1.canonical.weth.address
               ],
               (address) => codeHash(bare, address)
@@ -85,6 +90,7 @@ describe("canonical", () => {
               multicall3.codeHash,
               permit2.codeHash,
               safeSingletonFactory.codeHash,
+              universalSigValidator.codeHash,
               weth.codeHash
             ]
           )
@@ -204,8 +210,59 @@ describe("canonical", () => {
       it.effect("lists the singletons with an ABI as labelled contracts", () =>
         Effect.gen(function*() {
           const l1 = yield* Devnet.chain(Local, "l1")
-          assert.deepStrictEqual(Object.keys(l1.contracts).sort(), ["multicall3", "permit2", "weth"])
+          assert.deepStrictEqual(Object.keys(l1.contracts).sort(), [
+            "multicall3",
+            "permit2",
+            "universalSigValidator",
+            "weth"
+          ])
         }))
+
+      it.effect("validates an ERC-6492 signature of an account not deployed yet", () =>
+        Effect.scoped(Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(Local, "l1")
+          yield* Effect.acquireRelease(Effect.orDie(l1.snapshot), (snapshot) => Effect.orDie(l1.revert(snapshot)))
+          const [owner, stranger] = [l1.accounts[1]!, l1.accounts[2]!]
+          const factory = yield* l1.deploy({
+            artifact: { abi: ownedWalletFactoryAbi, bytecode: ownedWalletFactoryBytecode },
+            label: "OwnedWalletFactory"
+          })
+          const salt = keccak256(toHex("wallet"))
+          const wallet = yield* l1.use(() => factory.contract.read.predict([owner.address, salt]))
+          const hash = keccak256(toHex("hello"))
+          // The ERC-6492 wrapper: the factory call that deploys the wallet, then the owner's ERC-1271 signature.
+          const wrapped = (signer: typeof owner) =>
+            Effect.map(l1.use(() => signer.sign({ hash })), (signature) =>
+              serializeErc6492Signature({
+                address: factory.address,
+                data: encodeFunctionData({
+                  abi: ownedWalletFactoryAbi,
+                  functionName: "deploy",
+                  args: [owner.address, salt]
+                }),
+                signature
+              }))
+          const [valid, forged] = [yield* wrapped(owner), yield* wrapped(stranger)]
+
+          const [byValidator, byViem, byStranger] = yield* l1.use((client) =>
+            Promise.all([
+              l1.canonical.universalSigValidator.simulate.isValidSig([wallet, hash, valid]).then(({ result }) =>
+                result
+              ),
+              // viem verifies through the chain's `erc6492Verifier`, which canonical points at the singleton.
+              client.verifyHash({ address: wallet, hash, signature: valid }),
+              client.verifyHash({ address: wallet, hash, signature: forged })
+            ])
+          )
+
+          assert.deepStrictEqual([byValidator, byViem, byStranger], [true, true, false])
+          assert.strictEqual(
+            (l1.client.chain as { readonly contracts?: Record<string, { readonly address: string }> }).contracts
+              ?.erc6492Verifier?.address,
+            universalSigValidator.address
+          )
+          assert.isUndefined(yield* l1.use((client) => client.getCode({ address: wallet })))
+        })))
     }
   )
 

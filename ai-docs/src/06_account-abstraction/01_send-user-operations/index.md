@@ -80,7 +80,7 @@ const { hash, receipt } = await devnet.l1.aa.sendUserOperation({
 
 account.entryPoint.version // => "0.9"
 receipt.success // => true
-receipt.paymaster === devnet.l1.aa.paymaster!.addresses["0.9"] // => true
+receipt.paymaster === devnet.l1.aa.paymaster.addresses["0.9"] // => true
 ```
 
 The account is counterfactual: the first user operation deploys it through its factory. `sponsor: true` has the
@@ -108,7 +108,7 @@ await using devnet = await createDevnet(Local)
 
 const owner = await devnet.accounts.derive("aa: client owner", { fund: false })
 const account = await devnet.l1.aa.accounts.simple({ owner })
-const bundlerClient = devnet.l1.aa.bundler!.client({ account, sponsor: true })
+const bundlerClient = devnet.l1.aa.bundler.client({ account, sponsor: true })
 
 const hash = await bundlerClient.sendUserOperation({
   calls: [{ to: "0x000000000000000000000000000000000000dEaD", value: 0n }]
@@ -150,7 +150,7 @@ await using devnet = await createDevnet(
 
 const owner = await devnet.accounts.derive("aa: manual owner", { fund: false })
 const account = await devnet.l1.aa.accounts.simple({ owner })
-const bundlerClient = devnet.l1.aa.bundler!.client({ account, sponsor: true })
+const bundlerClient = devnet.l1.aa.bundler.client({ account, sponsor: true })
 
 const hash = await bundlerClient.sendUserOperation({
   calls: [{ to: "0x000000000000000000000000000000000000dEaD", value: 0n }]
@@ -160,7 +160,7 @@ await assert.rejects(bundlerClient.getUserOperationReceipt({ hash }), {
   name: "UserOperationReceiptNotFoundError"
 })
 
-await devnet.l1.aa.bundler!.flush()
+await devnet.l1.aa.bundler.flush()
 const receipt = await bundlerClient.getUserOperationReceipt({ hash })
 
 receipt.success // => true
@@ -267,6 +267,9 @@ export const program = Effect.gen(function*() {
 | `bundler`     | `"dev"`                        | `"dev"`, `"none"`, `Bundler.dev(options)`, `alto()` or `rundler()`        |
 | `paymaster`   | `true`                         | `false` starts none; an object sets policies, ERC-20 mode and the deposit |
 | `staking`     | `{ factories: true }`          | Approves and stakes Kernel's factory, which ERC-7562 requires             |
+
+`l1.aa.bundler` and `l1.aa.paymaster` are typed from these options: present with the defaults, `undefined` with
+`bundler: "none"` or `paymaster: false`. No `!` is needed.
 
 The full list is in [`AaOptions`](../../../reference/modules/aa.md#aaoptions) and
 [`DevBundler.Options`](../../../reference/effect/DevBundler.md#options). The `sendUserOperation` options are in

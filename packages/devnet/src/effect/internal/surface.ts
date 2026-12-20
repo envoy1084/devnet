@@ -1,3 +1,4 @@
+import type * as DateTime from "effect/DateTime"
 import type * as Effect from "effect/Effect"
 import type * as Scope from "effect/Scope"
 import type * as Stream from "effect/Stream"
@@ -16,7 +17,7 @@ import type { DevnetError } from "../DevnetError.ts"
 import type * as Logs from "../Logs.ts"
 import type * as Tempo from "../Tempo.ts"
 import type { DeriveOptions } from "./accounts.ts"
-import type { Span } from "./chainClock.ts"
+import type { ChainClock, Span } from "./chainClock.ts"
 import type { ChainConfig, FamilyName, OpFamily } from "./chainConfig.ts"
 import type { Devnet } from "./declaration.ts"
 import type { Manifest } from "./manifest.ts"
@@ -172,6 +173,8 @@ export type ChainHandle<D, K extends string> =
     readonly family: FamilyOf<D, K>
     readonly chain: ViemChainOf<D, K>
     readonly contracts: ContractsOf<D, K>
+    /** This chain's clock; its moves leave the other chains where they are. Counterpart: `ChainClock`. */
+    readonly clock: PromiseChainClock
   }
   & (FamilyOf<D, K> extends "tempo" ? { readonly tempo: PromiseTypes.TempoHandle } : unknown)
 
@@ -187,6 +190,8 @@ export type ChainService<D, K extends string> =
     readonly family: FamilyOf<D, K>
     readonly chain: ViemChainOf<D, K>
     readonly contracts: ContractsOf<D, K>
+    /** This chain's clock; its moves leave the other chains where they are. */
+    readonly clock: ChainClock
   }
   & (FamilyOf<D, K> extends "tempo" ? { readonly tempo: Tempo.Verbs } : unknown)
 
@@ -197,7 +202,29 @@ export type PromiseChain<D, K extends string> = ChainHandle<D, K> & ChainSurface
 export type EffectChain<D, K extends string> = ChainService<D, K> & ChainSurface<D, K, "effect">
 
 /**
- * The devnet clock of a Promise handle: chain time, moved for every chain together.
+ * The clock of one chain on a Promise chain handle.
+ *
+ * @since 0.0.1
+ */
+export interface PromiseChainClock {
+  /** The chain's latest (or pending) block timestamp, in seconds. */
+  readonly now: (
+    options?: PromiseTypes.CallOptions & { readonly at?: "latest" | "pending" | undefined }
+  ) => Promise<bigint>
+  /** Mines one block on this chain at its latest timestamp plus `by` (whole seconds), and returns it. */
+  readonly advance: (
+    by: Span,
+    options?: PromiseTypes.CallOptions & { readonly mine?: boolean | undefined }
+  ) => Promise<bigint>
+  /** Mines one block on this chain at exactly `to`; rejects with `ClockBackwards` if it is past it. */
+  readonly warp: (
+    to: bigint | Date,
+    options?: PromiseTypes.CallOptions & { readonly mine?: boolean | undefined }
+  ) => Promise<void>
+}
+
+/**
+ * The devnet clock of a Promise handle: chain time, moved for every chain together, or for the one `chain` names.
  *
  * @since 0.0.1
  */
@@ -209,15 +236,24 @@ export interface PromiseClock<D> {
       readonly at?: "latest" | "pending" | undefined
     }
   ) => Promise<bigint>
-  /** Mines one block on every chain at the latest timestamp plus `by` (whole seconds), and returns it. */
+  /**
+   * Mines one block on every chain (or only `chain`) at the latest timestamp of those chains plus `by` (whole
+   * seconds), and returns it.
+   */
   readonly advance: (
     by: Span,
-    options?: PromiseTypes.CallOptions & { readonly mine?: boolean | undefined }
+    options?: PromiseTypes.CallOptions & {
+      readonly mine?: boolean | undefined
+      readonly chain?: ChainNames<D> | undefined
+    }
   ) => Promise<bigint>
-  /** Mines one block on every chain at exactly `to`; rejects with `ClockBackwards` if a chain is past it. */
+  /** Mines one block on every chain (or only `chain`) at exactly `to`; rejects with `ClockBackwards` if one is past it. */
   readonly warp: (
     to: bigint | Date,
-    options?: PromiseTypes.CallOptions & { readonly mine?: boolean | undefined }
+    options?: PromiseTypes.CallOptions & {
+      readonly mine?: boolean | undefined
+      readonly chain?: ChainNames<D> | undefined
+    }
   ) => Promise<void>
   /** Reads every chain's latest timestamp again. */
   readonly sync: (options?: PromiseTypes.CallOptions) => Promise<void>
@@ -337,9 +373,25 @@ type MirrorsEffect<E, X> = E extends Effect.Effect<infer Y, infer Err, infer R>
   : false
   : false
 
-/** The Promise parameters are the Effect ones, or those plus a trailing `options?: CallOptions`. */
-type SameParameters<A, B extends ReadonlyArray<unknown>> = Same<A, B> extends true ? true
-  : Same<A, [...B, options?: PromiseTypes.CallOptions | undefined]>
+/** A `DateTime` parameter of an Effect verb is a `Date` in the Promise API. */
+type PromiseValue<T> = T extends DateTime.DateTime ? Date : T
+
+type PromiseParameters<B extends ReadonlyArray<unknown>> = { [I in keyof B]: PromiseValue<B[I]> }
+
+/**
+ * The Promise parameters are the Effect ones (a `DateTime` as a `Date`), or those plus a trailing
+ * `options?: CallOptions`, which may also be merged into a trailing options object.
+ */
+type SameParameters<A, B extends ReadonlyArray<unknown>> = Same<A, PromiseParameters<B>> extends true ? true
+  : Same<A, [...PromiseParameters<B>, options?: PromiseTypes.CallOptions | undefined]> extends true ? true
+  : MergedOptions<A, PromiseParameters<B>>
+
+type WithCallOptions<O> = (PromiseTypes.CallOptions & NonNullable<O>) | undefined
+
+type MergedOptions<A, B extends ReadonlyArray<unknown>> = B extends readonly [options?: infer O]
+  ? Same<A, [options?: WithCallOptions<O>]>
+  : B extends readonly [infer B0, options?: infer O] ? Same<A, [B0, options?: WithCallOptions<O>]>
+  : false
 
 type OptionsOnly<A> = A extends readonly [] ? true : Same<A, [options?: PromiseTypes.CallOptions | undefined]>
 
@@ -352,15 +404,20 @@ type Mirrored<E, P, Path extends string> = P extends (...args: infer A) => Promi
   : Differs<Path>
   : P extends (...args: ReadonlyArray<never>) => AsyncIterable<infer X>
     ? E extends Stream.Stream<infer Y, any, never> ? Same<Y, X> extends true ? never : Differs<Path> : Differs<Path>
-  : P extends (...args: ReadonlyArray<never>) => unknown ? Differs<Path>
+  : P extends (...args: infer A) => infer X
+    ? E extends (...args: infer B) => infer Y ? Same<A, B> extends true ? MemberParity<Y, X, `${Path}()`>
+      : Differs<Path>
+    : Differs<Path>
   : P extends object ? E extends object ? ParityMembers<E, P, `${Path}.`> : Differs<Path>
   : Differs<Path>
 
 /**
  * `true` when the Effect surface `E` mirrors the Promise surface `P`, recursively: identical data members, each
  * Promise verb matched by an Effect verb with the same parameters (the Promise one may add a trailing
- * `options?: CallOptions`) and success type, or, for a verb without other parameters, by an `Effect` field; a
- * Promise of an `AsyncDisposable` by a scoped effect; an `AsyncIterable` member by a `Stream`. `use` is excluded because it is generic and checked by
+ * `options?: CallOptions` or merge it into a trailing options object, and takes a `Date` for a `DateTime`) and
+ * success type, or, for a verb without other parameters, by an `Effect` field; a Promise of an `AsyncDisposable` by a
+ * scoped effect; an `AsyncIterable` member by a `Stream`; a synchronous function by one with the same parameters whose
+ * results are in parity (`chain.wallet`). `use` is excluded because it is generic and checked by
  * its own tests. Otherwise a union of `DevnetTypeError`s naming each member path that differs.
  *
  * @since 0.0.1

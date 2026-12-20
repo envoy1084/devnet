@@ -65,7 +65,7 @@ const { receipt } = await devnet.l1.aa.sendUserOperation({
   sponsor: true
 })
 
-devnet.l1.aa.bundler!.kind // => "alto"
+devnet.l1.aa.bundler.kind // => "alto"
 receipt.success // => true
 ```
 
@@ -79,7 +79,7 @@ bundle, so an account's operations on several nonce keys take a bundle each.
 
 With Alto or Rundler, a bundler client of your own, such as `createBundlerClient` on `devnet.l1.aa.bundler.url`,
 has its operation bundled when it asks for the receipt, as the dev bundler's default `immediate` mode would land
-it. To hold operations on purpose, call `devnet.l1.aa.bundler!.setBundling("manual")`: then every client's
+it. To hold operations on purpose, call `devnet.l1.aa.bundler.setBundling("manual")`: then every client's
 operations wait for `flush()` until the devnet reverts. devnet's own clients always wait for `flush()` or
 `bundleOnReceipt`.
 

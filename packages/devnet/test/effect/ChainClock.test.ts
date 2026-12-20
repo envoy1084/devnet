@@ -72,6 +72,37 @@ describe("ChainClock", () => {
           assert.strictEqual(yield* ChainClock.now(Local, { chain: "l2" }), target)
         }).pipe(Snapshot.isolated(Local)))
 
+      it.effect("mine spaces blocks by interval on every chain, then the declared interval applies again", () =>
+        Effect.gen(function*() {
+          const [l1, l2] = yield* Effect.all([Devnet.chain(Local, "l1"), Devnet.chain(Local, "l2")])
+          const moved = Effect.fnUntraced(function*(chain: Chain.Handle, mine: Effect.Effect<void, unknown>) {
+            const before = yield* latest(chain)
+            yield* mine
+            return (yield* latest(chain)).timestamp - before.timestamp
+          })
+
+          assert.strictEqual(yield* moved(l1, l1.mine({ blocks: 2, interval: 120 })), BigInt(240))
+          assert.strictEqual(yield* moved(l2, l2.mine({ blocks: 2, interval: 120 })), BigInt(240))
+          assert.strictEqual(yield* moved(l1, l1.mine()), BigInt(12))
+          assert.strictEqual(yield* moved(l2, l2.mine({ blocks: 2 })), BigInt(4))
+        }).pipe(Snapshot.isolated(Local)))
+
+      it.effect("advance and warp with chain, or on a chain's clock, move that chain only", () =>
+        Effect.gen(function*() {
+          const [l1, l2] = yield* Effect.all([Devnet.chain(Local, "l1"), Devnet.chain(Local, "l2")])
+          const start = yield* Effect.all([latest(l1), latest(l2)])
+          const ahead = yield* ChainClock.advance(Local, "1 hour", { chain: "l2" })
+          const unmoved = yield* latest(l1)
+          yield* l1.clock.warp(ahead + BigInt(60))
+          const later = yield* l2.clock.advance("1 minute")
+
+          assert.strictEqual(ahead, start[1].timestamp + BigInt(3600))
+          assert.strictEqual(unmoved.timestamp, start[0].timestamp)
+          assert.strictEqual(yield* l1.clock.now(), ahead + BigInt(60))
+          assert.strictEqual(later, ahead + BigInt(60))
+          assert.strictEqual(yield* ChainClock.now(Local, { chain: "l2" }), later)
+        }).pipe(Snapshot.isolated(Local)))
+
       it.effect("applies both concurrent advances to every chain", () =>
         Effect.gen(function*() {
           const start = yield* ChainClock.now(Local)

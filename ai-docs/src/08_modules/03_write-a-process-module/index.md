@@ -127,6 +127,43 @@ Readiness races the process's exit and a timeout, so a program that crashes on s
 output lines. See [`Sidecar.Spec`](../../../reference/effect/Sidecar.md#spec) for the rest, and
 `Sidecar.restartable` for a process that must be restarted in place.
 
+## Serve HTTP in this process
+
+A module whose server is a few handlers, such as a gateway or a mock API, needs no program of its own.
+[`Module.serve`](../../../reference/effect/Module.md#serve) serves an Effect HTTP app until `start`'s scope closes,
+so it stops with the devnet, and returns its URL:
+
+```ts
+import { Module } from "devnet/effect"
+import { Effect } from "effect"
+import { HttpServerRequest, HttpServerResponse } from "effect/http"
+
+interface Echo extends Module.Contribution {
+  readonly effect: { readonly echo: { readonly url: string } }
+  readonly promise: { readonly echo: { readonly url: string } }
+}
+
+export const echo = Module.define<Echo>()({
+  name: "echo",
+  start: () =>
+    Effect.gen(function*() {
+      const url = yield* Module.serve(Effect.gen(function*() {
+        const request = yield* HttpServerRequest.HttpServerRequest
+        return HttpServerResponse.text(request.url)
+      }))
+      return { chain: () => ({ echo: { url } }), promise: () => ({ echo: { url } }), manifest: () => ({ url }) }
+    }),
+  attach: (_context, _options, entries) =>
+    Effect.succeed({
+      chain: (chain) => ({ echo: { url: String(entries[chain]?.["url"]) } }),
+      promise: (chain) => ({ echo: { url: String(entries[chain]?.["url"]) } })
+    })
+})
+```
+
+It listens on `127.0.0.1` and a free port unless `host` and `port` say otherwise; a port in use fails with
+`PortUnavailable`.
+
 ## Enable it and use it
 
 A process module is enabled like any module, with its options and its chains:

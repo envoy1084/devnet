@@ -18,7 +18,7 @@ describe("canonical", () => {
     expect(devnet.op.canonical.permit2.read.DOMAIN_SEPARATOR()).type.toBe<Promise<`0x${string}`>>()
     expect(devnet.l1.canonical.safeSingletonFactory).type.toBe<Address>()
     expect(devnet.l1.canonical.installed.weth).type.toBe<"installed" | "existing">()
-    expect<keyof Handle["l1"]["contracts"]>().type.toBe<"multicall3" | "permit2" | "weth">()
+    expect<keyof Handle["l1"]["contracts"]>().type.toBe<"multicall3" | "permit2" | "weth" | "universalSigValidator">()
     expect<Handle["bare"]>().type.not.toHaveProperty("canonical")
   })
 

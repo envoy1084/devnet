@@ -162,6 +162,8 @@ describe("Anvil.toArgs", () => {
       "ethereum:bpo2",
       "--timestamp",
       "1767225600",
+      "--slots-in-an-epoch",
+      "0",
       "--transaction-coalescing-window",
       "20",
       "--block-base-fee-per-gas",
@@ -187,7 +189,8 @@ describe("Anvil.toArgs", () => {
         server: { port: 8545, host: "::1", threads: 0, noRequestSizeLimit: false, configOut: "/tmp/a.json" },
         mining: { mode: "auto" },
         evm: { baseFee: Units.Wei(BigInt(1_000_000_000)) },
-        logging: { color: "auto" }
+        logging: { color: "auto" },
+        chain: { slotsInAnEpoch: 32 }
       }
     })
 
@@ -204,6 +207,7 @@ describe("Anvil.toArgs", () => {
     assert.notInclude(args, "--no-request-size-limit")
     assert.notInclude(args, "--transaction-coalescing-window")
     assert.includeMembers(args, ["1000000000", "auto"])
+    assert.strictEqual(args[args.indexOf("--slots-in-an-epoch") + 1], "32")
     assert.deepStrictEqual(Result.getOrThrow(build({ options: { server: { port: 8545 } } })).port, {
       _tag: "Fixed",
       port: 8545

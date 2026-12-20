@@ -200,6 +200,7 @@ type Reason =
   | BundlerResyncFailed
   | Unsupported
   | Disposed
+  | NotProvided
 ```
 
 ## Reasons
@@ -802,6 +803,31 @@ class ModuleFailed extends Data.TaggedError("ModuleFailed")<{
 **Members**
 
 - `message`: Names the module, the phase and the chain.
+
+**See also**
+
+- [`DevnetError`](DevnetError.md#devneterror) for the wrapper that carries this reason
+
+### NotProvided
+
+Since 0.0.1. Stability: unstable.
+
+A devnet service was used without the layer that provides it, such as `Devnet.chain(Local, "l1")` outside
+`Devnet.layer(Local)` or `DevnetTest.layer(Local)`.
+
+```ts
+class NotProvided extends Data.TaggedError("NotProvided")<{
+  readonly service: string
+  readonly devnet: string
+  readonly declaration: string
+}> {
+  override get message(): string
+}
+```
+
+**Members**
+
+- `message`: Names the call, the devnet and the layer to provide.
 
 **See also**
 

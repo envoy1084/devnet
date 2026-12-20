@@ -139,7 +139,7 @@ instead.
 
 | Member                        | What it does                                                                                |
 | ----------------------------- | ------------------------------------------------------------------------------------------- |
-| `deploy`                      | Deploys by CREATE2 (`salt: "none"` deploys by CREATE from `accounts.deployer`)              |
+| `deploy`                      | Deploys by CREATE2 (`salt: "none"` deploys by CREATE from `account` or `accounts.deployer`) |
 | `write`, `send`               | Sends a transaction, from the module's deployer by default, and waits for the receipt       |
 | `etch`                        | Writes runtime code at a fixed address, for canonical singletons                            |
 | `at`                          | Adopts a contract that already has code, such as one on a fork                              |
@@ -190,11 +190,14 @@ export const fees = module({
 })
 ```
 
-An input is an artifact (`{ abi, bytecode }`), a file (`{ path }`) or a value (`{ value }`).
+An input is an artifact (`{ abi, bytecode }`), a file (`{ path }`), a directory (`{ directory, include }`) or a
+value (`{ value }`). A directory is hashed by the path and contents of every file its `include` globs match (all of
+its files without `include`), listed again on every run, so a new or edited file rebuilds the module.
 
 > [!WARNING]
 > **The text of `setup` does not include the functions it calls.** After editing a helper that setup calls, bump
-> `version`, or the cache keeps serving the state the old helper built.
+> `version`, or the cache keeps serving the state the old helper built. Or declare the helpers' folder as an input,
+> so no forgotten file serves a stale layer: `inputs: { src: { directory: "test/devnet", include: ["**/*.ts"] } }`.
 
 ## Make the module reusable
 
@@ -272,7 +275,18 @@ const vault = SetupModule.make({
 export class Local extends Devnet.make("local").add({ l1: Chain.ethereum() }).enable(usdc, vault) {}
 ```
 
-On the Effect handle every helper returns an effect, and a rejected Promise becomes a `DevnetError`. `setup`'s
+A helper keeps the kind of value it returns, on both handles and in a dependent's `ctx.modules`:
+
+| `expose` helper returns   | Effect handle                           | Promise handle         |
+| ------------------------- | --------------------------------------- | ---------------------- |
+| a plain value (selectors) | the value, unchanged                    | the value, unchanged   |
+| a Promise                 | an effect; a rejection is `DevnetError` | the Promise            |
+| an effect                 | the effect                              | a Promise that runs it |
+
+So a selector such as `where(tags)` returns an array everywhere. Every helper runs when it is called, which is the
+only way to tell a selector from an async helper: an effect built from a Promise helper waits for work already
+started, and running it again does not repeat it. Return an effect from a helper that must start when its effect
+runs (and on each retry). `setup`'s
 failures keep their type as the cause of `ModuleFailed`, and its requirements join the devnet layer's.
 `SetupModule.define` is the reusable form; its optional `start` runs a process next to the chains, as a [process module](../03_write-a-process-module/index.md) does.
 
@@ -286,9 +300,28 @@ failures keep their type as the cause of `ModuleFailed`, and its requirements jo
 | `expose`    | Turns the data into helpers; runs in every process, so it reads and never writes |
 | `dependsOn` | Modules whose outputs setup reads, as modules or `ref`s                          |
 | `version`   | Part of the cache key; defaults to a hash of `setup`'s text for an inline module |
-| `inputs`    | Files, values and artifacts the cache key includes                               |
+| `inputs`    | Files, directories, values and artifacts the cache key includes                  |
 
-A module enabled twice on one chain needs another name: `vault.as("vault2")`. `vault.on("app")` retargets it.
+`vault.on("app")` retargets a module. To enable one module twice, with other options or on other chains, rename the
+second with `as`:
+
+```ts
+import { defineDevnet, ethereum, opStack } from "devnet"
+import { canonical } from "devnet/modules/canonical"
+
+export const devnet = defineDevnet({
+  chains: { l1: ethereum(), base: opStack({ parent: "l1" }), op: opStack({ parent: "l1" }) },
+  modules: [
+    canonical({ chains: ["l1", "base"], include: ["multicall3", "permit2"] }),
+    canonical({ chains: ["op"], include: ["multicall3"] }).as("canonicalLite")
+  ]
+})
+```
+
+Each copy is its own module: its outputs sit under its name (`devnet.op.canonicalLite`), its cache layer is keyed by
+its name and options, and its deployer key comes from its name, so its CREATE2 addresses differ from the first's.
+A dependent names one of them in `dependsOn`; to use whichever a chain has, list both with `optional`. Two copies on
+one chain cannot export the same contract label.
 See [`devnet/promise/module`](../../../reference/promise/module.md) for the rest.
 
 ## Common errors
@@ -311,7 +344,8 @@ the project root: `out` is relative to the working directory.
 ### The owner of a deployed contract is an unknown address
 
 The constructor stored `msg.sender`, which is the CREATE2 factory. Pass the owner as a constructor argument, or
-deploy with `salt: "none"` so `ctx.accounts.deployer` is the sender.
+deploy with `salt: "none"` so `ctx.accounts.deployer` is the sender. To make another key the sender, pass it as
+`account`: `ctx.deploy({ label: "ledger", artifact: Ledger, salt: "none", account: yield* ctx.accounts.derive("owner") })`.
 
 ### A setup change does not take effect
 

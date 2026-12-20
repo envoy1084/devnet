@@ -17,6 +17,7 @@ import type { SendParameters, SendReturnType } from "../viem/actions/send.ts"
 import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simulateAt.ts"
 import type { DevnetClient } from "../viem/client.ts"
 import type { TransportHandle } from "../viem/transport.ts"
+import type { DevnetWallet, DevnetWalletOptions } from "../viem/wallet.ts"
 
 /**
  * The trailing options of every async member: `signal` aborts the call, which then rejects with `signal.reason`.
@@ -67,7 +68,7 @@ export interface ChainHandle<out Name extends string = string, out Client = Devn
     f: (client: Client, signal: AbortSignal) => PromiseLike<A>,
     options?: CallOptions
   ) => Promise<A>
-  /** Mines `blocks` blocks (1 by default), `interval` seconds apart (0 by default). */
+  /** Mines `blocks` blocks (1 by default), `interval` seconds apart (the chain's `timestampInterval` by default). */
   readonly mine: (
     params?: { readonly blocks?: number | undefined; readonly interval?: number | undefined },
     options?: CallOptions
@@ -124,6 +125,36 @@ export interface ChainHandle<out Name extends string = string, out Client = Devn
   readonly snapshot: (options?: CallOptions) => Promise<SnapshotValue>
   /** Reverts this chain to a snapshot; the snapshot stays usable, later ones are dropped. */
   readonly revert: (snapshot: SnapshotValue, options?: CallOptions) => Promise<void>
+  /**
+   * An EIP-1193 wallet for `account` on this chain that serves EIP-5792 bundles, atomically with `atomic`.
+   * Counterpart: `Chain.Handle.wallet`.
+   */
+  readonly wallet: (account: LocalAccount, options?: DevnetWalletOptions) => Wallet
+}
+
+/**
+ * A wallet of a running chain (`chain.wallet(account, options)`): `createDevnetWallet`'s provider, transport and
+ * client, and `use` to run calls on its client bound to a signal. Counterpart: `Chain.Wallet`.
+ *
+ * **Example** (Sending an atomic bundle)
+ *
+ * ```ts
+ * const wallet = devnet.l1.wallet(devnet.accounts[1]!, { atomic: true })
+ * const { id } = await wallet.client.sendCalls({ calls: [{ to: alice, value: 1n }, { to: bob, value: 2n }] })
+ * const { status } = await wallet.client.waitForCallsStatus({ id })
+ * // status === "success"
+ * ```
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Wallet extends DevnetWallet {
+  /** Runs viem calls with the wallet's client bound to the call's signal. */
+  readonly use: <A>(
+    f: (client: DevnetWallet["client"], signal: AbortSignal) => PromiseLike<A>,
+    options?: CallOptions
+  ) => Promise<A>
 }
 
 /**

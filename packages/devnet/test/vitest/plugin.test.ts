@@ -25,6 +25,13 @@ describe("devnet vite plugin", () => {
     assert.deepStrictEqual(slotLogs, [])
   })
 
+  it("loads a declaration that reads files by URL in a jsdom project", async () => {
+    const { records, tests } = await runFixture("jsdom")
+
+    assert.deepStrictEqual(tests.map((test) => test.state), ["pass"])
+    assert.deepStrictEqual(records, [{ test: "jsdom", window: "object", chainId: 4343 }])
+  })
+
   it("works from an explicit global setup with setupDevnet", async () => {
     const { records, tests } = await runFixture("explicit")
 
@@ -48,6 +55,28 @@ describe("devnet vite plugin", () => {
       assert.isDefined(logFile)
       assert.include(unhandled[0], `slot logs: ${Path.dirname(Path.join(logs, logFile!))}`)
       assert.include(Fs.readFileSync(Path.join(logs, logFile!), "utf8"), "FastifyError: logger options")
+    } finally {
+      Fs.rmSync(logs, { recursive: true, force: true })
+    }
+  })
+
+  it("names each slot still starting when startup times out, and what it waits on", async () => {
+    const logs = Fs.mkdtempSync(Path.join(Os.tmpdir(), "devnet-stall-"))
+    try {
+      const { tests, unhandled } = await runFixture("failing", {
+        maxWorkers: 2,
+        env: {
+          DEVNET_FIXTURE_CONFIG: "./stall.ts",
+          DEVNET_FIXTURE_SLOTS: "2",
+          DEVNET_FIXTURE_TIMEOUT: "1000",
+          DEVNET_FIXTURE_LOGS: logs
+        }
+      })
+
+      assert.lengthOf(tests, 0)
+      assert.include(unhandled[0], "the devnet slots did not start within 1000 ms")
+      assert.match(unhandled[0]!, /slot 1: waiting on [^\n]*module:stall/)
+      assert.match(unhandled[0]!, /slot 2: waiting on [^\n]*module:stall/)
     } finally {
       Fs.rmSync(logs, { recursive: true, force: true })
     }

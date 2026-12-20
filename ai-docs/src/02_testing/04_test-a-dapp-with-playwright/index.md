@@ -158,7 +158,7 @@ through EIP-6963, and an `injected()` connector finds `window.ethereum`.
 | `eth_requestAccounts`, `wallet_requestPermissions`                    | Connects and returns the account                                        |
 | `personal_sign`, `eth_signTypedData_v4`                               | Signs locally with the account                                          |
 | `eth_sendTransaction`                                                 | Signs and sends; the transaction is mined before the page sees the hash |
-| `wallet_sendCalls`, `wallet_getCallsStatus`, `wallet_getCapabilities` | EIP-5792, sending the calls one at a time (not atomic)                  |
+| `wallet_sendCalls`, `wallet_getCallsStatus`, `wallet_getCapabilities` | EIP-5792: one transaction per call, all or none with `atomic: true`     |
 | `wallet_switchEthereumChain`, `wallet_addEthereumChain`               | Switches between the declared chains                                    |
 | Any other method, except `eth_sign` and other `wallet_` methods       | Forwarded to the current chain                                          |
 
@@ -172,6 +172,10 @@ Failures carry EIP-1193 and JSON-RPC codes:
 | 4200 | `eth_sign`, or a `wallet_` method the wallet does not implement                                       |
 | 4900 | Emitted with `disconnect` when the test calls `wallet.disconnect()`                                   |
 | 4902 | A chain id the devnet does not declare                                                                |
+
+`atomic: true` makes EIP-5792 bundles all or none (inside an `evm_snapshot`), and `paymaster: true` reports
+ERC-7677's `paymasterService`. See [Test batched calls with a wallet](../../04_accounts/04_test-batched-calls-with-a-wallet/index.md),
+which uses the same implementation outside the browser.
 
 From the test, `wallet.switchChain("op")`, `wallet.setAccounts([other])` and `wallet.disconnect()` emit the
 provider events (`chainChanged`, `accountsChanged`, `disconnect`) in every frame. `wallet.requests` lists the

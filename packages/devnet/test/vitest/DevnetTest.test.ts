@@ -64,3 +64,24 @@ DevnetTest.layer(Local)("DevnetTest", (it) => {
       assert.include(messages[0], "eth_blockNumber")
     }))
 })
+
+DevnetTest.layer(Local, { isolate: true })("DevnetTest with isolate", (it) => {
+  it.effect("writes in one test", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Local, "l1")
+      const account = yield* DevnetTest.TestAccount
+      yield* l1.setBalance({ address: holder, value: parseEther("1") })
+
+      assert.strictEqual(
+        yield* l1.use((client) => client.getBalance({ address: account.address })),
+        parseEther("100")
+      )
+    }))
+
+  it.effect("and the next test starts clean", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Local, "l1")
+
+      assert.strictEqual(yield* l1.use((client) => client.getBalance({ address: holder })), BigInt(0))
+    }))
+})

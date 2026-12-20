@@ -13,7 +13,64 @@ import { Devnet } from "devnet/effect"
 
 Since 0.0.1. Stability: unstable.
 
-[API reference](../README.md) · [Guides](../../README.md) · [Constants](#constants) · [Constructors](#constructors) · [Errors](#errors) · [Getters](#getters) · [Guards](#guards) · [Layers](#layers) · [Models](#models) · [Namespaces](#namespaces) · [References](#references) · [Schemas](#schemas) · [Services](#services-1) · [Utils](#utils)
+[API reference](../README.md) · [Guides](../../README.md) · [Combinators](#combinators) · [Constants](#constants) · [Constructors](#constructors) · [Errors](#errors) · [Getters](#getters) · [Guards](#guards) · [Layers](#layers) · [Models](#models) · [Namespaces](#namespaces) · [References](#references) · [Schemas](#schemas) · [Services](#services-1) · [Utility types](#utility-types) · [Utils](#utils)
+
+## Combinators
+
+### withChainIds
+
+Since 0.0.1. Stability: unstable.
+
+Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options, so a
+second declaration does not repeat the module list.
+
+**When to use**
+
+Use when code under test only knows some chain ids, such as an indexer that serves chain 1 and 11155111, or a
+library whose deployments are keyed by chain id.
+
+**Details**
+
+The derived declaration has its own identifier (`id`, by default the original's with the new ids, such as
+`local@l1-1`), so its services, Vitest slots and dev accounts derived by label are its own, and its fingerprint
+differs, so setup modules cache their layers apart. Chains not named keep their ids, and the result is checked
+as a new declaration: two chains on one id throw `DeclarationError`.
+
+**Gotchas**
+
+With several chains and no `id`, the identifier's type is `` `local@${string}` ``: pass `id` when two declarations
+derived from one must have types that tell them apart.
+
+```ts
+declare function withChainIds<const ChainIds extends Readonly<Record<string, number>>, const Id extends string = never>(
+  chainIds: ChainIds,
+  options?: { readonly id?: Id | undefined } | undefined
+): <D extends Devnet.Any>(
+  self: D & (keyof ChainIds extends ChainNames<D> ? unknown : never)
+) => WithChainIds<D, ChainIds, IdentifierOf<D, ChainIds, Id>>
+declare function withChainIds<
+  D extends Devnet.Any,
+  const ChainIds extends ChainIdsOf<D>,
+  const Id extends string = never
+>(
+  self: D,
+  chainIds: OnlyChainsOf<D, ChainIds>,
+  options?: { readonly id?: Id | undefined } | undefined
+): WithChainIds<D, ChainIds, IdentifierOf<D, ChainIds, Id>>
+```
+
+**Example** (A copy on chain id 1)
+
+```ts
+import { Chain, Devnet } from "devnet/effect"
+
+const Local = Devnet.define({ id: "local", chains: { l1: Chain.ethereum() } })
+const OnMainnetId = Devnet.withChainIds(Local, { l1: 1 })
+
+OnMainnetId.identifier // => "local@l1-1"
+OnMainnetId.chains.l1.chainId // => 1
+Local.pipe(Devnet.withChainIds({ l1: 1 }, { id: "indexed" })).identifier // => "indexed"
+```
 
 ## Constants
 
@@ -59,6 +116,7 @@ declare function define<
     readonly anvil?: Declaration.DevnetOptions["anvil"]
     readonly accounts?: Declaration.DevnetOptions["accounts"]
     readonly genesisTimestamp?: Declaration.DevnetOptions["genesisTimestamp"]
+    readonly cache?: Declaration.DevnetOptions["cache"]
   }
 ): Declaration.Devnet<Id, Chains, Ms[number]>
 ```
@@ -465,6 +523,12 @@ The service is an `Effect` of the chain, so `yield*`, `Effect.map` and `Effect.f
 of names (`"l1" | "op"`) gives one service that requires each named chain, which `layer` provides; its client
 has the actions every named chain shares, so `client.extend(…)` works on it.
 
+**Gotchas**
+
+Without `layer` (or `DevnetTest.layer`) the type checker reports the missing requirement. When a harness hides
+it, yielding the service dies with a `DevnetError` whose `NotProvided` reason names the declaration and the layer
+to provide, instead of Effect's bare `Service not found`.
+
 ```ts
 declare function chain<D extends Devnet.Any, const K extends Devnet.ChainName<D>>(
   self: D,
@@ -503,6 +567,39 @@ The service of a running devnet, provided by `layer`.
 
 ```ts
 declare function tag<D extends Devnet.Any>(self: D): Context.Service<DevnetServiceId<Devnet.Identifier<D>>, Handle<D>>
+```
+
+## Utility types
+
+### DerivedIdentifier
+
+Since 0.0.1. Stability: unstable.
+
+The identifier `withChainIds` gives a derived declaration without an `id`: `local@l1-1` for `{ l1: 1 }`, and
+`` `local@${string}` `` for several chains, whose order the types do not keep.
+
+```ts
+type DerivedIdentifier<Id extends string, ChainIds> = [SingleKey<ChainIds>] extends [never] ? `${Id}@${string}`
+  : `${Id}@${SingleKey<ChainIds> & string}-${ChainIds[SingleKey<ChainIds>] & number}`
+```
+
+### WithChainIds
+
+Since 0.0.1. Stability: unstable.
+
+The declaration `withChainIds` derives: `D`'s chains with the ids of `ChainIds`, its modules, under `Id`.
+
+```ts
+type WithChainIds<D, ChainIds, Id extends string> = Declaration.Devnet<
+  Id,
+  {
+    readonly [K in keyof ChainsOf<D>]: K extends keyof ChainIds
+      ? ChainsOf<D>[K] extends ChainConfig<infer F, number, infer P> ? ChainConfig<F, ChainIds[K] & number, P>
+      : ChainsOf<D>[K]
+      : ChainsOf<D>[K]
+  },
+  ModulesOf<D>
+>
 ```
 
 ## Utils

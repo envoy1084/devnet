@@ -1,6 +1,7 @@
 /**
  * The ABIs of the canonical singletons whose bytecode devnet ships as data: Multicall3 (mds1/multicall3) and Permit2
- * (Uniswap/permit2), both MIT; written from their interfaces.
+ * (Uniswap/permit2), both MIT, written from their interfaces, and ERC-6492's UniversalSigValidator
+ * (AmbireTech/signature-validator, CC0-1.0), from its compiled source.
  *
  * @since 0.0.1
  */
@@ -1154,6 +1155,113 @@ export const permit2Abi = [
       {
         "type": "uint256",
         "name": "signatureDeadline"
+      }
+    ]
+  }
+] as const
+
+/**
+ * ERC-6492's UniversalSigValidator: validates ECDSA, ERC-1271 and counterfactual (ERC-6492-wrapped) signatures.
+ *
+ * @since 0.0.1
+ */
+export const universalSigValidatorAbi = [
+  {
+    "type": "function",
+    "name": "isValidSig",
+    "inputs": [
+      {
+        "name": "_signer",
+        "type": "address"
+      },
+      {
+        "name": "_hash",
+        "type": "bytes32"
+      },
+      {
+        "name": "_signature",
+        "type": "bytes"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "isValidSigImpl",
+    "inputs": [
+      {
+        "name": "_signer",
+        "type": "address"
+      },
+      {
+        "name": "_hash",
+        "type": "bytes32"
+      },
+      {
+        "name": "_signature",
+        "type": "bytes"
+      },
+      {
+        "name": "allowSideEffects",
+        "type": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "isValidSigWithSideEffects",
+    "inputs": [
+      {
+        "name": "_signer",
+        "type": "address"
+      },
+      {
+        "name": "_hash",
+        "type": "bytes32"
+      },
+      {
+        "name": "_signature",
+        "type": "bytes"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "error",
+    "name": "ERC1271Revert",
+    "inputs": [
+      {
+        "name": "error",
+        "type": "bytes"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ERC6492DeployFailed",
+    "inputs": [
+      {
+        "name": "error",
+        "type": "bytes"
       }
     ]
   }

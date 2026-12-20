@@ -378,18 +378,24 @@ export interface AaPaymasterPromise extends Omit<AaPaymaster, "setPolicy"> {
 }
 
 /**
- * What `aa`'s start half adds to `devnet.<chain>.aa`, next to its setup data.
+ * What `aa`'s start half adds to `devnet.<chain>.aa`, next to its setup data. `bundler` and `paymaster` follow the
+ * options: `B` is `"none"` for `bundler: "none"` and `P` is `false` for `paymaster: false`, which make them
+ * `undefined`; otherwise they are present.
  *
  * @stability unstable
  * @category models
  * @since 0.0.1
  */
-export interface AaContribution<A extends AccountId = AccountId> extends Module.Contribution {
+export interface AaContribution<
+  A extends AccountId = AccountId,
+  B extends "dev" | "none" = "dev" | "none",
+  P extends boolean = boolean
+> extends Module.Contribution {
   readonly effect: {
     /** `undefined` with `bundler: "none"`. */
-    readonly bundler: AaBundler | undefined
+    readonly bundler: B extends "none" ? undefined : AaBundler
     /** `undefined` with `paymaster: false`. */
-    readonly paymaster: AaPaymaster | undefined
+    readonly paymaster: P extends false ? undefined : AaPaymaster
     readonly accounts: AccountHelpers<A, "effect">
     /**
      * Sends a user operation and waits for its receipt: signs the EIP-7702 authorization a 7702 account still needs,
@@ -407,8 +413,8 @@ export interface AaContribution<A extends AccountId = AccountId> extends Module.
     readonly upkeep: Effect.Effect<void, DevnetError.DevnetError>
   }
   readonly promise: {
-    readonly bundler: AaBundlerPromise | undefined
-    readonly paymaster: AaPaymasterPromise | undefined
+    readonly bundler: B extends "none" ? undefined : AaBundlerPromise
+    readonly paymaster: P extends false ? undefined : AaPaymasterPromise
     readonly accounts: AccountHelpers<A, "promise">
     readonly sendUserOperation: (
       options: SendUserOperationOptions,
@@ -510,6 +516,28 @@ type Unserved<V extends EntryPointVersion, A extends AccountId> = {
   readonly [K in A]: [Extract<V, Requires[K]>] extends [never] ? K : never
 }[A]
 
+type Picked<O, K extends string> = O extends { readonly [P in K]: infer X } ? X : undefined
+
+/**
+ * Whether the options `O` given to `aa` start a bundler (`"dev"`) or not (`"none"`), so `aa.bundler` is typed
+ * present or `undefined`.
+ *
+ * @stability unstable
+ * @category utility types
+ * @since 0.0.1
+ */
+export type BundlerOf<O> = Picked<O, "bundler"> extends infer B ? B extends "none" ? "none" : "dev" : never
+
+/**
+ * Whether the options `O` given to `aa` start the mock paymaster (`true`) or not (`false`), so `aa.paymaster` is
+ * typed present or `undefined`.
+ *
+ * @stability unstable
+ * @category utility types
+ * @since 0.0.1
+ */
+export type PaymasterOf<O> = Picked<O, "paymaster"> extends infer P ? P extends false ? false : true : never
+
 /**
  * Rejects, at the declaration, an account none of the selected EntryPoint versions serves.
  *
@@ -560,10 +588,22 @@ export const aa: {
   <
     const Chains extends string,
     const V extends EntryPointVersion = EntryPointVersion,
-    const A extends AccountId = "simple" | "simple7702"
+    const A extends AccountId = "simple" | "simple7702",
+    // The whole options again, only to type `bundler` and `paymaster`: a type parameter of its own for either would
+    // lose the contextual type of a `sponsor` function inside `paymaster`.
+    const O extends Pick<AaOptions<string, V, A>, "bundler" | "paymaster"> = {}
   >(
-    options: AaOptions<Chains, V, A> & Compatible<NoInfer<V>, NoInfer<A>>
-  ): SetupModule.SetupModule<"aa", Data<V>, {}, never, Chains, never, never, AaContribution<A>>
+    options: AaOptions<Chains, V, A> & Compatible<NoInfer<V>, NoInfer<A>> & O
+  ): SetupModule.SetupModule<
+    "aa",
+    Data<V>,
+    {},
+    never,
+    Chains,
+    never,
+    never,
+    AaContribution<A, BundlerOf<O>, PaymasterOf<O>>
+  >
   readonly ref: SetupModule.Ref<"aa", Data, {}>
 } = Object.assign(
   (options: AaOptions<string, EntryPointVersion, AccountId>) => {

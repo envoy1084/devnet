@@ -275,6 +275,39 @@ devnet: the run did not pass; its slot logs are in /Users/you/app/.devnet/vitest
 
 `attachments: "always"` annotates passing tests too, and `"never"` turns reports off. See [Debug reverts and traces](../../05_contracts/05_debug-reverts-and-traces/index.md) to read traces outside tests.
 
+## Run tests in jsdom
+
+A project with `environment: "jsdom"` or `"happy-dom"` transforms modules for the browser. There, Vite and
+Vitest rewrite `new URL("./file", import.meta.url)` into a served URL (`http://localhost:3000/file`), so a
+declaration that reads its own files fails with `The URL must be of scheme file`. The plugin keeps those URLs
+file URLs in the declaration and every module it imports. The test's own modules are transformed for the browser
+as before.
+
+`setupDevnet` has no such transform. With it, or when another browser transform breaks the declaration, run the
+project in jsdom with the server transform instead:
+
+```ts
+// test/jsdomServer.ts
+import type { Environment } from "vitest/runtime"
+import { builtinEnvironments } from "vitest/runtime"
+
+export default { ...builtinEnvironments.jsdom, name: "jsdom", viteEnvironment: "ssr" } satisfies Environment
+```
+
+```ts
+// vitest.jsdom.config.ts
+import { devnet } from "devnet/vitest/plugin"
+import { defineConfig } from "vitest/config"
+
+export default defineConfig({
+  plugins: [devnet({ config: "./test/devnet.ts" })],
+  test: { environment: "./test/jsdomServer.ts" }
+})
+```
+
+Every module of the project then gets the server transform, the test's own too, so `new URL(…, import.meta.url)`
+stays a file URL everywhere.
+
 ## Use watch mode
 
 `vitest` without `run` keeps the slots between reruns. A rerun reverts every slot to its baseline instead of
@@ -339,8 +372,11 @@ all of them.
 | `attachments`    | `"on-failure"`   | `"always"` or `"never"`                                           |
 | `reuse`          | `true`           | In watch mode, revert slots on a rerun instead of restarting them |
 | `logsDir`        | `.devnet/vitest` | Where slot logs and failure reports go                            |
-| `startupTimeout` | `60000`          | Milliseconds all slots may take to start                          |
+| `startupTimeout` | see below        | Milliseconds all slots may take to start                          |
 | `attach`         | none             | The manifest of a running devnet; no slot starts                  |
+
+`startupTimeout` is 60 000 ms plus 15 000 ms for each slot after the first by default, since those slots start
+together and compete for the machine. Set it to fix the limit.
 
 `devnetTest(config, options)` takes `isolation` and `attachments`, which override the plugin's, and `fund`. See
 [`DevnetTestOptions`](../../../reference/vitest.md#devnettestoptions).
@@ -370,6 +406,33 @@ devnet: the global setup could not start 2 slot(s): module "aa" failed during st
     FastifyError: logger options only accepts a configuration object.
   slot logs: .devnet/vitest/<session>/0
 ```
+
+When the start took longer than `startupTimeout`, the message names each slot still starting and the startup
+steps it waits on: a chain (`chain:l1`), its setup modules (`setup:l1`) or a process module (`module:aa`). Slots
+after the first wait for it, so the module cache it writes serves them:
+
+```text
+devnet: the global setup could not start 4 slot(s): the devnet slots did not start within 105000 ms
+  slot 1: waiting on setup:l1
+  slot 2: not begun, waits for slot 1
+  slot 3: not begun, waits for slot 1
+  slot 4: not begun, waits for slot 1
+  slot logs: .devnet/vitest/<session>/0
+```
+
+A machine under load starts slots more slowly. Lower `slots`, or raise `startupTimeout`.
+
+### `The URL must be of scheme file` in a jsdom project
+
+A module that the declaration imports reads a file by `new URL("…", import.meta.url)`, and the browser transform
+rewrote that URL. Use the plugin, which keeps those URLs, or the server transform from
+[Run tests in jsdom](#run-tests-in-jsdom).
+
+### Console output of passing tests is missing
+
+Vitest hides it, not the plugin. When Vitest runs under a coding agent (it checks variables such as `CLAUDECODE`,
+`CODEX_SANDBOX` or `AI_AGENT`), it picks its `minimal` reporter, which prints the logs of failing tests only.
+Pass `--silent=false` or `--reporter=default`, or set `test: { silent: false }` in the config.
 
 ### `FixtureParseError`
 

@@ -158,7 +158,7 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
         Effect.gen(function*() {
           const value = `0x${"ab".repeat(32)}` as Hex
           yield* use(client, (c) => c.devnet.setNextBlockPrevRandao({ value }))
-          yield* Verbs.mine(client)
+          yield* Verbs.mine(client, {}, 12)
           const block = yield* use(client, (c) => c.getBlock())
 
           assert.strictEqual(block.mixHash, value)
@@ -215,7 +215,7 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
     it.effect("reorg replaces the last block with one holding the given transaction", () =>
       isolated(({ client, other }) =>
         Effect.gen(function*() {
-          yield* Verbs.mine(client)
+          yield* Verbs.mine(client, {}, 12)
           const before = yield* use(client, (c) => c.getBlock())
           yield* use(client, (c) =>
             c.devnet.reorg({
@@ -236,7 +236,7 @@ layer(TestChain.layer, { excludeTestServices: true })((it) => {
     it.effect("rollback removes the last block", () =>
       isolated(({ client }) =>
         Effect.gen(function*() {
-          yield* Verbs.mine(client, { blocks: 2 })
+          yield* Verbs.mine(client, { blocks: 2 }, 12)
           const before = yield* use(client, (c) => c.getBlockNumber())
           yield* use(client, (c) => c.devnet.rollback())
           const after = yield* use(client, (c) => c.getBlockNumber())

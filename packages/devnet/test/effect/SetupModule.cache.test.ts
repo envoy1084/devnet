@@ -15,6 +15,7 @@ import * as SetupModule from "devnet/effect/SetupModule"
 import * as Source from "devnet/effect/Source"
 
 import { anvilServices, startAnvil } from "../anvil.test-utils.ts"
+import { eventsAbi, eventsBytecode } from "../fixtures/contracts/events.ts"
 import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
 
 /** Setup runs per module, counted across devnets. */
@@ -144,6 +145,73 @@ describe("SetupModule cache", () => {
       assert.deepStrictEqual(runsOf("token:a", "reader", "last"), [before[0]!, before[1]! + 1, before[2]! + 1])
     })).pipe(Effect.provide(anvilServices)))
 
+  it.live("rebuilds a module whose directory input gains or changes an included file", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const { cache, fs, input } = yield* scratch
+      const path = yield* Path.Path
+      const source = path.join(path.dirname(input), "src")
+      yield* fs.makeDirectory(path.join(source, "nested"), { recursive: true })
+      yield* fs.writeFileString(path.join(source, "module.ts"), "one")
+      const sourced = module({
+        name: "sourced",
+        version: "1",
+        chains: ["l1"],
+        inputs: { src: { directory: source, include: ["**/*.ts"] } },
+        setup: async () => ({ value: count("sourced") })
+      })
+      const devnet = Devnet.make("cache-directory").add({ l1: Chain.ethereum() }).enable(sourced)
+      const build = withDevnet(devnet, cache, () => Effect.void)
+      yield* build
+      const before = runsOf("sourced")[0]!
+
+      yield* build
+      yield* fs.writeFileString(path.join(source, "notes.md"), "not included")
+      yield* build
+      const unchanged = runsOf("sourced")[0]!
+      yield* fs.writeFileString(path.join(source, "nested", "helper.ts"), "added")
+      yield* build
+      const added = runsOf("sourced")[0]!
+      yield* fs.writeFileString(path.join(source, "nested", "helper.ts"), "edited")
+      yield* build
+
+      assert.deepStrictEqual([unchanged, added, runsOf("sourced")[0]!], [before, before + 1, before + 2])
+    })).pipe(Effect.provide(anvilServices)))
+
+  it.live("keeps the setup's blocks and logs in a full cache", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const { cache } = yield* scratch
+      const emitter = module({
+        name: "emitter",
+        version: "1",
+        chains: ["l1"],
+        setup: async (ctx) => {
+          count("emitter")
+          const events = await ctx.deploy({ label: "events", abi: eventsAbi, bytecode: eventsBytecode })
+          await ctx.write(events, "emitAll", [])
+          await ctx.write(events, "emitAll", [])
+          return { events }
+        }
+      })
+      const devnet = Devnet.make("cache-history", { cache: { kind: "full" } })
+        .add({ l1: Chain.ethereum() })
+        .enable(emitter)
+      const logsOf = Effect.fnUntraced(function*(context: Context.Context<never>) {
+        const l1 = yield* Effect.orDie(
+          Effect.provideContext(Effect.service(Devnet.chain(devnet, "l1")), context as never)
+        ) as Effect.Effect<Chain.Handle>
+        return yield* l1.use((client) => client.getLogs({ fromBlock: BigInt(0), toBlock: "latest" }))
+      })
+      const built = yield* withDevnet(devnet, cache, logsOf)
+      const before = runsOf("emitter")[0]!
+
+      const loaded = yield* withDevnet(devnet, cache, logsOf)
+
+      assert.strictEqual(runsOf("emitter")[0], before)
+      // Two `emitAll` calls, four events each.
+      assert.strictEqual(loaded.length, 8)
+      assert.deepStrictEqual(loaded, built)
+    })).pipe(Effect.provide(anvilServices)))
+
   it.live("rebuilds an inline module whose setup text changes", () =>
     Effect.scoped(Effect.gen(function*() {
       const { cache } = yield* scratch
@@ -156,6 +224,33 @@ describe("SetupModule cache", () => {
       yield* withDevnet(withInline(edited), cache, () => Effect.void)
 
       assert.deepStrictEqual(runsOf("inline:1", "inline:2"), [1, 1])
+    })).pipe(Effect.provide(anvilServices)))
+
+  it.live("reruns only the last module when its layer's state no longer matches its manifest", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const { cache, fs, input } = yield* scratch
+      const devnet = declare("cache-corrupt", input)
+      const first = yield* withDevnet(devnet, cache, headOf(devnet))
+      const manifests = (yield* fs.readDirectory(cache, { recursive: true })).filter((entry) =>
+        entry.endsWith("layer.state.manifest.json")
+      )
+      const layers = yield* Effect.forEach(
+        manifests,
+        (entry) =>
+          Effect.map(fs.readFileString(`${cache}/${entry}`), (text) => ({
+            entry,
+            module: (JSON.parse(text) as { readonly modules: { readonly layer: { readonly module: string } } }).modules
+              .layer.module
+          }))
+      )
+      const last = layers.find((layer) => layer.module === "last")!.entry
+      yield* fs.writeFileString(`${cache}/${last.replace(/manifest\.json$/, "json.gz")}`, "not gzip")
+      const before = runsOf("token:a", "reader", "last")
+
+      const second = yield* withDevnet(devnet, cache, headOf(devnet))
+
+      assert.deepStrictEqual(runsOf("token:a", "reader", "last"), [before[0]!, before[1]!, before[2]! + 1])
+      assert.deepStrictEqual(second, first)
     })).pipe(Effect.provide(anvilServices)))
 
   it.live("fails in frozen mode when a layer is missing or stale", () =>

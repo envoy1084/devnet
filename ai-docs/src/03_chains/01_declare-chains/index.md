@@ -133,6 +133,29 @@ export default defineDevnet({
 Explicit ids are taken first, and fresh chains skip them. Two chains with the same explicit id throw a
 `DeclarationError` when the devnet is declared. A fork keeps its upstream chain's id: see [Fork a live chain](../02_fork-a-live-chain/index.md).
 
+### Run a declaration on other chain ids
+
+[`withChainIds`](../../../reference/devnet.md#withchainids) derives a declaration with the same chains and
+modules, some on other ids. Use it when one suite needs real ids, such as an indexer that only serves chain 1:
+
+```ts
+// devnet.indexed.ts
+import { defineDevnet, ethereum, withChainIds } from "devnet"
+import { tokens } from "devnet/modules/tokens"
+
+export const Local = defineDevnet({
+  id: "local",
+  chains: { l1: ethereum() },
+  modules: [tokens({ chains: ["l1"], tokens: { USDC: { decimals: 6 } } })]
+})
+
+export const Indexed = withChainIds(Local, { l1: 1 }, { id: "indexed" })
+```
+
+The derived declaration has its own identifier, so it runs in its own Vitest slots and caches its setup modules'
+layers apart from the original. Without `id`, the identifier is the original's with the new ids, such as
+`local@l1-1`. The other chains keep their ids.
+
 ## Choose a hardfork
 
 Every chain runs an explicit hardfork, because anvil's own default changes between releases. The default is
@@ -232,6 +255,9 @@ devnet starts anvil with these defaults so runs are deterministic. Each one can 
   Under heavy load a burst can span two blocks. A test that checks exact block contents uses `{ mode: "manual" }`.
 - `chain`: genesis at 2026-01-01T00:00:00Z, then a fixed number of seconds per block (the table in "Pick a family").
   `timestampInterval` on the chain changes it. See [Move chain time](../07_move-chain-time/index.md).
+  `slotsInAnEpoch` is 0, so the `safe` and `finalized` tags name the latest block. anvil's own 32 puts them 32 and 64
+  blocks back, which a chain loaded from a state no longer holds: the tags return `null` and indexers waiting for
+  them stall. Set `anvil: { chain: { slotsInAnEpoch: 32 } }` for anvil's depth.
 - `evm`: a base fee of zero on every family except Tempo.
 - `logging`: no colour.
 

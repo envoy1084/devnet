@@ -33,7 +33,7 @@ const { receipt } = await devnet.l1.aa.sendUserOperation({
   sponsor: true
 })
 
-receipt.paymaster === devnet.l1.aa.paymaster!.addresses["0.9"] // => true
+receipt.paymaster === devnet.l1.aa.paymaster.addresses["0.9"] // => true
 await devnet.l1.client.getBalance({ address: account.address }) // => 0n
 ```
 
@@ -144,7 +144,7 @@ await using devnet = await createDevnet(Local)
 
 {
   await using _isolation = await devnet.isolate()
-  await devnet.l1.aa.paymaster!.setPolicy({ id: "devnet", sponsor: "never" })
+  await devnet.l1.aa.paymaster.setPolicy({ id: "devnet", sponsor: "never" })
   // sponsor: true is declined here: paymaster: policy "devnet" declined
 }
 // the declared policy is back: sponsor: true is sponsored again
@@ -197,7 +197,7 @@ await using devnet = await createDevnet(TokenPaid)
 
 const owner = await devnet.accounts.derive("token: owner", { fund: false })
 const account = await devnet.l1.aa.accounts.simple({ owner })
-const paymaster = devnet.l1.aa.paymaster!.addresses["0.9"]!
+const paymaster = devnet.l1.aa.paymaster.addresses["0.9"]!
 const amount = devnet.l1.tokens.units("USDC", "100")
 
 await devnet.l1.tokens.fund(account.address, { USDC: amount })

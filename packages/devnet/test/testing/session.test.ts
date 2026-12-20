@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
+import { module } from "devnet"
 import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
+import * as SetupModule from "devnet/effect/SetupModule"
 import { callControl } from "devnet/internal/testing/control"
 import { decodeDescriptor, pickSlot } from "devnet/internal/testing/descriptor"
 import { startSession } from "devnet/internal/testing/session"
@@ -10,10 +12,22 @@ import * as Result from "effect/Result"
 import { parseEther } from "viem"
 
 import { anvilServices } from "../anvil.test-utils.ts"
+import { tokenAbi, tokenBytecode } from "../fixtures/contracts/token.ts"
 
 const holder = "0x00000000000000000000000000000000000016c2"
 
 class Local extends Devnet.make("session").add({ l1: Chain.ethereum() }) {}
+let setups = 0
+const token = module({
+  name: "token",
+  version: "1",
+  chains: ["l1"],
+  setup: async (ctx) => {
+    setups++
+    return { token: await ctx.deploy({ label: "token", abi: tokenAbi, bytecode: tokenBytecode }) }
+  }
+})
+class WithSetup extends Devnet.make("session-setup").add({ l1: Chain.ethereum() }).enable(token) {}
 class Changed extends Devnet.make("session").add({ l1: Chain.ethereum({ chainId: 4242 }) }) {}
 
 const withSession = <A, E, R>(
@@ -21,7 +35,7 @@ const withSession = <A, E, R>(
 ) =>
   Effect.scoped(Effect.gen(function*() {
     const logsDir = yield* FileSystem.FileSystem.use((fs) => fs.makeTempDirectoryScoped())
-    return yield* f(yield* startSession(Local, { slots: 2, logsDir }))
+    return yield* f(yield* startSession(Local, { slots: 2, logsDir, startupTimeout: 60_000 }))
   })).pipe(Effect.provide(anvilServices))
 
 const balanceOn = (url: string) =>
@@ -81,6 +95,26 @@ describe("test sessions", () => {
         assert.include(released, "no snapshot")
       })
     ))
+
+  it.live("runs setup once on an empty cache, and every slot starts from the layer the first one wrote", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const logsDir = yield* fs.makeTempDirectoryScoped()
+      const cache = yield* fs.makeTempDirectoryScoped()
+      const before = setups
+      const session = yield* startSession(WithSetup, { slots: 3, logsDir, startupTimeout: 60_000 }).pipe(
+        Effect.provideService(SetupModule.CacheDirectory, cache),
+        Effect.provideService(SetupModule.CacheMode, "use")
+      )
+      const tokens = session.descriptor().slots.map((slot) =>
+        (slot.manifest.chains.l1!.modules.token!.setup as { readonly data: unknown }).data
+      )
+
+      assert.strictEqual(setups - before, 1)
+      assert.lengthOf(tokens, 3)
+      assert.deepStrictEqual(tokens[1], tokens[0])
+      assert.deepStrictEqual(tokens[2], tokens[0])
+    })).pipe(Effect.provide(anvilServices)))
 
   it.live("rebuilds for a changed declaration, and stops every node with its scope", () =>
     Effect.gen(function*() {

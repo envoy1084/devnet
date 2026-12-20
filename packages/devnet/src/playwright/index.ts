@@ -169,6 +169,13 @@ export interface DevnetTestOptions<Chain extends string> {
       } | undefined
       /** Whether the dApp starts connected, like a returning user: `false` by default. */
       readonly connected?: boolean | undefined
+      /**
+       * Whether EIP-5792 bundles are atomic (all calls or none, through an `evm_snapshot`) and
+       * `wallet_getCapabilities` says so: `false` by default.
+       */
+      readonly atomic?: boolean | undefined
+      /** Whether the wallet reports and accepts ERC-7677's `paymasterService`; the account still pays. */
+      readonly paymaster?: boolean | undefined
     }
     | undefined
   /** `"chain"` (default) keeps the browser clock in step with chain time; `"none"` leaves it alone. */

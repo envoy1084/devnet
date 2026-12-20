@@ -136,12 +136,13 @@ export const make = Effect.fnUntraced(function*(params: {
       const initCode = encodeDeployData({ abi: abi as Abi, bytecode, args: (deployParams.args ?? []) as never })
       let address: Address
       if (deployParams.salt === "none") {
+        const account = deployParams.account ?? deployer
         address = yield* serialized(
-          deployer.address,
+          account.address,
           Effect.gen(function*() {
-            const nonce = yield* handle.use((client) => client.getTransactionCount({ address: deployer.address }))
-            const expected = getContractAddress({ from: deployer.address, nonce: BigInt(nonce) })
-            yield* handle.send({ data: initCode, value: deployParams.value, account: deployer })
+            const nonce = yield* handle.use((client) => client.getTransactionCount({ address: account.address }))
+            const expected = getContractAddress({ from: account.address, nonce: BigInt(nonce) })
+            yield* handle.send({ data: initCode, value: deployParams.value, account })
             return expected
           })
         )

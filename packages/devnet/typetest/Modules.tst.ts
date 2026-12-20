@@ -15,6 +15,7 @@ import type {
   ModuleChainsOf,
   NameOf,
   OutputsOf,
+  Promisify,
   SetupErrorOf,
   SetupRequirementsOf
 } from "devnet/effect/internal/moduleTypes"
@@ -167,6 +168,12 @@ describe("module outputs", () => {
       (from: Account, amount: bigint) => Effect.Effect<Hex, DevnetError>
     >()
     expect<EffectChain<typeof config, "app">["app"]["fee"]>().type.toBe<30n>()
+  })
+
+  it("Effectify and Promisify keep helpers that return plain values", () => {
+    type Api = { readonly where: <T extends string>(tag: T) => ReadonlyArray<T> }
+    expect<Effectify<Api>["where"]>().type.toBe<Api["where"]>()
+    expect<Promisify<Api>["where"]>().type.toBe<Api["where"]>()
   })
 
   it("Effectify erases generic helpers", () => {

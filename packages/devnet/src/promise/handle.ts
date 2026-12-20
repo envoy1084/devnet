@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect"
 import type * as Chain from "../effect/Chain.ts"
 import type * as Devnet from "../effect/Devnet.ts"
 import { derive, type DeriveOptions } from "../effect/internal/accounts.ts"
-import type { Span } from "../effect/internal/chainClock.ts"
+import type { DevnetClock, Span } from "../effect/internal/chainClock.ts"
 import { promiseSurface } from "../effect/internal/setupPipeline.ts"
 import type { SnapshotValue } from "../effect/internal/snapshotStore.ts"
 import { modulesOf } from "../effect/internal/startup.ts"
@@ -85,15 +85,9 @@ const DevnetProto = {
       now: (
         options?: CallOptions & { readonly chain?: string | undefined; readonly at?: "latest" | "pending" | undefined }
       ) => run(state, "clock.now", clock.now(options), options),
-      advance: (by: Span, options?: CallOptions & { readonly mine?: boolean | undefined }) =>
-        run(state, "clock.advance", clock.advance(by, options), options),
-      warp: (to: bigint | Date, options?: CallOptions & { readonly mine?: boolean | undefined }) =>
-        run(
-          state,
-          "clock.warp",
-          clock.warp(typeof to === "bigint" ? to : BigInt(Math.floor(to.getTime() / 1000)), options),
-          options
-        ),
+      advance: (by: Span, options?: MoveOptions) => run(state, "clock.advance", clock.advance(by, options), options),
+      warp: (to: bigint | Date, options?: MoveOptions) =>
+        run(state, "clock.warp", clock.warp(seconds(to), options), options),
       sync: (options?: CallOptions) => run(state, "clock.sync", clock.sync, options)
     }
   },
@@ -108,13 +102,19 @@ const DevnetProto = {
   }
 }
 
+type MoveOptions = CallOptions & { readonly mine?: boolean | undefined; readonly chain?: string | undefined }
+
+const seconds = (to: bigint | Date) => (typeof to === "bigint" ? to : BigInt(Math.floor(to.getTime() / 1000)))
+
 const chainHandle = (
   state: FacadeState,
   chain: Chain.Handle,
+  clock: DevnetClock,
   fields: Readonly<Record<string, unknown>>,
   contracts: Readonly<Record<string, unknown>>
 ) => {
   const method = (name: string) => `${chain.name}.${name}`
+  const moves = { chain: chain.name }
   const facade: ChainHandle & Record<PropertyKey, unknown> = {
     [ChainHandleTypeId]: ChainHandleTypeId,
     name: chain.name,
@@ -130,6 +130,14 @@ const chainHandle = (
     wsUrl: chain.wsUrl,
     accounts: chain.accounts,
     contracts,
+    clock: {
+      now: (options?: CallOptions & { readonly at?: "latest" | "pending" | undefined }) =>
+        run(state, method("clock.now"), clock.now({ ...moves, at: options?.at }), options),
+      advance: (by: Span, options?: MoveOptions) =>
+        run(state, method("clock.advance"), clock.advance(by, { ...moves, mine: options?.mine }), options),
+      warp: (to: bigint | Date, options?: MoveOptions) =>
+        run(state, method("clock.warp"), clock.warp(seconds(to), { ...moves, mine: options?.mine }), options)
+    },
     logs: (options) => iterate(state, chain.logs, options),
     status: (options) => run(state, method("status"), chain.status, options),
     restart: (options) => run(state, method("restart"), chain.restart, options),
@@ -146,7 +154,16 @@ const chainHandle = (
     deploy: (parameters, options) => run(state, method("deploy"), chain.deploy(parameters), options),
     label: (parameters, options) => run(state, method("label"), chain.label(parameters), options),
     snapshot: (options) => run(state, method("snapshot"), chain.snapshot, options),
-    revert: (snapshot, options) => run(state, method("revert"), chain.revert(snapshot), options)
+    revert: (snapshot, options) => run(state, method("revert"), chain.revert(snapshot), options),
+    wallet: (account, walletOptions) => {
+      const wallet = chain.wallet(account, walletOptions)
+      // The Effect wallet is fresh, so its `use` is replaced in place, keeping the `requests` getter.
+      const { use } = wallet
+      return Object.assign(wallet, {
+        use: <A>(f: Parameters<typeof use<A>>[0], options?: CallOptions) =>
+          run(state, method("wallet.use"), use(f), options)
+      })
+    }
   }
   if (chain.family === "tempo") facade.tempo = tempoHandle(state, chain)
   for (const [key, value] of Object.entries(fields)) {
@@ -194,7 +211,7 @@ export const makeDevnetHandle = <D extends Devnet.Devnet.Any>(
       if (!module.chains.includes(name) || module._tag === "SetupModule") continue
       Object.assign(fields, instances.get(module.name)?.promise?.(name, runner(module.name) as never) ?? {})
     }
-    chains[name] = chainHandle(state, chain, fields, contracts.get(name) ?? {})
+    chains[name] = chainHandle(state, chain, members.clock, fields, contracts.get(name) ?? {})
   }
   // `derive` is not enumerable, so the array still reads as the dev accounts.
   const accounts = Object.defineProperty([...members.accounts], "derive", {

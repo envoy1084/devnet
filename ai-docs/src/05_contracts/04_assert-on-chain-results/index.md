@@ -261,7 +261,7 @@ await userOpSucceeded(client, sent)
 await userOpSponsored(client, sent)
 await userOpEmitted(client, sent, usdc, "Transfer", { to: account.address })
 
-const bundler = devnet.l1.aa.bundler!
+const bundler = devnet.l1.aa.bundler
 // viem types every field of a prepared operation as optional; it is complete at run time.
 const prepared = await bundler.client({ account, sponsor: true }).prepareUserOperation({
   calls: [mint]

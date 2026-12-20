@@ -6,6 +6,7 @@
  */
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import * as Effect from "effect/Effect"
+import type { ServeError } from "effect/http/HttpServerError"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import type * as Scope from "effect/Scope"
@@ -16,14 +17,10 @@ import * as Http from "node:http"
  *
  * @internal
  */
-export const listen = Effect.fnUntraced(function*<E>(
-  app: Effect.Effect<
-    HttpServerResponse.HttpServerResponse,
-    E,
-    HttpServerRequest.HttpServerRequest | Scope.Scope
-  >,
+export const listen = Effect.fnUntraced(function*<E, R>(
+  app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
   options: { readonly port: number; readonly host: string }
-) {
+): Effect.fn.Return<string, ServeError, Exclude<R, HttpServerRequest.HttpServerRequest> | Scope.Scope> {
   const server = yield* NodeHttpServer.make(() => Http.createServer(), { port: options.port, host: options.host })
   yield* server.serve(app)
   return `http://${options.host}:${(server.address as { readonly port: number }).port}`

@@ -5,7 +5,9 @@
  * During setup, `capture` forks the source at a pinned block, runs each sample under geth's `prestateTracer`, copies
  * the accounts and slots the samples touched (code, storage, nonces; balances on request), runs `install`, then
  * checks the copy: each listed contract has the source's code, and each sample call gives the same result as on the
- * source. The fork stops when setup ends; the result is cached with the chain's state, so later runs never fork.
+ * source. A read script (`reads`) adds every call it makes as a sample, and with `ccipRead` the gateway answers it
+ * gets are kept and replayed. The fork stops when setup ends; the result is cached with the chain's state, so later
+ * runs never fork.
  *
  * @stability unstable
  * @since 0.0.1
@@ -17,8 +19,18 @@ import type * as Path from "effect/Path"
 import * as Redacted from "effect/Redacted"
 import type * as Scope from "effect/Scope"
 import { createHash } from "node:crypto"
-import { type Abi, type Address, type Client, createClient, type Hash, type Hex, http, keccak256 } from "viem"
-import { getCode } from "viem/actions"
+import {
+  type Abi,
+  type Address,
+  type CcipRequestParameters,
+  type Client,
+  createClient,
+  type Hash,
+  type Hex,
+  http,
+  keccak256
+} from "viem"
+import { getBlock, getCode } from "viem/actions"
 
 import * as Anvil from "../effect/Anvil.ts"
 import type * as Backend from "../effect/Backend.ts"
@@ -33,7 +45,9 @@ import * as SetupModule from "../effect/SetupModule.ts"
 import * as Source from "../effect/Source.ts"
 import { request } from "../viem/internal/request.ts"
 import { copy } from "./internal/capture/copy.ts"
+import { ccipReadOf, type GatewayAnswer as RecordedAnswer, replay } from "./internal/capture/gateways.ts"
 import { exclude, merge, type Prestate, type TracerResult } from "./internal/capture/prestate.ts"
+import { type ReadContext as RecordingContext, record } from "./internal/capture/reads.ts"
 import { type Outcome, outcomeOf } from "./internal/capture/verify.ts"
 
 /**
@@ -80,9 +94,17 @@ export interface CaptureOptions<
 > {
   readonly fork: CaptureSource
   /** The calls (or transactions) whose prestate to copy; a function gets a client of the fork to find them. */
-  readonly samples:
+  readonly samples?:
     | ReadonlyArray<Sample>
     | ((fork: { readonly client: Client }) => ReadonlyArray<Sample> | PromiseLike<ReadonlyArray<Sample>>)
+    | undefined
+  /**
+   * A read script, run once against the fork: every `eth_call` its client (or a client built on its transport)
+   * sends becomes a sample, and the slots and code it reads directly are copied too.
+   */
+  readonly reads?: ((fork: ReadContext) => unknown) | undefined
+  /** Keep the CCIP-Read gateway answers the read script gets, and replay them on the chain's clients. */
+  readonly ccipRead?: boolean | undefined
   /** Contracts that must exist after copying, with the source's code: they become labelled outputs. */
   readonly contracts?: C | undefined
   /** Accounts, or some of their slots, to leave out of the copy. */
@@ -94,6 +116,26 @@ export interface CaptureOptions<
   /** `"samples"` (default) re-runs each call sample on the copy; `"code"` checks the contracts' code only. */
   readonly verify?: "samples" | "code" | undefined
 }
+
+/**
+ * A CCIP-Read gateway's answer a capture recorded: the contract that asked, the calldata, the URLs it named, and the
+ * response.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface GatewayAnswer extends RecordedAnswer {}
+
+/**
+ * What a read script gets: a client of the fork that records the calls it sends, its transport for a client of your
+ * own (such as an SDK's), and the `ccipRead` option that records gateway answers for that client.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface ReadContext extends RecordingContext {}
 
 /**
  * A contract a capture must leave: its address and ABI.
@@ -115,12 +157,15 @@ export interface ContractSpec {
  * @since 0.0.1
  */
 export interface CaptureReport {
-  readonly source: { readonly chainId: number; readonly blockNumber: bigint }
+  /** The source chain, the pinned block and that block's timestamp, in seconds. */
+  readonly source: { readonly chainId: number; readonly blockNumber: bigint; readonly timestamp: bigint }
   readonly accounts: number
   readonly slots: number
   readonly samples: ReadonlyArray<{ readonly label: string; readonly verified: boolean }>
   /** The code hash of each listed contract, by label. */
   readonly codeHashes: Readonly<Record<string, Hex>>
+  /** The gateway answers the read script got, with `ccipRead`. */
+  readonly gateways: ReadonlyArray<GatewayAnswer>
 }
 
 /**
@@ -180,7 +225,7 @@ const startFork = Effect.fnUntraced(function*(source: CaptureSource) {
     timestampInterval: 12,
     directory: `${directory}/fork`
   })
-  return { instance, client: createClient({ transport: http(instance.rpcUrl) }) }
+  return { instance, client: createClient({ transport: http(instance.rpcUrl, { maxResponseBodySize: false }) }) }
 })
 
 const isCall = (sample: Sample): sample is Extract<Sample, { readonly to: Address }> => "to" in sample
@@ -213,7 +258,7 @@ const pipeline = Effect.fnUntraced(function*(
   install: Effect.Effect<void, DevnetError.DevnetError>
 ) {
   const fork = yield* startFork(options.fork)
-  const samples = typeof options.samples === "function"
+  const given = typeof options.samples === "function"
     ? yield* use(
       fork.client,
       (client) =>
@@ -223,9 +268,15 @@ const pipeline = Effect.fnUntraced(function*(
           )
         )
     )
-    : options.samples
+    : options.samples ?? []
+  const reads = options.reads
+  const read = reads === undefined
+    ? { calls: [], direct: [], answers: [] }
+    : yield* use(fork.client, (client) => record(client, reads, options.ccipRead === true), "capture.reads")
+  const samples: ReadonlyArray<Sample> = [...given, ...read.calls]
 
   const prestate: Prestate = new Map()
+  for (const result of read.direct) merge(prestate, result)
   const expected = new Map<string, Outcome>()
   for (const sample of samples) {
     merge(prestate, yield* use(fork.client, (client) => traceOf(client, sample), `capture.trace ${sample.label}`))
@@ -265,12 +316,14 @@ const pipeline = Effect.fnUntraced(function*(
   }
 
   const chainId = Number(yield* use(fork.client, (client) => request<Hex>(client, "eth_chainId")))
+  const block = yield* use(fork.client, (client) => getBlock(client, { blockNumber: options.fork.blockNumber }))
   return {
-    source: { chainId, blockNumber: options.fork.blockNumber },
+    source: { chainId, blockNumber: options.fork.blockNumber, timestamp: block.timestamp },
     accounts: copied.accounts,
     slots: copied.slots,
     samples: verified,
-    codeHashes
+    codeHashes,
+    gateways: read.answers
   } satisfies CaptureReport
 }, Effect.scoped)
 
@@ -288,7 +341,8 @@ export const runCapture = (
   pipeline(options, target.client, Effect.void) as never
 
 /**
- * What `capture` leaves on a chain: each listed contract under its label, and where the state came from.
+ * What `capture` leaves on a chain: each listed contract under its label, where the state came from, and the
+ * gateway answers it replays.
  *
  * @stability unstable
  * @category models
@@ -297,10 +351,29 @@ export const runCapture = (
 export type Data<C> =
   & { readonly [L in keyof C & string]: ContractRef.ContractRef<C[L] extends ContractSpec ? C[L]["abi"] : Abi, L> }
   & {
-    readonly source: { readonly chainId: number; readonly blockNumber: bigint }
+    /** The source chain, the pinned block and its timestamp (absent from a capture an earlier devnet cached). */
+    readonly source: {
+      readonly chainId: number
+      readonly blockNumber: bigint
+      readonly timestamp?: bigint | undefined
+    }
     readonly accounts: number
     readonly slots: number
+    /** The CCIP-Read answers recorded with `ccipRead`, which the chain's clients answer themselves. */
+    readonly gateways: ReadonlyArray<GatewayAnswer>
   }
+
+/**
+ * What `capture` adds next to its data: viem's `ccipRead` option, for a client of your own that should replay the
+ * recorded gateway answers too.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Api {
+  readonly ccipRead: { readonly request: (parameters: CcipRequestParameters) => Promise<Hex> }
+}
 
 type Install = (ctx: SetupModule.Context<{}>) => Effect.Effect<void, DevnetError.DevnetError>
 
@@ -323,13 +396,20 @@ const factory = SetupModule.define()({
       const data: Record<string, unknown> = {
         source: report.source,
         accounts: report.accounts,
-        slots: report.slots
+        slots: report.slots,
+        gateways: report.gateways
       }
       for (const [label, contract] of Object.entries(capture.contracts ?? {})) {
         data[label] = yield* (ctx as SetupContext<unknown>).at({ label, abi: contract.abi, address: contract.address })
       }
       return data
-    }) as Effect.Effect<Record<string, never>, DevnetError.DevnetError, StartServices | Scope.Scope>
+    }) as Effect.Effect<Record<string, never>, DevnetError.DevnetError, StartServices | Scope.Scope>,
+  expose: (ctx, data) => {
+    // Layers cached before gateways were recorded have none.
+    const gateways = (data as { readonly gateways?: ReadonlyArray<GatewayAnswer> }).gateways ?? []
+    replay(ctx.client, gateways)
+    return { ccipRead: ccipReadOf(gateways) }
+  }
 })
 
 /**
@@ -338,15 +418,25 @@ const factory = SetupModule.define()({
  *
  * **Details**
  *
- * The cache key holds the source's block, the samples, contracts, exclusions and the text of `install` and of a
- * samples function, never the URL or headers: changing one rebuilds the capture, changing the URL does not.
+ * The cache key holds the source's block, the samples, contracts, exclusions and the text of `install`, of a
+ * samples function and of `reads`, never the URL or headers: changing one rebuilds the capture, changing the URL does
+ * not.
+ *
+ * `reads` runs a script against the fork, such as your SDK's own reads: every `eth_call` its client sends (or a client
+ * built on its `transport`) becomes a sample, labelled `read <n>`, so the copy holds every slot those calls touched.
+ * With `ccipRead: true` the gateway answers its CCIP-Read lookups get are stored with the capture: the chain's own
+ * clients (`chain.client`, `chain.use`) answer those lookups themselves, without the network, and `ccipRead` on the
+ * outputs is viem's option for a client of your own. Other lookups still go to their gateways. Gateway URLs live in
+ * the captured contracts, so no local route could serve them without the client's help.
+ *
  * `install` runs after the copy with the setup context, to add mocks, fund accounts or overlay feeds. Several
  * captures in one devnet need distinct `name`s.
  *
  * **Gotchas**
  *
  * The copy holds only what the samples read: a call the samples did not make may read a slot that is missing (zero)
- * on the copy, which `CaptureMismatch` reports for samples, not for other calls. Results that depend on time
+ * on the copy, which `CaptureMismatch` reports for samples, not for other calls. A read script's calls with a state
+ * override, or without `to`, are not samples. Results that depend on time
  * (staleness checks, TWAPs) can differ by design: use `verify: "code"` or exclude them. The fork runs anvil's
  * Ethereum rules.
  *
@@ -379,8 +469,8 @@ export const capture = <
     readonly chains: ReadonlyArray<Chains>
     readonly install?: Install | undefined
   }
-): SetupModule.SetupModule<Name, Data<C>, {}, never, Chains, never, StartServices> => {
-  const { install, name, samples } = options
+): SetupModule.SetupModule<Name, Data<C>, Api, never, Chains, never, StartServices> => {
+  const { install, name, reads, samples } = options
   const module = factory({
     ...options,
     // Secrets never reach the cache key or a log: the key sees "<redacted>".
@@ -394,7 +484,8 @@ export const capture = <
     // Functions do not survive the key's canonical form: their text does.
     sources: {
       install: install === undefined ? null : sha256(install.toString()),
-      samples: typeof samples === "function" ? sha256(samples.toString()) : null
+      samples: typeof samples === "function" ? sha256(samples.toString()) : null,
+      reads: reads === undefined ? null : sha256(reads.toString())
     }
   } as never)
   return module.as(name ?? "capture") as never

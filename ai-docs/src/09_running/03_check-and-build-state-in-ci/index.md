@@ -58,6 +58,14 @@ Commit `.devnet/cache` and ignore the files `devnet up` writes next to it:
 Old layers stay in the directory after a module changes. `devnet state build --force` deletes the cache
 directory first and builds every layer again, so the directory holds only the current ones.
 
+A config module with several declarations builds them in one run: `--export Mainnet,Sepolia` builds each export in
+order into the same directory. `--force` deletes the directory once, before the first, so every export's layers
+stay.
+
+`devnet state build --determinism` builds every layer twice, each time into a fresh temporary directory, and exits
+with code 1 when a file differs between the two builds. A layer that depends on the clock, the machine or the run
+would make its cache key lie. Run it after changing a setup module.
+
 ## Check the cache in CI
 
 `devnet state build --check` builds nothing. It exits with code 1 when a layer is missing or stale:
@@ -199,11 +207,13 @@ them, before capturing.
 | -------------------- | --------------- | ------------------------------------------------------------------------------- |
 | `devnet state build` | `--check`       | Build nothing; exit 1 when a layer is missing or stale                          |
 |                      | `--force`       | Delete the cache directory first, then build every layer                        |
+|                      | `--determinism` | Build every layer twice in fresh directories; exit 1 when a file differs        |
 | `devnet capture`     | `--load-env`    | Load an env file before importing the config                                    |
 |                      | `--verify-only` | Check the cached captures without any RPC; exit 1 when one is invalid           |
 |                      | `--refresh`     | Delete the cached captures and capture again                                    |
 | Both                 | `--out <dir>`   | The cache directory (default `$DEVNET_CACHE_DIR/modules`, else `.devnet/cache`) |
-|                      | `--export`      | The export that holds the declaration (default `default`)                       |
+|                      | `--export`      | The export that holds the declaration (default `default`); `state build` takes  |
+|                      |                 | several, comma-separated                                                        |
 |                      | `--json`        | Print the report as JSON                                                        |
 
 Both commands take the config path as their first argument, as `devnet up` does.

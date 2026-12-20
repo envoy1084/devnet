@@ -10,8 +10,9 @@ import {
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
+import { randomBytes } from "node:crypto"
 import * as net from "node:net"
-import { createTestClient, publicActions } from "viem"
+import { createTestClient, pad, publicActions, toHex } from "viem"
 import { foundry } from "viem/chains"
 
 import { anvilServices, startAnvil } from "../anvil.test-utils.ts"
@@ -122,6 +123,24 @@ describe("devnetTransport", () => {
         "eth_chainId"
       ])
       assert.deepStrictEqual(handle.rpcLog.tail(1).map((entry) => entry.id), [5])
+    }).pipe(Effect.scoped, Effect.provide(anvilServices)))
+
+  it.live("reads a response over viem's 10 MiB default, such as a large state dump", () =>
+    Effect.gen(function*() {
+      const anvil = yield* startAnvil()
+      const handle = makeTransportHandle({ rpcUrl: anvil.rpcUrl, chain: "l1", chainId: 31337 })
+      const client = clientOf(handle)
+      // Random code does not compress, so 6 MiB of it dumps to more than 10 MiB of hex.
+      yield* Effect.forEach(Array.from({ length: 24 }, (_, index) => index + 1), (index) =>
+        use(client, (c) =>
+          c.setCode({ address: pad(toHex(index), { size: 20 }), bytecode: toHex(randomBytes(256 * 1024)) })), {
+        discard: true
+      })
+
+      const dump = yield* use(client, (c) =>
+        c.dumpState())
+
+      assert.isAbove(dump.length, 10 * 1024 * 1024)
     }).pipe(Effect.scoped, Effect.provide(anvilServices)))
 
   it.live("the log truncates large parameters to 2048 characters", () =>

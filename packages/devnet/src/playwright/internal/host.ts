@@ -4,8 +4,7 @@
  *
  * @since 0.0.1
  */
-import * as Duration from "effect/Duration"
-import * as Effect from "effect/Effect"
+import type * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as ManagedRuntime from "effect/ManagedRuntime"
 import * as Scope from "effect/Scope"
@@ -42,13 +41,12 @@ export const startHost = async (devnet: Devnet.Devnet.Any, options: {
   }
   const id = Crypto.randomUUID()
   const session = await runtime.runPromise(
-    startSession(devnet, { session: id, slots: options.slots, logsDir: options.logsDir }).pipe(
-      Effect.timeoutOrElse({
-        duration: Duration.millis(options.startupTimeout),
-        orElse: () => Effect.die(new Error(`the devnet slots did not start within ${options.startupTimeout} ms`))
-      }),
-      Scope.provide(scope)
-    ) as Effect.Effect<Effect.Success<ReturnType<typeof startSession>>, unknown>
+    startSession(devnet, {
+      session: id,
+      slots: options.slots,
+      logsDir: options.logsDir,
+      startupTimeout: options.startupTimeout
+    }).pipe(Scope.provide(scope)) as Effect.Effect<Effect.Success<ReturnType<typeof startSession>>, unknown>
   ).catch(async (error: unknown) => {
     await close()
     throw startupError(error, { slots: options.slots, logsDir: options.logsDir, session: id })

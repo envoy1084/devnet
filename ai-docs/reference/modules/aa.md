@@ -15,7 +15,7 @@ import { … } from "devnet/modules/aa"
 
 Since 0.0.1. Stability: unstable.
 
-[API reference](../README.md) · [Guides](../../README.md) · [Bundlers](#bundlers) · [Constants](#constants) · [Constructors](#constructors) · [Models](#models)
+[API reference](../README.md) · [Guides](../../README.md) · [Bundlers](#bundlers) · [Constants](#constants) · [Constructors](#constructors) · [Models](#models) · [Utility types](#utility-types)
 
 ## Bundlers
 
@@ -92,10 +92,20 @@ cannot use throws at the declaration: `aa: "kernel@3.3" requires EntryPoint "0.7
 declare function aa<
   const Chains extends string,
   const V extends EntryPointVersion = EntryPointVersion,
-  const A extends AccountId = "simple" | "simple7702"
+  const A extends AccountId = "simple" | "simple7702",
+  const O extends Pick<AaOptions<string, V, A>, "bundler" | "paymaster"> = {}
 >(
-  options: AaOptions<Chains, V, A> & Compatible<NoInfer<V>, NoInfer<A>>
-): SetupModule.SetupModule<"aa", Data<V>, {}, never, Chains, never, never, AaContribution<A>>
+  options: AaOptions<Chains, V, A> & Compatible<NoInfer<V>, NoInfer<A>> & O
+): SetupModule.SetupModule<
+  "aa",
+  Data<V>,
+  {},
+  never,
+  Chains,
+  never,
+  never,
+  AaContribution<A, BundlerOf<O>, PaymasterOf<O>>
+>
 ```
 
 **Example** (Account abstraction on one chain)
@@ -199,15 +209,21 @@ interface AaBundlerPromise
 
 Since 0.0.1. Stability: unstable.
 
-What `aa`'s start half adds to `devnet.<chain>.aa`, next to its setup data.
+What `aa`'s start half adds to `devnet.<chain>.aa`, next to its setup data. `bundler` and `paymaster` follow the
+options: `B` is `"none"` for `bundler: "none"` and `P` is `false` for `paymaster: false`, which make them
+`undefined`; otherwise they are present.
 
 ```ts
-interface AaContribution<A extends AccountId = AccountId> extends Module.Contribution {
+interface AaContribution<
+  A extends AccountId = AccountId,
+  B extends "dev" | "none" = "dev" | "none",
+  P extends boolean = boolean
+> extends Module.Contribution {
   readonly effect: {
     /** `undefined` with `bundler: "none"`. */
-    readonly bundler: AaBundler | undefined
+    readonly bundler: B extends "none" ? undefined : AaBundler
     /** `undefined` with `paymaster: false`. */
-    readonly paymaster: AaPaymaster | undefined
+    readonly paymaster: P extends false ? undefined : AaPaymaster
     readonly accounts: AccountHelpers<A, "effect">
     /**
      * Sends a user operation and waits for its receipt: signs the EIP-7702 authorization a 7702 account still needs,
@@ -225,8 +241,8 @@ interface AaContribution<A extends AccountId = AccountId> extends Module.Contrib
     readonly upkeep: Effect.Effect<void, DevnetError.DevnetError>
   }
   readonly promise: {
-    readonly bundler: AaBundlerPromise | undefined
-    readonly paymaster: AaPaymasterPromise | undefined
+    readonly bundler: B extends "none" ? undefined : AaBundlerPromise
+    readonly paymaster: P extends false ? undefined : AaPaymasterPromise
     readonly accounts: AccountHelpers<A, "promise">
     readonly sendUserOperation: (
       options: SendUserOperationOptions,
@@ -542,4 +558,28 @@ interface SponsorRequest {
   readonly chainId: number
   readonly context: unknown
 }
+```
+
+## Utility types
+
+### BundlerOf
+
+Since 0.0.1. Stability: unstable.
+
+Whether the options `O` given to `aa` start a bundler (`"dev"`) or not (`"none"`), so `aa.bundler` is typed
+present or `undefined`.
+
+```ts
+type BundlerOf<O> = Picked<O, "bundler"> extends infer B ? B extends "none" ? "none" : "dev" : never
+```
+
+### PaymasterOf
+
+Since 0.0.1. Stability: unstable.
+
+Whether the options `O` given to `aa` start the mock paymaster (`true`) or not (`false`), so `aa.paymaster` is
+typed present or `undefined`.
+
+```ts
+type PaymasterOf<O> = Picked<O, "paymaster"> extends infer P ? P extends false ? false : true : never
 ```

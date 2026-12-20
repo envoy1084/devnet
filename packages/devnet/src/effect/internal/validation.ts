@@ -60,7 +60,10 @@ type Prefix<A extends ReadonlyArray<unknown>, I, Acc extends ReadonlyArray<unkno
   : A extends readonly [infer H, ...infer T] ? Prefix<T, I, [...Acc, H]>
   : Acc
 
-type DuplicateName<Earlier, N extends string> = N extends NameOf<Earlier> ? `devnet: module name "${N}" is used twice`
+// Only a setup module can be renamed, so only its message names `.as`.
+type DuplicateName<Earlier, M, N extends string> = N extends NameOf<Earlier>
+  ? M extends AnySetupModule ? `devnet: module name "${N}" is used twice; rename the second with .as(newName)`
+  : `devnet: module name "${N}" is used twice`
   : never
 
 type ReservedName<N extends string> = N extends ReservedModuleName
@@ -77,7 +80,7 @@ type LabelClash<Earlier, M, N extends string> = Earlier extends AnySetupModule ?
 
 type ModuleProblem<Chains extends ChainRecord, All, Earlier, M> = NameOf<M> extends infer N extends string ?
     | ReservedName<N>
-    | DuplicateName<Earlier, N>
+    | DuplicateName<Earlier, M, N>
     | UnknownChains<Chains, M, N>
     | MissingDependencies<All, M, N>
     | MissingCapabilities<Chains, M, N>

@@ -165,6 +165,10 @@ export function createDevnetClient<
     transport: parameters.transport,
     account: parameters.account,
     rpcSchema: rpcSchema<DevnetRpcSchema>(),
+    // A `ccipRead` object of the client's own, which every scoped and extended copy shares: a module that replays
+    // CCIP-Read answers (capture's `ccipRead`) installs its `request` there. Empty, it changes nothing: viem asks the
+    // gateways. `createTestClient`'s type has no `ccipRead`, but it hands every option to `createClient`, which keeps it.
+    ...({ ccipRead: {} } as {}),
     ...clientDefaults
   })
     .extend(publicActions)

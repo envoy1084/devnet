@@ -1,7 +1,7 @@
 # devnet/modules/canonical
 
-The singletons real code assumes on every chain: the CREATE2 deployer, Multicall3, Permit2, WETH and the Safe
-singleton factory, at their canonical addresses.
+The singletons real code assumes on every chain: the CREATE2 deployer, Multicall3, Permit2, WETH, the Safe
+singleton factory and ERC-6492's UniversalSigValidator, at their canonical addresses.
 
 Each is written in place (etched) when its address is empty: no transaction, no block, so time does not move.
 That is safe because none of them has constructor storage, and Permit2's EIP-712 domain recomputes itself on
@@ -34,8 +34,8 @@ declare const opStackWeth: Address
 
 Since 0.0.1. Stability: unstable.
 
-Installs the canonical singletons on a chain: the CREATE2 deployer, Multicall3, Permit2, WETH and the Safe
-singleton factory, or those in `include`.
+Installs the canonical singletons on a chain: the CREATE2 deployer, Multicall3, Permit2, WETH, the Safe
+singleton factory and ERC-6492's UniversalSigValidator, or those in `include`.
 
 **Details**
 
@@ -43,8 +43,10 @@ An empty address gets the singleton's runtime code written in place: no transact
 `install: "presigned"`, Multicall3 and the CREATE2 deployer are deployed by their canonical pre-EIP-155
 transactions instead (anvil accepts them; each mines a block). Code already at an address must have the singleton's
 code hash (`CodeMismatch` otherwise); `onExisting: "keep"` accepts any code. WETH is at `0x4200…0006` on OP Stack
-and Base chains and elsewhere at the address its CREATE2 deploy would give (or at `weth.address`). The chain's viem `contracts` gain
-`multicall3`, so `client.multicall` works.
+and Base chains and elsewhere at the address its CREATE2 deploy would give (or at `weth.address`). The
+UniversalSigValidator (`0x164a…35E9`, as on mainnet, Base and OP Mainnet) checks ECDSA, ERC-1271 and ERC-6492
+signatures, those of accounts not deployed yet included. The chain's viem `contracts` gain `multicall3` and
+`erc6492Verifier`, so `client.multicall` and `client.verifyHash` use the installed ones.
 
 ```ts
 declare function canonical<const Chains extends string, const I extends Singleton = Singleton>(
@@ -87,6 +89,7 @@ type Data<I extends Singleton = Singleton> =
     readonly multicall3: ContractRef.ContractRef<typeof multicall3Abi, "multicall3">
     readonly permit2: ContractRef.ContractRef<typeof permit2Abi, "permit2">
     readonly weth: ContractRef.ContractRef<typeof weth.abi, "weth">
+    readonly universalSigValidator: ContractRef.ContractRef<typeof universalSigValidatorAbi, "universalSigValidator">
     readonly create2Deployer: Address
     readonly safeSingletonFactory: Address
   }, I>
@@ -100,5 +103,11 @@ Since 0.0.1. Stability: unstable.
 The singletons `canonical` can install.
 
 ```ts
-type Singleton = "create2Deployer" | "multicall3" | "permit2" | "weth" | "safeSingletonFactory"
+type Singleton =
+  | "create2Deployer"
+  | "multicall3"
+  | "permit2"
+  | "weth"
+  | "safeSingletonFactory"
+  | "universalSigValidator"
 ```

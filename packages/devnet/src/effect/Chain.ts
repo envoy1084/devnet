@@ -15,7 +15,7 @@ import * as Layer from "effect/Layer"
 import * as Predicate from "effect/Predicate"
 import type * as Scope from "effect/Scope"
 import type * as Stream from "effect/Stream"
-import type { Abi, Address, Chain as ViemChain, Client as ViemClient, JsonRpcAccount } from "viem"
+import type { Abi, Address, Chain as ViemChain, Client as ViemClient, JsonRpcAccount, LocalAccount } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
 import type { DeployArtifactParameters, DeployArtifactReturnType } from "../viem/actions/deploy.ts"
@@ -23,6 +23,7 @@ import type { SendParameters, SendReturnType } from "../viem/actions/send.ts"
 import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simulateAt.ts"
 import type { DevnetClient } from "../viem/client.ts"
 import type { TransportHandle } from "../viem/transport.ts"
+import type { DevnetWallet, DevnetWalletOptions } from "../viem/wallet.ts"
 import type * as DevnetError from "./DevnetError.ts"
 import * as ChainConfig from "./internal/chainConfig.ts"
 import { type AnyDevnet, chain as chainService } from "./internal/declaration.ts"
@@ -235,7 +236,7 @@ export interface Handle<out Name extends string = string, out Client = DevnetCli
   readonly use: <A>(
     f: (client: Client, signal: AbortSignal) => PromiseLike<A>
   ) => Effect.Effect<A, DevnetError.DevnetError>
-  /** Mines `blocks` blocks (1 by default), `interval` seconds apart (0 by default). */
+  /** Mines `blocks` blocks (1 by default), `interval` seconds apart (the chain's `timestampInterval` by default). */
   readonly mine: (
     params?: { readonly blocks?: number | undefined; readonly interval?: number | undefined }
   ) => Effect.Effect<void, DevnetError.DevnetError>
@@ -293,6 +294,49 @@ export interface Handle<out Name extends string = string, out Client = DevnetCli
   readonly snapshot: Effect.Effect<SnapshotValue, DevnetError.DevnetError>
   /** Reverts to a snapshot; the snapshot stays usable, the later ones are dropped. */
   readonly revert: (snapshot: SnapshotValue) => Effect.Effect<void, DevnetError.DevnetError>
+  /**
+   * An EIP-1193 wallet for `account` on this chain that serves EIP-5792 bundles, atomically with `atomic`; see
+   * `createDevnetWallet` in `devnet/viem`.
+   */
+  readonly wallet: (account: LocalAccount, options?: DevnetWalletOptions) => Wallet
+}
+
+/**
+ * A wallet of a running chain (`chain.wallet(account, options)`): `createDevnetWallet`'s provider, transport and
+ * client, and `use` to run calls on its client as an effect.
+ *
+ * **Details**
+ *
+ * The wallet signs as its account and sends through the chain's node. `wallet_sendCalls` sends the whole bundle
+ * before it answers, so viem's `waitForCallsStatus` returns at once. With `atomic`, a bundle runs inside an
+ * `evm_snapshot` reverted when a call fails; `rejectAfter: n` rejects every send after the n-th with 4001.
+ *
+ * **Example** (Sending an atomic bundle)
+ *
+ * ```ts
+ * import { Devnet } from "devnet/effect"
+ * import { Effect } from "effect"
+ *
+ * const program = Effect.gen(function*() {
+ *   const l1 = yield* Devnet.chain(Local, "l1")
+ *   const wallet = l1.wallet(l1.accounts[1]!, { atomic: true })
+ *   const status = yield* wallet.use(async (client) => {
+ *     const { id } = await client.sendCalls({ calls: [{ to: alice, value: 1n }, { to: bob, value: 2n }] })
+ *     return client.waitForCallsStatus({ id })
+ *   })
+ *   // status.status === "success"
+ * })
+ * ```
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface Wallet extends DevnetWallet {
+  /** Runs viem calls on the wallet's client as an effect, as `Handle.use` does on the chain's client. */
+  readonly use: <A>(
+    f: (client: DevnetWallet["client"], signal: AbortSignal) => PromiseLike<A>
+  ) => Effect.Effect<A, DevnetError.DevnetError>
 }
 
 /**

@@ -31,15 +31,18 @@ export interface DevnetClock {
   readonly now: (
     options?: { readonly chain?: string | undefined; readonly at?: "latest" | "pending" | undefined }
   ) => Effect.Effect<bigint, DevnetError.DevnetError>
-  /** Moves every chain to one block at the latest timestamp of all chains plus `by`, and returns it. */
+  /**
+   * Moves every chain (or only `chain`) to one block at the latest timestamp of those chains plus `by`, and returns
+   * it.
+   */
   readonly advance: (
     by: Span,
-    options?: { readonly mine?: boolean | undefined }
+    options?: { readonly mine?: boolean | undefined; readonly chain?: string | undefined }
   ) => Effect.Effect<bigint, DevnetError.DevnetError>
-  /** Moves every chain to one block at exactly `to` (seconds, or a `DateTime`). */
+  /** Moves every chain (or only `chain`) to one block at exactly `to` (seconds, or a `DateTime`). */
   readonly warp: (
     to: bigint | DateTime.DateTime,
-    options?: { readonly mine?: boolean | undefined }
+    options?: { readonly mine?: boolean | undefined; readonly chain?: string | undefined }
   ) => Effect.Effect<void, DevnetError.DevnetError>
   /** Reads every chain's latest timestamp again. */
   readonly sync: Effect.Effect<void, DevnetError.DevnetError>
@@ -47,6 +50,28 @@ export interface DevnetClock {
   readonly interval: (chain: string) => number | "wall-clock"
   /** The last timestamp seen on a chain, without a request. */
   readonly observed: (chain: string) => bigint
+}
+
+/**
+ * The clock of one chain: the devnet clock's moves, for that chain only.
+ *
+ * @since 0.0.1
+ */
+export interface ChainClock {
+  /** The chain's latest (or pending) block timestamp, in seconds. */
+  readonly now: (
+    options?: { readonly at?: "latest" | "pending" | undefined }
+  ) => Effect.Effect<bigint, DevnetError.DevnetError>
+  /** Mines one block on this chain at its latest timestamp plus `by`, and returns it. */
+  readonly advance: (
+    by: Span,
+    options?: { readonly mine?: boolean | undefined }
+  ) => Effect.Effect<bigint, DevnetError.DevnetError>
+  /** Mines one block on this chain at exactly `to` (seconds, or a `DateTime`). */
+  readonly warp: (
+    to: bigint | DateTime.DateTime,
+    options?: { readonly mine?: boolean | undefined }
+  ) => Effect.Effect<void, DevnetError.DevnetError>
 }
 
 const invalid = (description: string) =>
@@ -66,7 +91,7 @@ const backwards = (chain: string, latest: bigint, target: bigint) =>
 
 /**
  * The clock of a devnet's chains. Time only moves with blocks: a pinned start, a fixed interval, and `advance` and
- * `warp`, which mine every chain to one shared timestamp. The wall clock is never read.
+ * `warp`, which mine every chain (or the one named) to one shared timestamp. The wall clock is never read.
  *
  * @internal
  */
@@ -87,13 +112,17 @@ export const makeClock = (
       return block.timestamp
     })
 
+  type MoveOptions = { readonly mine?: boolean | undefined; readonly chain?: string | undefined }
+  const moved = (options: MoveOptions | undefined) => (options?.chain === undefined ? chains : [chainOf(options.chain)])
+
   const warp = Effect.fnUntraced(
-    function*(to: bigint | DateTime.DateTime, options?: { readonly mine?: boolean | undefined }) {
+    function*(to: bigint | DateTime.DateTime, options?: MoveOptions) {
       const target = typeof to === "bigint" ? to : BigInt(Math.floor(DateTime.toEpochMillis(to) / 1000))
-      const heads = yield* Effect.forEach(chains, (chain) => latest(chain), { concurrency: "unbounded" })
-      const ahead = chains.findIndex((_, index) => heads[index]! >= target)
-      if (ahead !== -1) return yield* backwards(chains[ahead]!.name, heads[ahead]!, target)
-      yield* Effect.forEach(chains, (chain) =>
+      const selected = moved(options)
+      const heads = yield* Effect.forEach(selected, (chain) => latest(chain), { concurrency: "unbounded" })
+      const ahead = selected.findIndex((_, index) => heads[index]! >= target)
+      if (ahead !== -1) return yield* backwards(selected[ahead]!.name, heads[ahead]!, target)
+      yield* Effect.forEach(selected, (chain) =>
         options?.mine === false
           ? request(chain.handle.client, "evm_setNextBlockTimestamp", [Number(target)])
           : Effect.andThen(
@@ -104,7 +133,7 @@ export const makeClock = (
     Effect.withSpan("ChainClock.warp")
   )
 
-  const advance = Effect.fnUntraced(function*(by: Span, options?: { readonly mine?: boolean | undefined }) {
+  const advance = Effect.fnUntraced(function*(by: Span, options?: MoveOptions) {
     // The type refuses bare numbers; JavaScript callers get the same answer at run time.
     const given: unknown = by
     if (typeof given === "number" || typeof given === "bigint") {
@@ -123,7 +152,7 @@ export const makeClock = (
     if (!(millis > 0) || millis % 1000 !== 0) {
       return yield* invalid(`a clock moves by whole seconds; ${Duration.format(span.value)} is not`)
     }
-    const heads = yield* Effect.forEach(chains, (chain) => latest(chain), { concurrency: "unbounded" })
+    const heads = yield* Effect.forEach(moved(options), (chain) => latest(chain), { concurrency: "unbounded" })
     const target = heads.reduce((max, head) => (head > max ? head : max), BigInt(0)) + BigInt(millis / 1000)
     yield* warp(target, options)
     return target
@@ -138,3 +167,15 @@ export const makeClock = (
     observed: (chain) => observed.get(chain) ?? BigInt(0)
   }
 }
+
+/**
+ * One chain's view of a devnet clock: its moves share the devnet clock's queue, so they never interleave with a
+ * move of every chain.
+ *
+ * @internal
+ */
+export const chainClock = (clock: DevnetClock, chain: string): ChainClock => ({
+  now: (options) => clock.now({ chain, at: options?.at }),
+  advance: (by, options) => clock.advance(by, { mine: options?.mine, chain }),
+  warp: (to, options) => clock.warp(to, { mine: options?.mine, chain })
+})

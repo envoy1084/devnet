@@ -67,6 +67,25 @@ describe("setupContext", () => {
           })
         ))
 
+      it.effect("deploys with CREATE from the given account for salt none", () =>
+        isolated((l1) =>
+          Effect.gen(function*() {
+            const { context } = yield* contextOn(l1, "plain")
+            const owner = yield* context.accounts.derive("owner")
+            const token = yield* context.deploy({
+              label: "T",
+              abi: tokenAbi,
+              bytecode: tokenBytecode,
+              salt: "none",
+              account: owner
+            })
+
+            // The CREATE address of 0x3920…fA4a at nonce 0.
+            assert.strictEqual(token.address, "0x2e8F08C3980cC9d2f682515c4F6DDC482DBE35bB")
+            assert.isDefined(yield* codeOf(l1, token.address))
+          })
+        ))
+
       it.effect("refuses a CREATE2 deploy where code already is", () =>
         isolated((l1) =>
           Effect.gen(function*() {

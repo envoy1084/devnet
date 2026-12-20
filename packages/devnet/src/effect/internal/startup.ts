@@ -20,7 +20,7 @@ import * as Source from "../Source.ts"
 import * as Tempo from "../Tempo.ts"
 import { AttachedIsolation } from "./attachedIsolation.ts"
 import { attachChain } from "./chainAttach.ts"
-import { makeClock } from "./chainClock.ts"
+import { chainClock, makeClock } from "./chainClock.ts"
 import { type RunningChain, startChain } from "./chainHandle.ts"
 import { chainParticipant, feePayerParticipant } from "./chainParticipant.ts"
 import { DataDir, defaultDataDir } from "./dataDir.ts"
@@ -55,7 +55,9 @@ export const Concurrency: Context.Reference<Concurrency> = Context.Reference<Con
 )
 
 /**
- * Observes the startup graph, for tests that assert ordering from events instead of timing.
+ * Observes the startup graph, for tests that assert ordering from events instead of timing, and for test hosts that
+ * report where a slot's start hangs. A node runs once its `begin` event's effect completes, so a test host can hold
+ * a node back (a slot's setups wait for the first slot's).
  *
  * @internal
  */
@@ -347,6 +349,7 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
       if (mode._tag === "start") {
         const source = declaration.source
         const result = yield* runCached(setupModules, run, {
+          kind: devnet.options.cache?.kind ?? "accounts",
           fingerprint: { chain: canonicalChain(declaration, handle.chainId), accounts: devnet.options.accounts },
           anvil: chains.get(name)!.anvil,
           // A fork is pinned by a non-negative block or a transaction; a negative block counts back from the moving head.
@@ -474,7 +477,12 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
     .find((engine) => engine.name !== "anvil")
   const store = !isolatesChains || engineChain !== undefined
     ? undefined
-    : yield* makeStore({ devnet: identifier, registry, chains: storeChains })
+    : yield* makeStore({
+      devnet: identifier,
+      registry,
+      chains: storeChains,
+      baselineKind: devnet.options.cache?.kind ?? "accounts"
+    })
   const isolationOf = (method: string) =>
     store === undefined
       ? Effect.fail(unsupportedIsolation(identifier, method, isolatesChains ? engineChain : undefined))
@@ -483,12 +491,22 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
   const contracts = new Map<string, Readonly<Record<string, unknown>>>()
   for (const [name, modulesOnChain] of loaded) contracts.set(name, yield* contractsOf(name, modulesOnChain))
 
+  // One clock for every chain; a chain's own `clock` is its view of it, so their moves queue together.
+  const clock = makeClock(
+    names.map((name) => ({
+      name,
+      handle: chains.get(name)!.handle,
+      interval: declarations[name]!.timestampInterval
+    }))
+  )
+
   // Fold module fields into the chain handles; the keyed chain services are the folded handles.
   const services: Record<string, Chain.Handle> = {}
   for (const name of names) {
     const base = chains.get(name)!.handle
     const fields: Record<string, unknown> = {
       contracts: contracts.get(name) ?? {},
+      clock: chainClock(clock, name),
       ...(attached?._tag === "Owner"
         ? { snapshot: attached.snapshot(name), revert: attached.revert }
         : {
@@ -554,13 +572,7 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
         revert: (snapshot: SnapshotValue) => isolationOf("revert") ?? store!.revert(snapshot),
         reset: isolationOf("reset") ?? store!.reset
       }),
-    clock: makeClock(
-      names.map((name) => ({
-        name,
-        handle: services[name]!,
-        interval: declarations[name]!.timestampInterval
-      }))
-    ),
+    clock,
     manifest: describe({
       ...(store === undefined ? {} : {
         state: (chain: string) =>

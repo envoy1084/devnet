@@ -66,6 +66,7 @@ export const reservedModuleNames = [
   "restart",
   "hardfork",
   "parent",
+  "wallet",
   "then",
   "toJSON",
   "pipe"

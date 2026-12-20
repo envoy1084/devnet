@@ -6,7 +6,9 @@ a devnet chain, so tests run against real contracts without forking at test time
 During setup, `capture` forks the source at a pinned block, runs each sample under geth's `prestateTracer`, copies
 the accounts and slots the samples touched (code, storage, nonces; balances on request), runs `install`, then
 checks the copy: each listed contract has the source's code, and each sample call gives the same result as on the
-source. The fork stops when setup ends; the result is cached with the chain's state, so later runs never fork.
+source. A read script (`reads`) adds every call it makes as a sample, and with `ccipRead` the gateway answers it
+gets are kept and replayed. The fork stops when setup ends; the result is cached with the chain's state, so later
+runs never fork.
 
 ```ts
 import { … } from "devnet/modules/capture"
@@ -27,15 +29,25 @@ calls, copy what they read, run `install`, verify.
 
 **Details**
 
-The cache key holds the source's block, the samples, contracts, exclusions and the text of `install` and of a
-samples function, never the URL or headers: changing one rebuilds the capture, changing the URL does not.
+The cache key holds the source's block, the samples, contracts, exclusions and the text of `install`, of a
+samples function and of `reads`, never the URL or headers: changing one rebuilds the capture, changing the URL does
+not.
+
+`reads` runs a script against the fork, such as your SDK's own reads: every `eth_call` its client sends (or a client
+built on its `transport`) becomes a sample, labelled `read <n>`, so the copy holds every slot those calls touched.
+With `ccipRead: true` the gateway answers its CCIP-Read lookups get are stored with the capture: the chain's own
+clients (`chain.client`, `chain.use`) answer those lookups themselves, without the network, and `ccipRead` on the
+outputs is viem's option for a client of your own. Other lookups still go to their gateways. Gateway URLs live in
+the captured contracts, so no local route could serve them without the client's help.
+
 `install` runs after the copy with the setup context, to add mocks, fund accounts or overlay feeds. Several
 captures in one devnet need distinct `name`s.
 
 **Gotchas**
 
 The copy holds only what the samples read: a call the samples did not make may read a slot that is missing (zero)
-on the copy, which `CaptureMismatch` reports for samples, not for other calls. Results that depend on time
+on the copy, which `CaptureMismatch` reports for samples, not for other calls. A read script's calls with a state
+override, or without `to`, are not samples. Results that depend on time
 (staleness checks, TWAPs) can differ by design: use `verify: "code"` or exclude them. The fork runs anvil's
 Ethereum rules.
 
@@ -50,7 +62,7 @@ declare function capture<
     readonly chains: ReadonlyArray<Chains>
     readonly install?: Install | undefined
   }
-): SetupModule.SetupModule<Name, Data<C>, {}, never, Chains, never, StartServices>
+): SetupModule.SetupModule<Name, Data<C>, Api, never, Chains, never, StartServices>
 ```
 
 **Example** (Copy a token from mainnet)
@@ -70,6 +82,19 @@ capture({
 
 ## Models
 
+### Api
+
+Since 0.0.1. Stability: unstable.
+
+What `capture` adds next to its data: viem's `ccipRead` option, for a client of your own that should replay the
+recorded gateway answers too.
+
+```ts
+interface Api {
+  readonly ccipRead: { readonly request: (parameters: CcipRequestParameters) => Promise<Hex> }
+}
+```
+
 ### CaptureOptions
 
 Since 0.0.1. Stability: unstable.
@@ -81,9 +106,12 @@ interface CaptureOptions<
   C extends Readonly<Record<string, ContractSpec>> = Readonly<Record<string, ContractSpec>>
 > {
   readonly fork: CaptureSource
-  readonly samples:
+  readonly samples?:
     | ReadonlyArray<Sample>
     | ((fork: { readonly client: Client }) => ReadonlyArray<Sample> | PromiseLike<ReadonlyArray<Sample>>)
+    | undefined
+  readonly reads?: ((fork: ReadContext) => unknown) | undefined
+  readonly ccipRead?: boolean | undefined
   readonly contracts?: C | undefined
   readonly exclude?:
     | ReadonlyArray<{ readonly address: Address; readonly slots?: ReadonlyArray<Hex> | "all" | undefined }>
@@ -96,6 +124,9 @@ interface CaptureOptions<
 **Members**
 
 - `samples`: The calls (or transactions) whose prestate to copy; a function gets a client of the fork to find them.
+- `reads`: A read script, run once against the fork: every `eth_call` its client (or a client built on its transport)
+  sends becomes a sample, and the slots and code it reads directly are copied too.
+- `ccipRead`: Keep the CCIP-Read gateway answers the read script gets, and replay them on the chain's clients.
 - `contracts`: Contracts that must exist after copying, with the source's code: they become labelled outputs.
 - `exclude`: Accounts, or some of their slots, to leave out of the copy.
 - `copy`: Whether to copy balances (off by default) and nonces (on by default).
@@ -109,17 +140,20 @@ What a capture did.
 
 ```ts
 interface CaptureReport {
-  readonly source: { readonly chainId: number; readonly blockNumber: bigint }
+  readonly source: { readonly chainId: number; readonly blockNumber: bigint; readonly timestamp: bigint }
   readonly accounts: number
   readonly slots: number
   readonly samples: ReadonlyArray<{ readonly label: string; readonly verified: boolean }>
   readonly codeHashes: Readonly<Record<string, Hex>>
+  readonly gateways: ReadonlyArray<GatewayAnswer>
 }
 ```
 
 **Members**
 
+- `source`: The source chain, the pinned block and that block's timestamp, in seconds.
 - `codeHashes`: The code hash of each listed contract, by label.
+- `gateways`: The gateway answers the read script got, with `ccipRead`.
 
 ### CaptureSource
 
@@ -153,16 +187,49 @@ interface ContractSpec {
 
 Since 0.0.1. Stability: unstable.
 
-What `capture` leaves on a chain: each listed contract under its label, and where the state came from.
+What `capture` leaves on a chain: each listed contract under its label, where the state came from, and the
+gateway answers it replays.
 
 ```ts
 type Data<C> =
   & { readonly [L in keyof C & string]: ContractRef.ContractRef<C[L] extends ContractSpec ? C[L]["abi"] : Abi, L> }
   & {
-    readonly source: { readonly chainId: number; readonly blockNumber: bigint }
+    readonly source: {
+      readonly chainId: number
+      readonly blockNumber: bigint
+      readonly timestamp?: bigint | undefined
+    }
     readonly accounts: number
     readonly slots: number
+    readonly gateways: ReadonlyArray<GatewayAnswer>
   }
+```
+
+**Members**
+
+- `source`: The source chain, the pinned block and its timestamp (absent from a capture an earlier devnet cached).
+- `gateways`: The CCIP-Read answers recorded with `ccipRead`, which the chain's clients answer themselves.
+
+### GatewayAnswer
+
+Since 0.0.1. Stability: unstable.
+
+A CCIP-Read gateway's answer a capture recorded: the contract that asked, the calldata, the URLs it named, and the
+response.
+
+```ts
+interface GatewayAnswer extends RecordedAnswer {}
+```
+
+### ReadContext
+
+Since 0.0.1. Stability: unstable.
+
+What a read script gets: a client of the fork that records the calls it sends, its transport for a client of your
+own (such as an SDK's), and the `ccipRead` option that records gateway answers for that client.
+
+```ts
+interface ReadContext extends RecordingContext {}
 ```
 
 ### Sample

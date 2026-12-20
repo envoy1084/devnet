@@ -5,6 +5,7 @@
  * @since 0.0.1
  */
 import * as Context from "effect/Context"
+import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
@@ -16,6 +17,7 @@ import * as Path from "node:path"
 import * as Devnet from "../../effect/Devnet.ts"
 import type * as DevnetError from "../../effect/DevnetError.ts"
 import type { SnapshotValue } from "../../effect/internal/snapshotStore.ts"
+import { StartupObserver } from "../../effect/internal/startup.ts"
 import { formatFailure } from "../formatError.ts"
 
 /**
@@ -50,23 +52,64 @@ const writeLogs = Effect.fnUntraced(function*(handle: Devnet.Handle<Devnet.Devne
 })
 
 /**
- * Starts one slot in a scope of its own, closed by `close` (or by the parent scope).
+ * How far each slot's start got, by pool id: the startup nodes (`chain:l1`, `setup:l1`, `module:aa`) it began and has
+ * not ended, and whether it started. A slot that has not begun has no entry.
+ *
+ * @internal
+ */
+export type StartupProgress = Map<number, { readonly nodes: Set<string>; started: boolean }>
+
+/**
+ * One line per slot of `count` that has not started: the startup nodes it waits on, or why it has not begun.
+ *
+ * @internal
+ */
+export const pendingSlots = (progress: StartupProgress, count: number): ReadonlyArray<string> =>
+  Array.from({ length: count }, (_, index) => index + 1).flatMap((poolId) => {
+    const entry = progress.get(poolId)
+    if (entry?.started === true) return []
+    if (entry === undefined) return [`slot ${poolId}: not begun, waits for a free start`]
+    return entry.nodes.size === 0
+      ? [`slot ${poolId}: finishing its start`]
+      : [`slot ${poolId}: waiting on ${[...entry.nodes].join(", ")}`]
+  })
+
+/**
+ * Starts one slot in a scope of its own, closed by `close` (or by the parent scope), recording its startup nodes in
+ * `progress`. `observer` sees each startup event after `progress` does, and may hold a node back on its `begin`.
  *
  * @internal
  */
 export const startSlot = <D extends Devnet.Devnet.Any>(
   devnet: D,
-  options: { readonly poolId: number; readonly logsDir: string }
+  options: {
+    readonly poolId: number
+    readonly logsDir: string
+    readonly progress?: StartupProgress | undefined
+    readonly observer?: StartupObserver | undefined
+  }
 ): Effect.Effect<Slot, DevnetError.DevnetError, Devnet.Requirements<D> | Scope.Scope> =>
   Effect.gen(function*() {
     const scope = yield* Scope.fork(yield* Effect.scope)
     const close = Scope.close(scope, Exit.void)
     const logFile = Path.join(options.logsDir, `slot-${options.poolId}.log`)
+    const entry = { nodes: new Set<string>(), started: false }
+    options.progress?.set(options.poolId, entry)
     return yield* Effect.gen(function*() {
-      const context = yield* Layer.buildWithScope(Layer.fresh(Devnet.layer(devnet)), scope)
+      const context = yield* Layer.buildWithScope(Layer.fresh(Devnet.layer(devnet)), scope).pipe(
+        Effect.provideService(StartupObserver, (event) =>
+          Effect.andThen(
+            Effect.sync(() => {
+              if (event.phase === "begin") entry.nodes.add(event.node)
+              if (event.phase === "end") entry.nodes.delete(event.node)
+            }),
+            options.observer?.(event) ?? Effect.void
+          ))
+      )
       const handle = Context.get(context, Devnet.tag(devnet)) as unknown as Devnet.Handle<Devnet.Devnet.Any>
       yield* writeLogs(handle, logFile).pipe(Scope.provide(scope))
       const manifest = yield* handle.manifest
+      entry.started = true
       return { poolId: options.poolId, handle, manifest, logFile, snapshots: new Map(), close }
     }).pipe(
       Effect.onError(() => close),
@@ -81,21 +124,45 @@ export const startSlot = <D extends Devnet.Devnet.Any>(
   })
 
 /**
- * Starts `count` slots: the first alone, so a module cache it writes serves the others, then the rest at once
- * (bounded by `concurrency`). A failure closes every slot already started.
+ * Starts `count` slots at once (bounded by `concurrency`). Each slot after the first runs a chain's setup modules
+ * only once the first slot's have ended, so the module cache the first one writes serves the others; their chains
+ * and everything else start without waiting. A failure closes every slot already started.
  *
  * @internal
  */
 export const startSlots = <D extends Devnet.Devnet.Any>(
   devnet: D,
-  options: { readonly count: number; readonly logsDir: string; readonly concurrency: number }
+  options: {
+    readonly count: number
+    readonly logsDir: string
+    readonly concurrency: number
+    readonly progress?: StartupProgress | undefined
+  }
 ): Effect.Effect<ReadonlyArray<Slot>, DevnetError.DevnetError, Devnet.Requirements<D> | Scope.Scope> =>
   Effect.gen(function*() {
-    const first = yield* startSlot(devnet, { poolId: 1, logsDir: options.logsDir })
-    const rest = yield* Effect.forEach(
-      Array.from({ length: options.count - 1 }, (_, index) => index + 2),
-      (poolId) => startSlot(devnet, { poolId, logsDir: options.logsDir }),
+    const { logsDir, progress } = options
+    // By setup node (`setup:l1`): ended in the first slot.
+    const setupEnded = new Map<string, Deferred.Deferred<void>>()
+    const ended = (node: string) => {
+      const existing = setupEnded.get(node)
+      if (existing !== undefined) return existing
+      const deferred = Deferred.makeUnsafe<void>()
+      setupEnded.set(node, deferred)
+      return deferred
+    }
+    const observer = (poolId: number): NonNullable<StartupObserver> => ({ node, phase }) => {
+      if (!node.startsWith("setup:")) return Effect.void
+      if (poolId === 1) return phase === "end" ? Effect.asVoid(Deferred.succeed(ended(node), undefined)) : Effect.void
+      return phase === "begin" ? Deferred.await(ended(node)) : Effect.void
+    }
+    const started: Array<Slot> = []
+    return yield* Effect.forEach(
+      Array.from({ length: options.count }, (_, index) => index + 1),
+      (poolId) =>
+        Effect.tap(
+          startSlot(devnet, { poolId, logsDir, progress, observer: observer(poolId) }),
+          (slot) => Effect.sync(() => started.push(slot))
+        ),
       { concurrency: options.concurrency }
-    ).pipe(Effect.onError(() => first.close))
-    return [first, ...rest]
+    ).pipe(Effect.onError(() => Effect.forEach(started, (slot) => slot.close, { discard: true })))
   })

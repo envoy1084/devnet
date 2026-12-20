@@ -268,6 +268,7 @@ declare function defineDevnet<
     readonly anvil?: DevnetOptions["anvil"]
     readonly accounts?: DevnetOptions["accounts"]
     readonly genesisTimestamp?: DevnetOptions["genesisTimestamp"]
+    readonly cache?: DevnetOptions["cache"]
   }
 ): Devnet<Id, Chains, Ms[number]>
 ```
@@ -379,6 +380,54 @@ const tokens = module({
   setup: async (ctx) => ({ usdc: await ctx.deploy({ label: "USDC", artifact: Token }) }),
   expose: (ctx, data) => ({ supply: () => data.usdc.read.totalSupply() })
 })
+```
+
+### withChainIds
+
+Since 0.0.1. Stability: unstable.
+
+Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options.
+
+**Details**
+
+The result has its own identifier (`id`, by default the original's with the new ids, such as `local@l1-1`), so its
+Vitest slots, cached layers and dev accounts derived by label are its own. Chains not named keep their ids; two
+chains on one id throw `DeclarationError`.
+
+```ts
+declare const withChainIds: {
+  <const ChainIds extends Readonly<Record<string, number>>, const Id extends string = never>(
+    chainIds: ChainIds,
+    options?: { readonly id?: Id | undefined } | undefined
+  ): <D extends Devnet.Any>(
+    self:
+      & D
+      & (keyof ChainIds extends ChainNames<D> ? unknown : never)
+  ) => WithChainIds<D, ChainIds, [Id] extends [never] ? DerivedIdentifier<IdOf<D>, ChainIds> : Id>
+  <
+    D extends Devnet.Any,
+    const ChainIds extends { readonly [K in ChainNames<D>]?: number },
+    const Id extends string = never
+  >(
+    self: D,
+    chainIds: ChainIds & { readonly [K in Exclude<keyof ChainIds, ChainNames<D>>]: never },
+    options?: { readonly id?: Id | undefined } | undefined
+  ): WithChainIds<D, ChainIds, [Id] extends [never] ? DerivedIdentifier<IdOf<D>, ChainIds> : Id>
+}
+```
+
+Re-exported from [`devnet/effect/Devnet`](effect/Devnet.md#withchainids).
+
+**Example** (A copy on chain id 1)
+
+```ts
+import { defineDevnet, ethereum, withChainIds } from "devnet"
+
+const Local = defineDevnet({ id: "local", chains: { l1: ethereum() } })
+const OnMainnetId = withChainIds(Local, { l1: 1 })
+
+OnMainnetId.identifier // => "local@l1-1"
+OnMainnetId.chains.l1.chainId // => 1
 ```
 
 ## Errors
@@ -508,7 +557,7 @@ interface ChainHandle<out Name extends string = string, out Client = DevnetClien
   ) => Promise<DeployArtifactReturnType<abi, Client extends ViemClient ? Client : ViemClient>>
   readonly label: (
     parameters: { readonly address: Address; readonly label: string; readonly abi?: Abi | undefined },
-// … 5 more lines
+// … 6 more lines
 ```
 
 Re-exported from [`devnet/promise/types`](promise/types.md#chainhandle).
@@ -518,7 +567,7 @@ Re-exported from [`devnet/promise/types`](promise/types.md#chainhandle).
 - `logs`: The node's log lines: the buffered ones, then new ones, until the devnet stops or `signal` aborts.
 - `restart`: Restarts the node on the same port; the client keeps working. Counterpart: `Chain.Handle.restart`.
 - `use`: Runs viem calls with a client bound to the call's signal, so aborting stops its requests and polling.
-- `mine`: Mines `blocks` blocks (1 by default), `interval` seconds apart (0 by default).
+- `mine`: Mines `blocks` blocks (1 by default), `interval` seconds apart (the chain's `timestampInterval` by default).
 - `impersonate`: Impersonates an address until the returned account is disposed (`await using`) or the devnet stops. With
   `lendEther`, its balance is topped up meanwhile and set back exactly afterwards.
 - `fund`: Funds an address without a transaction: `ether`, and exact `tokens` balances. Counterpart: `Chain.Handle.fund`.
@@ -529,6 +578,8 @@ Re-exported from [`devnet/promise/types`](promise/types.md#chainhandle).
 - `label`: Names an address (with its ABI) for traces, logs and reverts.
 - `snapshot`: A snapshot of this chain only. Counterpart: `Chain.Handle.snapshot`.
 - `revert`: Reverts this chain to a snapshot; the snapshot stays usable, later ones are dropped.
+- `wallet`: An EIP-1193 wallet for `account` on this chain that serves EIP-5792 bundles, atomically with `atomic`.
+  Counterpart: `Chain.Handle.wallet`.
 
 ### Contract
 
@@ -688,6 +739,36 @@ type Snapshot = SnapshotValue
 ```
 
 Re-exported from [`devnet/effect/Snapshot`](effect/Snapshot.md#snapshot).
+
+### Wallet
+
+Since 0.0.1. Stability: unstable.
+
+A chain's EIP-5792 wallet for one account, from `chain.wallet(account, options)`.
+
+```ts
+interface Wallet extends DevnetWallet {
+  readonly use: <A>(
+    f: (client: DevnetWallet["client"], signal: AbortSignal) => PromiseLike<A>,
+    options?: CallOptions
+  ) => Promise<A>
+}
+```
+
+Re-exported from [`devnet/promise/types`](promise/types.md#wallet).
+
+**Example** (Sending an atomic bundle)
+
+```ts
+const wallet = devnet.l1.wallet(devnet.accounts[1]!, { atomic: true })
+const { id } = await wallet.client.sendCalls({ calls: [{ to: alice, value: 1n }, { to: bob, value: 2n }] })
+const { status } = await wallet.client.waitForCallsStatus({ id })
+// status === "success"
+```
+
+**Members**
+
+- `use`: Runs viem calls with the wallet's client bound to the call's signal.
 
 ## Sources
 

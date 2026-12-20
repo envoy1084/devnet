@@ -17,7 +17,6 @@ import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
 import * as Schema from "effect/Schema"
 import { createHash } from "node:crypto"
-import * as zlib from "node:zlib"
 import type { Hex } from "viem"
 
 import type { AnvilMetadata } from "../viem/actions/introspection.ts"
@@ -161,15 +160,16 @@ export const fromDump = Effect.fnUntraced(function*(
   kind: "accounts" | "full"
 ) {
   const metadata = yield* chain.use((client) => client.devnet.metadata() as Promise<AnvilMetadata>)
+  const unreadable = (cause: unknown) =>
+    invalid("dump", `chain ${chain.name}`, "format", `anvil's dump could not be read: ${cause}`, chain.name)
+  const full = yield* StateFileIo.gunzip(Buffer.from(gzipHex.slice(2), "hex"), unreadable)
   const parsed = yield* Effect.try({
     try: () => {
-      const full = zlib.gunzipSync(Buffer.from(gzipHex.slice(2), "hex"))
       if (kind === "accounts") return slim(full)
       const block = JSON.parse(new TextDecoder().decode(topLevelValues(full, new Set(["block"])).get("block")))
       return { json: new Uint8Array(full), block, accounts: -1 }
     },
-    catch: (cause) =>
-      invalid("dump", `chain ${chain.name}`, "format", `anvil's dump could not be read: ${cause}`, chain.name)
+    catch: unreadable
   })
   const { block } = parsed
   const manifest: Manifest = {
@@ -210,7 +210,7 @@ export const write = Effect.fn("StateFile.write")(function*(dumped: Dumped, opti
   const manifest = { ...dumped.manifest, modules: options.modules ?? dumped.manifest.modules }
   const paths = yield* StateFileIo.paths(options.directory, options.name)
   const encoded = yield* Schema.encodeEffect(Manifest)(manifest).pipe(Effect.orDie)
-  yield* StateFileIo.writeAtomic(paths.path, zlib.gzipSync(dumped.json, { level: 9 }))
+  yield* StateFileIo.writeAtomic(paths.path, yield* StateFileIo.gzip(dumped.json))
   yield* StateFileIo.writeAtomic(paths.manifestPath, new TextEncoder().encode(`${JSON.stringify(encoded, null, 2)}\n`))
   return make(paths.path, paths.manifestPath, manifest)
 })
@@ -233,10 +233,10 @@ export const read = Effect.fn("StateFile.read")(function*(path: string) {
   const gzipped = yield* StateFileIo.readBytes(path).pipe(
     Effect.mapError(() => invalid("read", path, "format", "the state file cannot be read"))
   )
-  const json = yield* Effect.try({
-    try: () => zlib.gunzipSync(gzipped),
-    catch: () => invalid("read", path, "integrity", "the state file is not valid gzip")
-  })
+  const json = yield* StateFileIo.gunzip(
+    gzipped,
+    () => invalid("read", path, "integrity", "the state file is not valid gzip")
+  )
   if (json.length !== manifest.bytes || sha256(json) !== manifest.sha256) {
     return yield* invalid("read", path, "integrity", "its contents do not match the manifest's hash")
   }

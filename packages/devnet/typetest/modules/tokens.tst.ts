@@ -1,8 +1,6 @@
-import type * as Effect from "effect/Effect"
 import { describe, expect, it } from "tstyche"
 
 import { defineDevnet, ethereum } from "devnet"
-import type { DevnetError } from "devnet/effect/DevnetError"
 import type { DevnetHandle, EffectChain } from "devnet/effect/internal/surface"
 import { tokens } from "devnet/modules/tokens"
 
@@ -37,8 +35,6 @@ describe("tokens", () => {
 
   it("the Effect handle has the helpers as effects", () => {
     expect<EffectChain<typeof Local, "l1">["tokens"]["fund"]>().type.toBeCallableWith(holder, { USDC: 1n })
-    expect<ReturnType<EffectChain<typeof Local, "l1">["tokens"]["units"]>>().type.toBe<
-      Effect.Effect<bigint, DevnetError>
-    >()
+    expect<ReturnType<EffectChain<typeof Local, "l1">["tokens"]["units"]>>().type.toBe<bigint>()
   })
 })

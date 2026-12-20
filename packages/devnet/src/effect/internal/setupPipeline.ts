@@ -78,8 +78,9 @@ const isPromiseLike = (u: unknown): u is PromiseLike<unknown> =>
   typeof u === "object" && u !== null && typeof (u as { readonly then?: unknown }).then === "function"
 
 /**
- * A loaded module as the Effect handle shows it: its data, and each helper as a function returning an effect that
- * calls it when run.
+ * A loaded module as the Effect handle shows it: its data, and its helpers, each called when called. An effect it
+ * returns is returned as is, a Promise becomes an effect that waits for it, and a plain value is returned as is, so
+ * a selector stays a plain function.
  *
  * @internal
  */
@@ -87,14 +88,15 @@ export const effectSurface = (loaded: LoadedModule, client: Client): Record<stri
   const helpers = Object.fromEntries(
     Object.entries(loaded.api).map(([key, value]) => [
       key,
-      typeof value !== "function" ? value : (...args: ReadonlyArray<unknown>) =>
-        Effect.suspend(() => {
-          const result: unknown = value(...args)
-          if (Effect.isEffect(result)) return result
-          return isPromiseLike(result)
-            ? use(client, () => Promise.resolve(result), `${loaded.name}.${key}`)
-            : Effect.succeed(result)
-        })
+      typeof value !== "function" ? value : (...args: ReadonlyArray<unknown>) => {
+        // Only the result tells a selector from an async helper, so the helper runs now, not when the effect runs.
+        const result: unknown = value(...args)
+        if (Effect.isEffect(result) || !isPromiseLike(result)) return result
+        // The effect may run late, or never: the rejection is handled here and reported when it runs.
+        const settled = Promise.resolve(result)
+        settled.catch(() => undefined)
+        return use(client, () => settled, `${loaded.name}.${key}`)
+      }
     ])
   )
   return { ...(loaded.data as object), ...helpers }

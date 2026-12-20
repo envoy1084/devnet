@@ -169,6 +169,8 @@ interface DevnetTestOptions<Chain extends string> {
         readonly icon?: string | undefined
       } | undefined
       readonly connected?: boolean | undefined
+      readonly atomic?: boolean | undefined
+      readonly paymaster?: boolean | undefined
     }
     | undefined
   readonly clock?: "chain" | "none" | undefined
@@ -186,6 +188,9 @@ interface DevnetTestOptions<Chain extends string> {
 - `wallet.announce`: Where the wallet is announced: EIP-6963 and `window.ethereum`, both on by default.
 - `wallet.info`: The EIP-6963 identity: "Devnet", `local.devnet.wallet` and an inline icon by default.
 - `wallet.connected`: Whether the dApp starts connected, like a returning user: `false` by default.
+- `wallet.atomic`: Whether EIP-5792 bundles are atomic (all calls or none, through an `evm_snapshot`) and
+  `wallet_getCapabilities` says so: `false` by default.
+- `wallet.paymaster`: Whether the wallet reports and accepts ERC-7677's `paymasterService`; the account still pays.
 - `clock`: `"chain"` (default) keeps the browser clock in step with chain time; `"none"` leaves it alone.
 - `isolation`: `"test"` (default) reverts every test's changes after it; `"none"` keeps them.
 - `rpcRouting`: Whether `devnetAppEnv`'s sentinel URLs reach this worker's chains: `true` by default.

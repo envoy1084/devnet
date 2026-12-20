@@ -6,6 +6,7 @@ import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import * as Path from "effect/Path"
 import { createHash, randomUUID } from "node:crypto"
+import { promisify } from "node:util"
 import * as zlib from "node:zlib"
 
 import { DataDir } from "./dataDir.ts"
@@ -42,6 +43,26 @@ export const writeAtomic = Effect.fnUntraced(function*(target: string, bytes: Ui
   }))
   yield* fs.rename(temporary, target)
 }, Effect.orDie)
+
+const gzipAsync = promisify(zlib.gzip)
+const gunzipAsync = promisify(zlib.gunzip)
+
+/**
+ * Compresses at level 9 on libuv's thread pool, so several chains' states compress at once and the event loop keeps
+ * running; the bytes are the ones `gzipSync` gives.
+ *
+ * @internal
+ */
+export const gzip = (bytes: Uint8Array): Effect.Effect<Uint8Array> =>
+  Effect.promise(() => gzipAsync(bytes, { level: 9 }))
+
+/**
+ * Decompresses on libuv's thread pool; fails with `onError` of zlib's error on bytes that are not gzip.
+ *
+ * @internal
+ */
+export const gunzip = <E>(bytes: Uint8Array, onError: (cause: unknown) => E): Effect.Effect<Buffer, E> =>
+  Effect.tryPromise({ try: () => gunzipAsync(bytes), catch: onError })
 
 /** @internal */
 export const readText = (path: string) => Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(path))

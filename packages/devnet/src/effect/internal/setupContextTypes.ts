@@ -25,19 +25,22 @@ export interface Artifact<abi extends Abi = Abi> {
 }
 
 /**
- * A value hashed into a module's cache key when it is declared: an artifact, a file, or a plain value.
+ * A value hashed into a module's cache key when it is declared: an artifact, a file, the files of a directory, or a
+ * plain value. A directory is hashed by the relative path and contents of every file `include` matches (globs
+ * relative to it, every file by default), so adding, removing or editing one rebuilds the module.
  *
  * @since 0.0.1
  */
 export type Input =
   | Artifact
   | { readonly path: string }
+  | { readonly directory: string; readonly include?: ReadonlyArray<string> | undefined }
   | { readonly value: unknown }
 
 /**
  * The parameters of `deploy`: a label, the contract (an artifact, or `abi` and `bytecode`), its constructor
- * arguments, the CREATE2 salt (derived from the module and label by default; `"none"` deploys with CREATE from the
- * module's deployer) and the ether it receives.
+ * arguments, the CREATE2 salt (derived from the module and label by default; `"none"` deploys with CREATE, from
+ * `account` or else the module's deployer) and the ether it receives.
  *
  * @since 0.0.1
  */
@@ -45,9 +48,16 @@ export type DeployParams<abi extends Abi, label extends string> =
   & {
     readonly label: label
     readonly args?: ContractConstructorArgs<abi> | undefined
-    readonly salt?: Hex | "none" | undefined
     readonly value?: bigint | undefined
   }
+  & (
+    | { readonly salt?: Hex | undefined; readonly account?: undefined }
+    | {
+      readonly salt: "none"
+      /** The key the CREATE is sent from, for a constructor that stores `msg.sender`; its nonce moves. */
+      readonly account?: PrivateKeyAccount | undefined
+    }
+  )
   & (
     | { readonly abi: abi; readonly bytecode: Hex; readonly artifact?: undefined }
     | { readonly artifact: Artifact<abi>; readonly abi?: undefined; readonly bytecode?: undefined }

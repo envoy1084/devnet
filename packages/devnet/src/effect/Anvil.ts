@@ -104,11 +104,17 @@ export const defaults: {
   readonly genesisTimestamp: bigint
   /** How long automine waits to group transactions into one block. */
   readonly coalescingWindow: Millis
+  /**
+   * `chain.slotsInAnEpoch`: 0, so `safe` and `finalized` name the latest block, which a loaded state still has
+   * (anvil's own 32 puts them 32 and 64 blocks back).
+   */
+  readonly slotsInAnEpoch: number
   readonly threads: number
   readonly host: string
 } = {
   genesisTimestamp: AnvilArgs.genesisTimestamp,
   coalescingWindow: Millis(AnvilArgs.coalescingWindow),
+  slotsInAnEpoch: AnvilArgs.slotsInAnEpoch,
   threads: 1,
   host: "127.0.0.1"
 }

@@ -36,6 +36,13 @@ const text = (value: number | bigint | string) => String(value)
 export const genesisTimestamp = BigInt(1_767_225_600)
 
 /**
+ * The depth of the `safe` and `finalized` tags in slots (anvil's default is 32 and 64 blocks). A loaded state keeps
+ * only its head, so a tag that deep names a missing block, returns `null` and stalls indexers that wait for it; at 0
+ * both tags name the latest block on every chain.
+ */
+export const slotsInAnEpoch = 0
+
+/**
  * The coalescing window of devnet's default mining mode. Measured on anvil 1.10.1: without a window a
  * 30-transaction burst spreads over 5 to 9 blocks; with one it almost always lands in one. It is best-effort: on a
  * saturated machine a burst can still arrive over more than the window (seen at 10 ms in a third of full test runs,
@@ -369,7 +376,7 @@ export const build = (
       noRequestSizeLimit: true,
       configOut: join(config.directory, "anvil.json")
     },
-    chain: { id: config.chainId, hardfork: hardfork.success.flag },
+    chain: { id: config.chainId, hardfork: hardfork.success.flag, slotsInAnEpoch },
     mining: { mode: "coalesce", window: Millis(coalescingWindow) },
     logging: { color: "never" }
   }

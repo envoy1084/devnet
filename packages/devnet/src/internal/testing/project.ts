@@ -4,8 +4,7 @@
  *
  * @since 0.0.1
  */
-import * as Duration from "effect/Duration"
-import * as Effect from "effect/Effect"
+import type * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as ManagedRuntime from "effect/ManagedRuntime"
 import * as Schema from "effect/Schema"
@@ -93,13 +92,10 @@ export const runSession = async (
   }
   const logsDir = options.logsDir ?? Path.join(project.config.root, ".devnet", "vitest")
   const id = Crypto.randomUUID()
+  // Slots start together and compete for the machine, so each one after the first adds to the default.
+  const startupTimeout = options.startupTimeout ?? 60_000 + 15_000 * (slots - 1)
   const session = await runtime.runPromise(
-    startSession(devnet, { session: id, slots, logsDir }).pipe(
-      Effect.timeoutOrElse({
-        duration: Duration.millis(options.startupTimeout ?? 60_000),
-        orElse: () =>
-          Effect.die(new Error(`the devnet slots did not start within ${options.startupTimeout ?? 60_000} ms`))
-      }),
+    startSession(devnet, { session: id, slots, logsDir, startupTimeout }).pipe(
       Scope.provide(scope)
     ) as Effect.Effect<Effect.Success<ReturnType<typeof startSession>>, unknown>
   ).catch(async (error: unknown) => {

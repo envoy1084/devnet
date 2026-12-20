@@ -13,7 +13,7 @@ import * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import * as SubscriptionRef from "effect/SubscriptionRef"
-import { type Chain, type Hex, keccak256, toHex } from "viem"
+import { type Chain, type Hex, keccak256, type LocalAccount, toHex } from "viem"
 
 import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
 import { withChainTime } from "../../viem/internal/tempoChain.ts"
@@ -23,6 +23,7 @@ import { simulateAt, type SimulateAtOptions } from "../../viem/actions/simulateA
 import { localChain, mirrorChain } from "../../viem/chain.ts"
 import { createDevnetClient, type DevnetClient } from "../../viem/client.ts"
 import { devnetTransport, makeTransportHandle, type TransportHandle } from "../../viem/transport.ts"
+import { createDevnetWallet, type DevnetWalletOptions } from "../../viem/wallet.ts"
 import * as Anvil from "../Anvil.ts"
 import * as Backend from "../Backend.ts"
 import * as Binary from "../Binary.ts"
@@ -204,10 +205,13 @@ export const makeHandle = (side: ViemSide, members: {
   readonly status: Handle["status"]
   readonly statusChanges: Handle["statusChanges"]
   readonly restart: Handle["restart"]
+  /** The seconds between blocks the chain declares, which `mine` sets back after its own interval. */
+  readonly timestampInterval: number | "wall-clock"
 }): Handle => {
   const { client } = side
+  const { timestampInterval, ...fields } = members
   return Object.assign(Object.create(HandleProto), {
-    ...members,
+    ...fields,
     chainId: side.chain.id,
     chain: side.chain,
     client,
@@ -215,7 +219,7 @@ export const makeHandle = (side: ViemSide, members: {
     accounts: side.accounts,
     use: <A>(f: (scoped: DevnetClient, signal: AbortSignal) => PromiseLike<A>) =>
       use(client, (scoped, signal) => Promise.resolve(f(scoped, signal))),
-    mine: (params?: Parameters<typeof Verbs.mine>[1]) => Verbs.mine(client, params),
+    mine: (params?: Parameters<typeof Verbs.mine>[1]) => Verbs.mine(client, params, timestampInterval),
     setBalance: (params: Parameters<typeof Verbs.setBalance>[1]) => Verbs.setBalance(client, params),
     impersonate: (params: Parameters<typeof Verbs.impersonate>[1]) => Verbs.impersonate(client, params),
     dealErc20: (params: Parameters<typeof Verbs.dealErc20>[1]) => Verbs.dealErc20(client, params),
@@ -224,7 +228,14 @@ export const makeHandle = (side: ViemSide, members: {
     send: (request: Parameters<typeof Verbs.send>[1]) => Verbs.send(client, request),
     simulateAt: (options: SimulateAtOptions) => use(client, (scoped) => simulateAt(scoped, options), "simulateAt"),
     deploy: (parameters: Parameters<typeof Verbs.deploy>[1]) => Verbs.deploy(client, parameters),
-    label: (parameters: Parameters<typeof viemLabel>[1]) => Effect.sync(() => viemLabel(client, parameters))
+    label: (parameters: Parameters<typeof viemLabel>[1]) => Effect.sync(() => viemLabel(client, parameters)),
+    wallet: (account: LocalAccount, options?: DevnetWalletOptions) => {
+      const wallet = createDevnetWallet(client, { ...options, account })
+      return Object.assign(wallet, {
+        use: <A>(f: (scoped: typeof wallet.client, signal: AbortSignal) => PromiseLike<A>) =>
+          use(wallet.client, (scoped, signal) => Promise.resolve(f(scoped, signal)), "wallet")
+      })
+    }
   })
 }
 
@@ -367,7 +378,8 @@ export const startChain = Effect.fnUntraced(function*(plan: ChainPlan) {
     logs: Stream.unwrap(Effect.map(Ref.get(current), (live) => live.instance.node.logs.lines)),
     status: SubscriptionRef.get(status),
     statusChanges: SubscriptionRef.changes(status),
-    restart
+    restart,
+    timestampInterval: declaration.timestampInterval
   })
   return {
     handle,

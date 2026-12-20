@@ -1,5 +1,6 @@
 import { describe, expect, it } from "tstyche"
 
+import { withChainIds } from "devnet/effect/Devnet"
 import { base, ethereum, opStack, tempo } from "devnet/effect/internal/chainConfig"
 import { chain, defineDevnet, make } from "devnet/effect/internal/declaration"
 import type { ChainNames, ChainsOf, DevnetHandle, IdOf, ModulesOf } from "devnet/effect/internal/surface"
@@ -52,5 +53,19 @@ describe("declaration", () => {
   it("the builder rejects reserved and repeated chain names", () => {
     expect(make("x").add).type.not.toBeCallableWith({ revert: ethereum() })
     expect(make("x").add({ l1: ethereum() }).add).type.not.toBeCallableWith({ l1: ethereum() })
+  })
+
+  it("withChainIds changes the chain ids' types and the identifier", () => {
+    const derived = withChainIds(Local, { l1: 1 })
+    const named = withChainIds(Local, { l1: 1, op: 10 }, { id: "mainnet" })
+    const both = withChainIds(Local, { l1: 1, op: 10 })
+
+    expect<IdOf<typeof derived>>().type.toBe<"local@l1-1">()
+    expect<IdOf<typeof named>>().type.toBe<"mainnet">()
+    expect<IdOf<typeof both>>().type.toBe<`local@${string}`>()
+    expect<ChainsOf<typeof named>["op"]>().type.toBe<ReturnType<typeof opStack<10, "l1">>>()
+    expect<ChainNames<typeof derived>>().type.toBe<"l1" | "op">()
+    expect(withChainIds).type.not.toBeCallableWith(Local, { l3: 1 })
+    expect(withChainIds({ l3: 1 })).type.not.toBeCallableWith(Local)
   })
 })
