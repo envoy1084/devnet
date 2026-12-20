@@ -30,12 +30,11 @@ class Shared extends Devnet.make("isolation").add({ l1: Chain.ethereum() }).enab
 const emitter = SetupModule.make({
   name: "emitter",
   chains: ["l1"],
-  setup: (ctx) =>
-    Effect.gen(function*() {
-      const events = yield* ctx.deploy({ label: "events", abi: eventsAbi, bytecode: eventsBytecode })
-      yield* ctx.write(events, "emitAll", [])
-      return { events }
-    })
+  setup: Effect.fnUntraced(function*(ctx: SetupModule.Context<{}>) {
+    const events = yield* ctx.deploy({ label: "events", abi: eventsAbi, bytecode: eventsBytecode })
+    yield* ctx.write(events, "emitAll", [])
+    return { events }
+  })
 })
 
 class History extends Devnet.make("isolation-history", { cache: { kind: "full" } })
