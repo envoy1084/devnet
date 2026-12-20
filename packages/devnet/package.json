@@ -123,7 +123,6 @@
   "devDependencies": {
     "@pimlico/alto": "0.0.21",
     "@types/node": "catalog:",
-    "jsdom": "31.3.0",
     "permissionless": "0.5.2",
     "viem": "catalog:"
   }
