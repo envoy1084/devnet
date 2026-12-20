@@ -139,7 +139,7 @@ instead.
 
 | Member                        | What it does                                                                                |
 | ----------------------------- | ------------------------------------------------------------------------------------------- |
-| `deploy`                      | Deploys by CREATE2 (`salt: "none"` deploys by CREATE from `accounts.deployer`)              |
+| `deploy`                      | Deploys by CREATE2 (`salt: "none"` deploys by CREATE from `account` or `accounts.deployer`) |
 | `write`, `send`               | Sends a transaction, from the module's deployer by default, and waits for the receipt       |
 | `etch`                        | Writes runtime code at a fixed address, for canonical singletons                            |
 | `at`                          | Adopts a contract that already has code, such as one on a fork                              |
@@ -311,7 +311,8 @@ the project root: `out` is relative to the working directory.
 ### The owner of a deployed contract is an unknown address
 
 The constructor stored `msg.sender`, which is the CREATE2 factory. Pass the owner as a constructor argument, or
-deploy with `salt: "none"` so `ctx.accounts.deployer` is the sender.
+deploy with `salt: "none"` so `ctx.accounts.deployer` is the sender. To make another key the sender, pass it as
+`account`: `ctx.deploy({ label: "ledger", artifact: Ledger, salt: "none", account: yield* ctx.accounts.derive("owner") })`.
 
 ### A setup change does not take effect
 

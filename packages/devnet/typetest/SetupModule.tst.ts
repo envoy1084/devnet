@@ -67,6 +67,21 @@ describe("SetupModule", () => {
         const deployed = await ctx.deploy({ label: "vault", abi: vaultAbi, bytecode: "0x00" })
         expect(deployed.label).type.toBe<"vault">()
         expect(deployed.abi).type.toBe<typeof vaultAbi>()
+        const owner = ctx.accounts.deployer
+        expect(ctx.deploy).type.toBeCallableWith({
+          label: "vault",
+          abi: vaultAbi,
+          bytecode: "0x00",
+          salt: "none",
+          account: owner
+        })
+        // A CREATE2 deploy is sent by the factory, so an account would not be the sender.
+        expect(ctx.deploy).type.not.toBeCallableWith({
+          label: "vault",
+          abi: vaultAbi,
+          bytecode: "0x00",
+          account: owner
+        })
         return {}
       }
     })

@@ -36,8 +36,8 @@ export type Input =
 
 /**
  * The parameters of `deploy`: a label, the contract (an artifact, or `abi` and `bytecode`), its constructor
- * arguments, the CREATE2 salt (derived from the module and label by default; `"none"` deploys with CREATE from the
- * module's deployer) and the ether it receives.
+ * arguments, the CREATE2 salt (derived from the module and label by default; `"none"` deploys with CREATE, from
+ * `account` or else the module's deployer) and the ether it receives.
  *
  * @since 0.0.1
  */
@@ -45,9 +45,16 @@ export type DeployParams<abi extends Abi, label extends string> =
   & {
     readonly label: label
     readonly args?: ContractConstructorArgs<abi> | undefined
-    readonly salt?: Hex | "none" | undefined
     readonly value?: bigint | undefined
   }
+  & (
+    | { readonly salt?: Hex | undefined; readonly account?: undefined }
+    | {
+      readonly salt: "none"
+      /** The key the CREATE is sent from, for a constructor that stores `msg.sender`; its nonce moves. */
+      readonly account?: PrivateKeyAccount | undefined
+    }
+  )
   & (
     | { readonly abi: abi; readonly bytecode: Hex; readonly artifact?: undefined }
     | { readonly artifact: Artifact<abi>; readonly abi?: undefined; readonly bytecode?: undefined }
