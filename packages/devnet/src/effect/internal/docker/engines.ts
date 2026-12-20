@@ -31,10 +31,15 @@ export interface Engine {
 
 const anvilMnemonic = "test test test test test test test test test test test junk"
 
-const mnemonicKeys = Array.from({ length: 10 }, (_, addressIndex) => {
-  const key = mnemonicToAccount(anvilMnemonic, { addressIndex }).getHdKey().privateKey!
-  return `0x${Buffer.from(key).toString("hex")}` as Hex
-})
+let mnemonicKeys: ReadonlyArray<Hex> | undefined
+
+// Derived on first use: PBKDF2 and BIP-32 for ten keys take about 100 ms, which every process that imports devnet
+// would pay at import time, though only a Tempo node needs them.
+const anvilKeys = (): ReadonlyArray<Hex> =>
+  mnemonicKeys ??= Array.from({ length: 10 }, (_, addressIndex) => {
+    const key = mnemonicToAccount(anvilMnemonic, { addressIndex }).getHdKey().privateKey!
+    return `0x${Buffer.from(key).toString("hex")}` as Hex
+  })
 
 /**
  * Arguments of the real Tempo node in dev mode, as `tempo localnet` runs it: a datadir on tmpfs, discovery off, and
@@ -71,7 +76,7 @@ export const tempoNodeArgs = (options: {
     ? [
       "--faucet.enabled",
       "--faucet.private-key",
-      mnemonicKeys[0]!,
+      anvilKeys()[0]!,
       "--faucet.amount",
       "1000000000000000",
       "--faucet.node-address",
@@ -119,7 +124,9 @@ export const engines: Readonly<Record<Engine["name"], Engine>> = {
     entrypoint: ["tempo"],
     // The datadir dies with the container.
     tmpfs: { "/data": "rw" },
-    keys: mnemonicKeys
+    get keys() {
+      return anvilKeys()
+    }
   },
   nitro: {
     name: "nitro",
