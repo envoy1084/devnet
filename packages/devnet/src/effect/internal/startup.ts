@@ -20,7 +20,7 @@ import * as Source from "../Source.ts"
 import * as Tempo from "../Tempo.ts"
 import { AttachedIsolation } from "./attachedIsolation.ts"
 import { attachChain } from "./chainAttach.ts"
-import { makeClock } from "./chainClock.ts"
+import { chainClock, makeClock } from "./chainClock.ts"
 import { type RunningChain, startChain } from "./chainHandle.ts"
 import { chainParticipant, feePayerParticipant } from "./chainParticipant.ts"
 import { DataDir, defaultDataDir } from "./dataDir.ts"
@@ -484,12 +484,22 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
   const contracts = new Map<string, Readonly<Record<string, unknown>>>()
   for (const [name, modulesOnChain] of loaded) contracts.set(name, yield* contractsOf(name, modulesOnChain))
 
+  // One clock for every chain; a chain's own `clock` is its view of it, so their moves queue together.
+  const clock = makeClock(
+    names.map((name) => ({
+      name,
+      handle: chains.get(name)!.handle,
+      interval: declarations[name]!.timestampInterval
+    }))
+  )
+
   // Fold module fields into the chain handles; the keyed chain services are the folded handles.
   const services: Record<string, Chain.Handle> = {}
   for (const name of names) {
     const base = chains.get(name)!.handle
     const fields: Record<string, unknown> = {
       contracts: contracts.get(name) ?? {},
+      clock: chainClock(clock, name),
       ...(attached?._tag === "Owner"
         ? { snapshot: attached.snapshot(name), revert: attached.revert }
         : {
@@ -555,13 +565,7 @@ export const start = Effect.fnUntraced(function*(devnet: AnyDevnet, mode: Mode) 
         revert: (snapshot: SnapshotValue) => isolationOf("revert") ?? store!.revert(snapshot),
         reset: isolationOf("reset") ?? store!.reset
       }),
-    clock: makeClock(
-      names.map((name) => ({
-        name,
-        handle: services[name]!,
-        interval: declarations[name]!.timestampInterval
-      }))
-    ),
+    clock,
     manifest: describe({
       ...(store === undefined ? {} : {
         state: (chain: string) =>

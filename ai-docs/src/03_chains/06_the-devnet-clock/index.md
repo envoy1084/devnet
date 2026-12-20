@@ -65,6 +65,11 @@ flowchart LR
 diagram, `l1`
 is ahead at 12 seconds, so both chains land at 72 seconds.
 
+The devnet clock moves every chain on purpose: a test that compares times across chains sees one time. Moving a
+single chain is a deliberate choice, for a test that needs one chain ahead of the others, such as an L2 past its
+challenge window while the L1 waits. Pass `{ chain }` to `advance` or `warp`, or use the chain's own `clock`, as in
+`devnet.op.clock.advance("2 minutes")`. That chain stays ahead until the next move of every chain aligns them.
+
 ## The four calls
 
 | Call             | What it does                                                                            |
@@ -74,7 +79,8 @@ is ahead at 12 seconds, so both chains land at 72 seconds.
 | `warp(to)`       | Mines one block on every chain at exactly `to`, a `Date` or seconds                     |
 | `sync()`         | Reads every chain's latest timestamp again; it moves nothing                            |
 
-`advance` and `warp` take `mine: false` to set the next block's timestamp without mining. `sync` refreshes the
+`advance` and `warp` take `mine: false` to set the next block's timestamp without mining, and `chain` to move that
+chain only. `sync` refreshes the
 timestamps that synchronous reads return, such as the Effect `Clock` of
 [`ChainClock.layerFollowChain`](../../../reference/effect/ChainClock.md#layerfollowchain).
 

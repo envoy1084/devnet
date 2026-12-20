@@ -89,6 +89,34 @@ again.
 The duration is a whole number of seconds, as a string (`"1 day"`, `"90 minutes"`) or any Effect `Duration`
 input.
 
+## Move one chain
+
+`{ chain }` moves that chain alone, and the chain handle's `clock` does the same:
+
+```ts
+// one-chain.ts
+import { createDevnet, defineDevnet, ethereum, opStack } from "devnet"
+
+await using devnet = await createDevnet(
+  defineDevnet({ chains: { l1: ethereum(), op: opStack({ parent: "l1" }) } })
+)
+
+const ahead = await devnet.clock.advance("2 minutes", { chain: "op" })
+console.log(ahead, await devnet.clock.now({ chain: "l1" }))
+
+await devnet.op.clock.warp(ahead + 60n)
+console.log(await devnet.op.clock.now())
+```
+
+```text
+1767225720n 1767225600n
+1767225780n
+```
+
+`advance` with `chain` starts from that chain's latest timestamp, not the latest of all chains. The chain stays
+ahead of the others until the next `advance` or `warp` without `chain`. Prefer moving every chain: a test that
+compares times across chains then sees one time.
+
 ## Warp to a date
 
 `devnet.clock.warp` mines one block on every chain at an exact time, a `Date` or a timestamp in seconds:
@@ -182,6 +210,11 @@ export const program = Effect.gen(function*() {
   const later = yield* ChainClock.advance(Local, "1 day")
   yield* ChainClock.warp(Local, later + 3600n)
   return yield* ChainClock.now(Local, { chain: "op" })
+})
+
+export const opAhead = Effect.gen(function*() {
+  const op = yield* Devnet.chain(Local, "op")
+  return yield* op.clock.advance("2 minutes")
 })
 
 export const ChainTime = ChainClock.layerFollowChain(Local)
