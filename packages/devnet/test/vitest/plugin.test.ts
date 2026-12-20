@@ -25,6 +25,13 @@ describe("devnet vite plugin", () => {
     assert.deepStrictEqual(slotLogs, [])
   })
 
+  it("loads a declaration that reads files by URL in a jsdom project", async () => {
+    const { records, tests } = await runFixture("jsdom")
+
+    assert.deepStrictEqual(tests.map((test) => test.state), ["pass"])
+    assert.deepStrictEqual(records, [{ test: "jsdom", window: "object", chainId: 4343 }])
+  })
+
   it("works from an explicit global setup with setupDevnet", async () => {
     const { records, tests } = await runFixture("explicit")
 
