@@ -1,5 +1,92 @@
 # devnet
 
+## 0.0.5
+
+### Patch Changes
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`7dca37c`](https://github.com/envoy1084/devnet/commit/7dca37c2857d3ea3d5cf340eca40881bad9df3db) Thanks [@envoy1084](https://github.com/envoy1084)! - Type `aa.bundler` and `aa.paymaster` from the `aa` options. With the default bundler and paymaster (or any bundler declaration and paymaster options) they are no longer `| undefined`, so `l1.aa.bundler!` loses its `!`; `bundler: "none"` and `paymaster: false` type them `undefined`. `AaContribution` takes two new type parameters for this, defaulting to the previous wide types, and `BundlerOf` and `PaymasterOf` derive them from the options.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`ec5a3e7`](https://github.com/envoy1084/devnet/commit/ec5a3e71c0ba7c0d9a8528046f3f384f1c022a47) Thanks [@envoy1084](https://github.com/envoy1084)! - `canonical` installs ERC-6492's UniversalSigValidator at `0x164af34fAF9879394370C7f09064127C043A35E9`, its address on
+  mainnet, Base and OP Mainnet, as `canonical.universalSigValidator`. Contracts that check signatures of accounts not
+  deployed yet, such as ENS's reverse registrars, call it there. The chain's viem `contracts.erc6492Verifier` points at
+  it, so `verifyHash` and `verifyMessage` use it. It is in the default `include`; the runtime code is mainnet's, and
+  its source and CC0-1.0 license are in `THIRD_PARTY_NOTICES.md`.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`605a0be`](https://github.com/envoy1084/devnet/commit/605a0bef050dbcded21d4240cdcd7dafdd5d6a7e) Thanks [@envoy1084](https://github.com/envoy1084)! - Make `devnet capture` warn when a captured state does not start at the fork block's time. A copy whose clock differs from its source fails time-dependent checks (signatures, DNSSEC windows) that passed on the source. The run now compares the dumped state's block timestamp, counted back to the chain's first block, with the fork block's, and names both and the `genesisTimestamp` to set. The capture's `source` data gains the fork block's `timestamp`. `Source.state` documents that `genesisTimestamp` does not apply to a chain started from a state.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`11ac01f`](https://github.com/envoy1084/devnet/commit/11ac01ffb288a909aa4a309e35b51b891bb77add) Thanks [@envoy1084](https://github.com/envoy1084)! - `capture` takes a read script, `reads: ({ client, transport, ccipRead }) => …`, run once against the fork: every
+  `eth_call` it sends becomes a sample, so the copy holds every slot your own code reads and each call is verified on
+  the copy. `samples` is now optional. With `ccipRead: true` the script's CCIP-Read gateway answers are stored with the
+  capture (`l1.capture.gateways`) and the chain's clients answer those lookups themselves; `l1.capture.ccipRead` is
+  viem's `ccipRead` option for a client of your own. The devnet chain client now has a `ccipRead` object of its own,
+  which changes nothing until a module installs answers.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`a7cea61`](https://github.com/envoy1084/devnet/commit/a7cea61d04c4b2ab56bc7bd8dfab24ed22498fce) Thanks [@envoy1084](https://github.com/envoy1084)! - Add `account` to a setup module's `ctx.deploy` with `salt: "none"`: the CREATE is sent from that key, so a constructor
+  that stores `msg.sender` sees it, and the contract is recorded as a module contract like any other deploy.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`b7342c0`](https://github.com/envoy1084/devnet/commit/b7342c0e878f7067b6aaecd9a6ba0daae4a035b8) Thanks [@envoy1084](https://github.com/envoy1084)! - Add `isolate: true` to `DevnetTest.layer`: each test of the block runs between a snapshot and a revert, with a funded
+  `DevnetTest.TestAccount` (`fund` sets the amount). It replaces a nested
+  `it.layer(DevnetTest.isolated(D), { buildPerTest: true })`. Without it, the block's tests share the devnet's state, as
+  before.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`2cebce6`](https://github.com/envoy1084/devnet/commit/2cebce6e1d89e6346b65d9753953631ff83f2a3c) Thanks [@envoy1084](https://github.com/envoy1084)! - Add `Devnet.withChainIds` (and `withChainIds` from `devnet`): derives a declaration that runs some chains on other
+  chain ids, with the same chains, modules and options, such as `withChainIds(Local, { l1: 1 })` for an indexer that
+  only serves chain 1. The result has its own identifier (`id`, by default `local@l1-1`), so its Vitest slots, cached
+  layers and derived accounts are its own. The other chains keep the ids they resolved to.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`f54e6ae`](https://github.com/envoy1084/devnet/commit/f54e6ae94cf0e4c823785f4eec4b763ace04a9e8) Thanks [@envoy1084](https://github.com/envoy1084)! - Accept a directory as a setup module input: `inputs: { src: { directory, include } }` hashes the relative path and
+  contents of every file the `include` globs match, so a new or edited helper file rebuilds the module's cached layer.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`0acf142`](https://github.com/envoy1084/devnet/commit/0acf142192faf35452ef23a3b3a4a92632f1e313) Thanks [@envoy1084](https://github.com/envoy1084)! - The error for a setup module enabled twice under one name now says to rename the second with `.as(newName)`, at the
+  type level and at runtime. The setup module guide shows one module enabled twice with different options and chains.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`58c1a49`](https://github.com/envoy1084/devnet/commit/58c1a49d3eb7cdbca07bf0958d3078bb0c579673) Thanks [@envoy1084](https://github.com/envoy1084)! - Add `chain.wallet(account, options)` to both chain handles, and `createDevnetWallet` to `devnet/viem`: an EIP-1193
+  wallet that serves EIP-5792 (`wallet_sendCalls`, `wallet_getCallsStatus`, `wallet_getCapabilities`,
+  `wallet_showCallsStatus`), which anvil does not. viem's `sendCalls` and `waitForCallsStatus` run against it
+  unchanged. `atomic` runs each bundle inside an `evm_snapshot` and reverts it when a call fails, `paymaster` reports
+  `paymasterService`, `chainId` changes the reported chain, and `rejectAfter` rejects every send after the n-th.
+  
+  The Playwright wallet takes the same `atomic` and `paymaster` options. Its bundles now stop at the first failing
+  call and report status 600, 500 or 400 instead of rejecting `wallet_sendCalls`, and it answers
+  `wallet_showCallsStatus`.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`4b8717d`](https://github.com/envoy1084/devnet/commit/4b8717d6c6da18338a978cebb9a1278d1e087764) Thanks [@envoy1084](https://github.com/envoy1084)! - Start Vitest projects faster. Importing devnet no longer derives the Tempo node's dev keys (about 110 ms in the main process and in every test file's worker). The plugin starts every slot at once; slots after the first wait only for the first slot's setup modules, so a cold cache still runs setup once. A cached setup reads and checks only the layer it loads, and state files compress on the thread pool, so slots no longer take turns. A startup timeout now names slot 2 by the startup steps it waits on instead of "not begun, waits for slot 1".
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`a386fd8`](https://github.com/envoy1084/devnet/commit/a386fd8f6d7faaf627e655a8de0f0338b87407c6) Thanks [@envoy1084](https://github.com/envoy1084)! - Add `cache: { kind: "full" }` to `Devnet.make` and `defineDevnet`: each setup module layer keeps every block,
+  transaction and receipt, so on a chain started from the cache `eth_getLogs` from block 0 returns the setup's events
+  and indexers see its history. Isolated copies start from a full baseline too. The default (`"accounts"`) keeps the
+  slim layers and their keys.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`129b497`](https://github.com/envoy1084/devnet/commit/129b49719ddc66e7f97b7d80b4ceb0aace8ee7d4) Thanks [@envoy1084](https://github.com/envoy1084)! - The Vitest plugin now loads a declaration that reads its files by `new URL("…", import.meta.url)` in a jsdom or
+  happy-dom project. Before, Vite's browser transform rewrote those URLs into served ones, and importing the
+  declaration failed with `The URL must be of scheme file`. The plugin keeps them file URLs in the declaration and the
+  modules it imports; the test's own modules are transformed as before.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`4b6349a`](https://github.com/envoy1084/devnet/commit/4b6349a1c79fed37339ab7e1de0d13114489b1f5) Thanks [@envoy1084](https://github.com/envoy1084)! - Read responses of any size from devnet's own nodes. `anvil_dumpState` on a chain holding more than 10 MiB of state failed with viem's `ResponseBodyTooLargeError`; the chain transport, the capture fork, Docker engine setup and the Playwright wallet now send `maxResponseBodySize: false`.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`320b760`](https://github.com/envoy1084/devnet/commit/320b7609fff3e9c3781947ac23a20521ba655a19) Thanks [@envoy1084](https://github.com/envoy1084)! - Honor `interval` in `Chain.Handle.mine({ blocks, interval })` and the Promise `mine`. anvil stamped the blocks with the chain's `timestampInterval` and ignored the one given, so `mine({ blocks: 2, interval: 120 })` on an OP chain moved 4 seconds. The blocks are now `interval` seconds apart on every family, and the chain's own interval applies again afterwards. Without `interval`, blocks are the chain's `timestampInterval` apart, as before.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`5485af6`](https://github.com/envoy1084/devnet/commit/5485af692212202b074fe3009bd1ee22793f34d0) Thanks [@envoy1084](https://github.com/envoy1084)! - Add `Module.serve(app, { host, port })`: serves an Effect HTTP app in this process until the scope closes and returns
+  its URL, so a process module's `start` can serve a gateway or a mock API that stops with the devnet.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`b10b1c1`](https://github.com/envoy1084/devnet/commit/b10b1c195b17dd28478e4ef4de4976a3b2daf386) Thanks [@envoy1084](https://github.com/envoy1084)! - The Vitest plugin's default `startupTimeout` now grows with the slot count: 60 seconds plus 15 for each slot after the
+  first. When the start times out, the error names each slot still starting and the startup steps it waits on
+  (`slot 1: waiting on setup:l1`, `slot 2: not begun, waits for slot 1`). The Playwright host reports the same.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`3102850`](https://github.com/envoy1084/devnet/commit/3102850f7cb0dca6b2e73e2fa41ba9f281df6885) Thanks [@envoy1084](https://github.com/envoy1084)! - Name the missing layer when `Devnet.chain`, `Devnet.module` or `Devnet.tag` is used without it. Yielding one outside `Devnet.layer(D)` died with Effect's bare `Service not found: devnet/Chain/<id>/<chain>`; it now dies with a `DevnetError` whose new `NotProvided` reason says `Devnet.chain(Mainnet, "l1") of devnet "ens-mainnet" is not provided: provide Devnet.layer(Mainnet), or run the test in DevnetTest.layer(Mainnet)`.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`80093e3`](https://github.com/envoy1084/devnet/commit/80093e3caa0c26b65d9cd8383b0f7090bd2c8c21) Thanks [@envoy1084](https://github.com/envoy1084)! - Move one chain's time. `devnet.clock.advance(span, { chain })` and `warp(to, { chain })`, `ChainClock.advance(D, span, { chain })` and `ChainClock.warp(D, to, { chain })` move that chain alone, and every chain handle has a `clock` (`now`, `advance`, `warp`) for its own chain, in the Effect and Promise APIs. Moves of every chain still align them; a chain moved alone stays ahead until the next one.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`ec8b894`](https://github.com/envoy1084/devnet/commit/ec8b8941f3f203cd5c53dd1d9da2d47f8908a45a) Thanks [@envoy1084](https://github.com/envoy1084)! - A setup module helper that returns a plain value, such as a selector (`fixtures.where(tags)`, `tokens.units`), now
+  returns that value on the Effect handle too, instead of an effect: the same shape as on the Promise handle and in
+  the module's own code. Helpers returning Promises still become effects, and every helper runs when it is called.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`e09f517`](https://github.com/envoy1084/devnet/commit/e09f5177fd9eb0fa79ad05c07abe6ef1885ef2e5) Thanks [@envoy1084](https://github.com/envoy1084)! - Resolve the `safe` and `finalized` block tags on a chain loaded from a state. anvil puts them 32 and 64 blocks behind the head, which a slim state does not keep, so they returned `null` and indexers waiting for them stalled. devnet now starts anvil with `slotsInAnEpoch: 0` (`Anvil.defaults.slotsInAnEpoch`), so both name the latest block; `anvil: { chain: { slotsInAnEpoch: 32 } }` restores anvil's depth.
+
+- [#13](https://github.com/envoy1084/devnet/pull/13) [`c0152f7`](https://github.com/envoy1084/devnet/commit/c0152f732ae28327095f115b349988008e3ff55d) Thanks [@envoy1084](https://github.com/envoy1084)! - `devnet state build` takes several declarations in one run (`--export Mainnet,Sepolia`), built in order into one
+  cache directory. `--force` deletes the directory once, before the first, so every export's layers stay. The new
+  `--determinism` builds every layer twice in fresh directories and fails when a file differs.
+
 ## 0.0.4
 
 ### Patch Changes
