@@ -73,12 +73,10 @@ describe("StateFile", () => {
             const accounts = yield* snapshotOf(chain)
             const latest = yield* chain.use((client) => client.getBlock())
             // Indexers wait for both tags; a slim state keeps only the head, so they must name it.
-            const tags = yield* Effect.forEach(["safe", "finalized"] as const, (tag) =>
-              chain.use((client) =>
-                client.request({ method: "eth_getBlockByNumber", params: [tag, false] }).then((block) =>
-                  block?.number ?? null
-                )
-              ))
+            const tags = yield* Effect.forEach(
+              ["safe", "finalized"] as const,
+              (tag) => chain.use((client) => client.getBlock({ blockTag: tag }).then((block) => block.number))
+            )
             yield* chain.mine()
             return [
               accounts,
@@ -93,7 +91,7 @@ describe("StateFile", () => {
         assert.strictEqual(file.manifest.head.timestamp, head.timestamp)
         assert.strictEqual(loadedHead.number, head.number)
         assert.strictEqual(loadedHead.timestamp, head.timestamp)
-        assert.deepStrictEqual(checkpoints, [numberToHex(head.number), numberToHex(head.number)])
+        assert.deepStrictEqual(checkpoints, [head.number, head.number])
         assert.strictEqual(next.timestamp, head.timestamp + BigInt(12))
         assert.isAtLeast(file.manifest.accounts, 50)
       }).pipe(Effect.scoped))
