@@ -109,7 +109,7 @@ What a capture did.
 
 ```ts
 interface CaptureReport {
-  readonly source: { readonly chainId: number; readonly blockNumber: bigint }
+  readonly source: { readonly chainId: number; readonly blockNumber: bigint; readonly timestamp: bigint }
   readonly accounts: number
   readonly slots: number
   readonly samples: ReadonlyArray<{ readonly label: string; readonly verified: boolean }>
@@ -119,6 +119,7 @@ interface CaptureReport {
 
 **Members**
 
+- `source`: The source chain, the pinned block and that block's timestamp, in seconds.
 - `codeHashes`: The code hash of each listed contract, by label.
 
 ### CaptureSource
@@ -159,11 +160,19 @@ What `capture` leaves on a chain: each listed contract under its label, and wher
 type Data<C> =
   & { readonly [L in keyof C & string]: ContractRef.ContractRef<C[L] extends ContractSpec ? C[L]["abi"] : Abi, L> }
   & {
-    readonly source: { readonly chainId: number; readonly blockNumber: bigint }
+    readonly source: {
+      readonly chainId: number
+      readonly blockNumber: bigint
+      readonly timestamp?: bigint | undefined
+    }
     readonly accounts: number
     readonly slots: number
   }
 ```
+
+**Members**
+
+- `source`: The source chain, the pinned block and its timestamp (absent from a capture an earlier devnet cached).
 
 ### Sample
 

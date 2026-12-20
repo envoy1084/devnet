@@ -297,7 +297,7 @@ interface Handle<out Name extends string = string, out Client = DevnetClient> ex
 - `statusChanges`: The current status, then every change.
 - `restart`: Restarts the node on the same port from its declared source.
 - `use`: Runs viem calls as an effect; see the interface's details.
-- `mine`: Mines `blocks` blocks (1 by default), `interval` seconds apart (0 by default).
+- `mine`: Mines `blocks` blocks (1 by default), `interval` seconds apart (the chain's `timestampInterval` by default).
 - `impersonate`: Impersonates an address until the scope closes. With `lendEther`, its balance is topped up for the scope and set
   back to exactly what it was afterwards.
 - `fund`: Funds an address without a transaction: `ether` in wei, and exact `tokens` balances (by token address) with

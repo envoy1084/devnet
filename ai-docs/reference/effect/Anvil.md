@@ -28,6 +28,7 @@ devnet's defaults for every anvil it starts, beyond those of the chain's family.
 declare const defaults: {
   readonly genesisTimestamp: bigint
   readonly coalescingWindow: Millis
+  readonly slotsInAnEpoch: number
   readonly threads: number
   readonly host: string
 }
@@ -37,6 +38,8 @@ declare const defaults: {
 
 - `genesisTimestamp`: The genesis time of fresh chains: 2026-01-01T00:00:00Z.
 - `coalescingWindow`: How long automine waits to group transactions into one block.
+- `slotsInAnEpoch`: `chain.slotsInAnEpoch`: 0, so `safe` and `finalized` name the latest block, which a loaded state still has
+  (anvil's own 32 puts them 32 and 64 blocks back).
 
 ## Constructors
 

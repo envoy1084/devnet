@@ -518,7 +518,7 @@ Re-exported from [`devnet/promise/types`](promise/types.md#chainhandle).
 - `logs`: The node's log lines: the buffered ones, then new ones, until the devnet stops or `signal` aborts.
 - `restart`: Restarts the node on the same port; the client keeps working. Counterpart: `Chain.Handle.restart`.
 - `use`: Runs viem calls with a client bound to the call's signal, so aborting stops its requests and polling.
-- `mine`: Mines `blocks` blocks (1 by default), `interval` seconds apart (0 by default).
+- `mine`: Mines `blocks` blocks (1 by default), `interval` seconds apart (the chain's `timestampInterval` by default).
 - `impersonate`: Impersonates an address until the returned account is disposed (`await using`) or the devnet stops. With
   `lendEther`, its balance is topped up meanwhile and set back exactly afterwards.
 - `fund`: Funds an address without a transaction: `ether`, and exact `tokens` balances. Counterpart: `Chain.Handle.fund`.

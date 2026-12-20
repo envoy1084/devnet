@@ -465,6 +465,12 @@ The service is an `Effect` of the chain, so `yield*`, `Effect.map` and `Effect.f
 of names (`"l1" | "op"`) gives one service that requires each named chain, which `layer` provides; its client
 has the actions every named chain shares, so `client.extend(…)` works on it.
 
+**Gotchas**
+
+Without `layer` (or `DevnetTest.layer`) the type checker reports the missing requirement. When a harness hides
+it, yielding the service dies with a `DevnetError` whose `NotProvided` reason names the declaration and the layer
+to provide, instead of Effect's bare `Service not found`.
+
 ```ts
 declare function chain<D extends Devnet.Any, const K extends Devnet.ChainName<D>>(
   self: D,

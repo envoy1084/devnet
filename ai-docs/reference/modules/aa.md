@@ -15,7 +15,7 @@ import { … } from "devnet/modules/aa"
 
 Since 0.0.1. Stability: unstable.
 
-[API reference](../README.md) · [Guides](../../README.md) · [Bundlers](#bundlers) · [Constants](#constants) · [Constructors](#constructors) · [Models](#models)
+[API reference](../README.md) · [Guides](../../README.md) · [Bundlers](#bundlers) · [Constants](#constants) · [Constructors](#constructors) · [Models](#models) · [Utility types](#utility-types)
 
 ## Bundlers
 
@@ -92,10 +92,12 @@ cannot use throws at the declaration: `aa: "kernel@3.3" requires EntryPoint "0.7
 declare function aa<
   const Chains extends string,
   const V extends EntryPointVersion = EntryPointVersion,
-  const A extends AccountId = "simple" | "simple7702"
+  const A extends AccountId = "simple" | "simple7702",
+  const B extends BundlerOption = "dev",
+  const P extends PaymasterOption = true
 >(
-  options: AaOptions<Chains, V, A> & Compatible<NoInfer<V>, NoInfer<A>>
-): SetupModule.SetupModule<"aa", Data<V>, {}, never, Chains, never, never, AaContribution<A>>
+  options: AaOptions<Chains, V, A, B, P> & Compatible<NoInfer<V>, NoInfer<A>>
+): SetupModule.SetupModule<"aa", Data<V>, {}, never, Chains, never, never, AaContribution<A, B, P>>
 ```
 
 **Example** (Account abstraction on one chain)
@@ -199,15 +201,20 @@ interface AaBundlerPromise
 
 Since 0.0.1. Stability: unstable.
 
-What `aa`'s start half adds to `devnet.<chain>.aa`, next to its setup data.
+What `aa`'s start half adds to `devnet.<chain>.aa`, next to its setup data. `bundler` and `paymaster` follow the
+options `B` and `P`: present by default, `undefined` with `bundler: "none"` or `paymaster: false`.
 
 ```ts
-interface AaContribution<A extends AccountId = AccountId> extends Module.Contribution {
+interface AaContribution<
+  A extends AccountId = AccountId,
+  B extends BundlerOption = BundlerOption,
+  P extends PaymasterOption = PaymasterOption
+> extends Module.Contribution {
   readonly effect: {
     /** `undefined` with `bundler: "none"`. */
-    readonly bundler: AaBundler | undefined
+    readonly bundler: WithBundler<B, AaBundler>
     /** `undefined` with `paymaster: false`. */
-    readonly paymaster: AaPaymaster | undefined
+    readonly paymaster: WithPaymaster<P, AaPaymaster>
     readonly accounts: AccountHelpers<A, "effect">
     /**
      * Sends a user operation and waits for its receipt: signs the EIP-7702 authorization a 7702 account still needs,
@@ -225,8 +232,8 @@ interface AaContribution<A extends AccountId = AccountId> extends Module.Contrib
     readonly upkeep: Effect.Effect<void, DevnetError.DevnetError>
   }
   readonly promise: {
-    readonly bundler: AaBundlerPromise | undefined
-    readonly paymaster: AaPaymasterPromise | undefined
+    readonly bundler: WithBundler<B, AaBundlerPromise>
+    readonly paymaster: WithPaymaster<P, AaPaymasterPromise>
     readonly accounts: AccountHelpers<A, "promise">
     readonly sendUserOperation: (
       options: SendUserOperationOptions,
@@ -246,12 +253,18 @@ Since 0.0.1. Stability: unstable.
 The options of `aa`.
 
 ```ts
-interface AaOptions<Chains extends string, V extends EntryPointVersion, A extends AccountId> {
+interface AaOptions<
+  Chains extends string,
+  V extends EntryPointVersion,
+  A extends AccountId,
+  B extends BundlerOption = BundlerOption,
+  P extends PaymasterOption = PaymasterOption
+> {
   readonly chains: ReadonlyArray<Chains>
   readonly entryPoints?: ReadonlyArray<V> | undefined
   readonly accounts?: ReadonlyArray<A> | undefined
-  readonly paymaster?: boolean | PaymasterOptions | undefined
-  readonly bundler?: "dev" | "none" | Bundler.Declaration | undefined
+  readonly paymaster?: P
+  readonly bundler?: B
   readonly staking?: { readonly factories?: boolean | undefined } | undefined
 }
 ```
@@ -368,6 +381,16 @@ interface AccountOptions {
 - `"safe@1.4.1"`: Safe 1.4.1 with its 4337 module.
 - `safe7579`: Safe 1.4.1 with the Safe7579 adapter, set up through its launchpad.
 
+### BundlerOption
+
+Since 0.0.1. Stability: unstable.
+
+The `bundler` option of `aa`.
+
+```ts
+type BundlerOption = "dev" | "none" | Bundler.Declaration | undefined
+```
+
 ### Compatible
 
 Since 0.0.1. Stability: unstable.
@@ -421,6 +444,16 @@ An ERC-4337 EntryPoint version.
 
 ```ts
 type EntryPointVersion = "0.6" | "0.7" | "0.8" | "0.9"
+```
+
+### PaymasterOption
+
+Since 0.0.1. Stability: unstable.
+
+The `paymaster` option of `aa`.
+
+```ts
+type PaymasterOption = boolean | PaymasterOptions | undefined
 ```
 
 ### PaymasterOptions
@@ -542,4 +575,26 @@ interface SponsorRequest {
   readonly chainId: number
   readonly context: unknown
 }
+```
+
+## Utility types
+
+### WithBundler
+
+Since 0.0.1. Stability: unstable.
+
+`T` when the `bundler` option `B` starts a bundler, `undefined` for `"none"`.
+
+```ts
+type WithBundler<B extends BundlerOption, T> = B extends "none" ? undefined : T
+```
+
+### WithPaymaster
+
+Since 0.0.1. Stability: unstable.
+
+`T` when the `paymaster` option `P` starts the mock paymaster, `undefined` for `false`.
+
+```ts
+type WithPaymaster<P extends PaymasterOption, T> = P extends false ? undefined : T
 ```
