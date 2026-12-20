@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
+import * as DevnetError from "devnet/effect/DevnetError"
 import { canonicalJson } from "devnet/effect/internal/fingerprint"
 import { define as defineProcessModule } from "devnet/effect/internal/moduleTypes"
 import * as SetupModule from "devnet/effect/SetupModule"
@@ -175,5 +176,27 @@ describe("Devnet", () => {
       assert.notMatch(json, /KEY0123456789|TOKEN0123456789|SECRET0123456789|\/v2\//)
       assert.include(json, `"blockNumber":"100"`)
     })
+  })
+
+  describe("chain", () => {
+    class Mainnet extends Devnet.make("ens-mainnet").add({ l1: Chain.ethereum() }) {}
+
+    // What a test runs without the layer: its requirement is erased, as by a loosely typed harness.
+    const unprovided = <A>(service: Effect.Effect<A, never, unknown>) =>
+      Effect.flip(Effect.catchDefect(service as Effect.Effect<A>, (defect) => Effect.fail(defect)))
+
+    it.effect("without its layer, dies with a DevnetError naming the declaration and the layer to provide", () =>
+      Effect.gen(function*() {
+        const error = yield* unprovided(Devnet.chain(Mainnet, "l1"))
+        const devnet = yield* unprovided(Devnet.tag(Mainnet))
+
+        assert.isTrue(DevnetError.isDevnetError(error))
+        assert.strictEqual((error as DevnetError.DevnetError).reason._tag, "NotProvided")
+        assert.strictEqual(
+          (error as DevnetError.DevnetError).message,
+          `Devnet.chain(Mainnet, "l1") of devnet "ens-mainnet" is not provided: provide Devnet.layer(Mainnet), or run the test in DevnetTest.layer(Mainnet)`
+        )
+        assert.include((devnet as DevnetError.DevnetError).message, "Devnet.tag(Mainnet) of devnet")
+      }))
   })
 })
