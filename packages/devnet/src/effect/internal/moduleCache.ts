@@ -11,6 +11,7 @@ import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import * as Path from "effect/Path"
 import { createHash } from "node:crypto"
+import { matchesGlob } from "node:path"
 import { keccak256 } from "viem"
 
 import * as DevnetError from "../DevnetError.ts"
@@ -79,12 +80,30 @@ const settings = Effect.gen(function*() {
 const sha256 = (text: string | Uint8Array) => createHash("sha256").update(text).digest("hex")
 const canonical = (value: unknown) => JSON.stringify(canonicalValue(value))
 
+// Every included file by its path relative to the directory, sorted, with its content's hash.
+const directoryHash = Effect.fnUntraced(function*(directory: string, include: ReadonlyArray<string>) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const entries = yield* fs.readDirectory(directory, { recursive: true }).pipe(Effect.orDie)
+  const files: Array<readonly [string, string]> = []
+  for (const entry of entries.map((entry) => entry.split(path.sep).join("/")).sort()) {
+    if (include.length > 0 && !include.some((pattern) => matchesGlob(entry, pattern))) continue
+    const absolute = path.join(directory, entry)
+    const info = yield* fs.stat(absolute).pipe(Effect.orDie)
+    if (info.type !== "File") continue
+    files.push([entry, sha256(yield* fs.readFile(absolute).pipe(Effect.orDie))])
+  }
+  return sha256(canonical(files))
+})
+
 const staticInputs = Effect.fnUntraced(function*(inputs: Readonly<Record<string, Input>>) {
   const fs = yield* FileSystem.FileSystem
   const hashes: Record<string, string> = {}
   for (const [name, input] of Object.entries(inputs)) {
     hashes[name] = "path" in input
       ? sha256(yield* fs.readFile(input.path).pipe(Effect.orDie))
+      : "directory" in input
+      ? yield* directoryHash(input.directory, input.include ?? [])
       : "value" in input
       ? valueHash(input.value)
       : sha256(canonical({ abi: input.abi, bytecode: input.bytecode }))

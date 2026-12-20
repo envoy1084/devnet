@@ -190,11 +190,14 @@ export const fees = module({
 })
 ```
 
-An input is an artifact (`{ abi, bytecode }`), a file (`{ path }`) or a value (`{ value }`).
+An input is an artifact (`{ abi, bytecode }`), a file (`{ path }`), a directory (`{ directory, include }`) or a
+value (`{ value }`). A directory is hashed by the path and contents of every file its `include` globs match (all of
+its files without `include`), listed again on every run, so a new or edited file rebuilds the module.
 
 > [!WARNING]
 > **The text of `setup` does not include the functions it calls.** After editing a helper that setup calls, bump
-> `version`, or the cache keeps serving the state the old helper built.
+> `version`, or the cache keeps serving the state the old helper built. Or declare the helpers' folder as an input,
+> so no forgotten file serves a stale layer: `inputs: { src: { directory: "test/devnet", include: ["**/*.ts"] } }`.
 
 ## Make the module reusable
 
@@ -286,7 +289,7 @@ failures keep their type as the cause of `ModuleFailed`, and its requirements jo
 | `expose`    | Turns the data into helpers; runs in every process, so it reads and never writes |
 | `dependsOn` | Modules whose outputs setup reads, as modules or `ref`s                          |
 | `version`   | Part of the cache key; defaults to a hash of `setup`'s text for an inline module |
-| `inputs`    | Files, values and artifacts the cache key includes                               |
+| `inputs`    | Files, directories, values and artifacts the cache key includes                  |
 
 A module enabled twice on one chain needs another name: `vault.as("vault2")`. `vault.on("app")` retargets it.
 See [`devnet/promise/module`](../../../reference/promise/module.md) for the rest.

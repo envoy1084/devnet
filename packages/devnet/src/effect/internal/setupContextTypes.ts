@@ -25,13 +25,16 @@ export interface Artifact<abi extends Abi = Abi> {
 }
 
 /**
- * A value hashed into a module's cache key when it is declared: an artifact, a file, or a plain value.
+ * A value hashed into a module's cache key when it is declared: an artifact, a file, the files of a directory, or a
+ * plain value. A directory is hashed by the relative path and contents of every file `include` matches (globs
+ * relative to it, every file by default), so adding, removing or editing one rebuilds the module.
  *
  * @since 0.0.1
  */
 export type Input =
   | Artifact
   | { readonly path: string }
+  | { readonly directory: string; readonly include?: ReadonlyArray<string> | undefined }
   | { readonly value: unknown }
 
 /**
