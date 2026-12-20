@@ -428,6 +428,12 @@ A module that the declaration imports reads a file by `new URL("…", import.met
 rewrote that URL. Use the plugin, which keeps those URLs, or the server transform from
 [Run tests in jsdom](#run-tests-in-jsdom).
 
+### Console output of passing tests is missing
+
+Vitest hides it, not the plugin. When Vitest runs under a coding agent (it checks variables such as `CLAUDECODE`,
+`CODEX_SANDBOX` or `AI_AGENT`), it picks its `minimal` reporter, which prints the logs of failing tests only.
+Pass `--silent=false` or `--reporter=default`, or set `test: { silent: false }` in the config.
+
 ### `FixtureParseError`
 
 The test function takes `context` instead of a destructuring pattern. Write `async ({ l1, account }) =>`.
