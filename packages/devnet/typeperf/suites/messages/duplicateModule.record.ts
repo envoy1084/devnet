@@ -10,7 +10,7 @@ export const record = defineDevnet({
   chains,
   modules: [
     usd,
-    // devnet-expect: is used twice; rename the second with .as("<name>")
+    // devnet-expect: is used twice; rename the second with .as(newName)
     usd.on("l1")
   ]
 })

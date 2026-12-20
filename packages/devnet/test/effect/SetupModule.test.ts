@@ -75,7 +75,7 @@ describe("SetupModule", () => {
     it("rejects a module enabled twice under one name", () => {
       assert.throws(
         () => local().enable(token({ chains: ["l1"], symbol: "A" }), token({ chains: ["l1"], symbol: "B" }) as never),
-        /module name "token" is used twice; rename the second with \.as\("<name>"\)/
+        /module name "token" is used twice; rename the second with \.as\(newName\)/
       )
       local().enable(token({ chains: ["l1"], symbol: "A" }), token({ chains: ["l1"], symbol: "B" }).as("token2"))
     })

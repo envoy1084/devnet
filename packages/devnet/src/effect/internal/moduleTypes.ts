@@ -101,7 +101,7 @@ export interface SetupModule<
   readonly dependsOn: ReadonlyArray<AnyModuleRef>
   /** Part of the cache key: the package version of a reusable module, a hash of `setup` for an inline one. */
   readonly version: string
-  /** Renames the module, so one module can be enabled twice on a chain. */
+  /** Renames the module, so it can be enabled twice in a devnet, with other options or chains. */
   as<const N extends string>(name: N): SetupModule<N, Data, Api, Deps, Chains, E, R, C>
   /** Retargets the module to other chains. */
   on<const C2 extends string>(...chains: ReadonlyArray<C2>): SetupModule<Name, Data, Api, Deps, C2, E, R, C>

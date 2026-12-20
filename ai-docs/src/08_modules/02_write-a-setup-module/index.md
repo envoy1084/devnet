@@ -291,7 +291,26 @@ failures keep their type as the cause of `ModuleFailed`, and its requirements jo
 | `version`   | Part of the cache key; defaults to a hash of `setup`'s text for an inline module |
 | `inputs`    | Files, directories, values and artifacts the cache key includes                  |
 
-A module enabled twice on one chain needs another name: `vault.as("vault2")`. `vault.on("app")` retargets it.
+`vault.on("app")` retargets a module. To enable one module twice, with other options or on other chains, rename the
+second with `as`:
+
+```ts
+import { defineDevnet, ethereum, opStack } from "devnet"
+import { canonical } from "devnet/modules/canonical"
+
+export const devnet = defineDevnet({
+  chains: { l1: ethereum(), base: opStack({ parent: "l1" }), op: opStack({ parent: "l1" }) },
+  modules: [
+    canonical({ chains: ["l1", "base"], include: ["multicall3", "permit2"] }),
+    canonical({ chains: ["op"], include: ["multicall3"] }).as("canonicalLite")
+  ]
+})
+```
+
+Each copy is its own module: its outputs sit under its name (`devnet.op.canonicalLite`), its cache layer is keyed by
+its name and options, and its deployer key comes from its name, so its CREATE2 addresses differ from the first's.
+A dependent names one of them in `dependsOn`; to use whichever a chain has, list both with `optional`. Two copies on
+one chain cannot export the same contract label.
 See [`devnet/promise/module`](../../../reference/promise/module.md) for the rest.
 
 ## Common errors
