@@ -157,7 +157,7 @@ const chainHandle = (
     revert: (snapshot, options) => run(state, method("revert"), chain.revert(snapshot), options),
     wallet: (account, walletOptions) => {
       const wallet = chain.wallet(account, walletOptions)
-      // The Effect wallet is fresh, so its `use` is replaced in place, keeping the `requests` getter.
+      // The Effect wallet is fresh, so its `use` is replaced in place, keeping its live `requests` array.
       const { use } = wallet
       return Object.assign(wallet, {
         use: <A>(f: Parameters<typeof use<A>>[0], options?: CallOptions) =>

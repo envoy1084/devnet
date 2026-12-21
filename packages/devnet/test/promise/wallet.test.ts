@@ -10,6 +10,8 @@ describe("chain wallet", () => {
       handleSignals: false
     })
     const wallet = devnet.l1.wallet(devnet.accounts[1]!, { atomic: true, rejectAfter: 1 })
+    // Destructured before any send: the array is live, so it shows the requests sent later.
+    const { requests } = wallet
 
     const status = await wallet.use(async (client) => {
       const { id } = await client.sendCalls({
@@ -26,5 +28,6 @@ describe("chain wallet", () => {
     assert.strictEqual(await devnet.l1.client.getBalance({ address: alice }), BigInt(3))
     assert.instanceOf(refused, DevnetError.DevnetError)
     assert.deepInclude((refused as DevnetError.DevnetError).reason, { _tag: "RpcFailed", code: 4001 })
+    assert.includeMembers([...requests], ["wallet_sendCalls", "eth_sendTransaction"])
   })
 })
