@@ -80,8 +80,17 @@ const flushingOnReceipt = (started: Bundler.Started): Transport => {
   }, { retryCount: 0 })
 }
 
+// viem otherwise prices an operation at twice the node's fee estimate, and anvil's estimate always tips 1 gwei: on
+// a chain with L2-like fees that overstates what the operation pays by orders of magnitude.
+const devBundlerFees = (started: Bundler.Started) => async () => {
+  const { standard } = await started.transport({}).request({
+    method: "pimlico_getUserOperationGasPrice" as never
+  }) as { readonly standard: { readonly maxFeePerGas: Hex; readonly maxPriorityFeePerGas: Hex } }
+  return { maxFeePerGas: BigInt(standard.maxFeePerGas), maxPriorityFeePerGas: BigInt(standard.maxPriorityFeePerGas) }
+}
+
 /**
- * A viem bundler client on the chain, paying through the paymaster when `sponsor` asks.
+ * A viem bundler client on the chain, paying through the paymaster when `sponsor` asks, at the dev bundler's fees.
  *
  * @internal
  */
@@ -103,6 +112,7 @@ export const clientOf =
       transport: options?.bundleOnReceipt === true ? flushingOnReceipt(started) : started.transport,
       account: options?.account as account,
       pollingInterval: 50,
+      ...(state.kind === "dev" ? { userOperation: { estimateFeesPerGas: devBundlerFees(started) } } : {}),
       ...(sponsor === false ? {} : {
         paymaster: createPaymasterClient({ transport: state.paymaster!.transport }),
         paymasterContext: sponsor === true ? undefined : paymasterContext(sponsor)
