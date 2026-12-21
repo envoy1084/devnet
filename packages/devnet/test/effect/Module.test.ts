@@ -52,6 +52,23 @@ describe("Module", () => {
         assert.isTrue(yield* isRefused(url))
       }))
 
+    it.live("logs the requests it served with requestLog, for any process to read", () =>
+      Effect.gen(function*() {
+        const url = yield* Module.serve(Effect.succeed(HttpServerResponse.text("pong")), { requestLog: true })
+
+        const before = yield* Module.servedRequests(url)
+        yield* post(url, "/dns/query")
+        yield* post(url, "/dns/query?name=ens.domains")
+        yield* post(url, "/eth")
+
+        assert.deepStrictEqual(before, [])
+        assert.deepStrictEqual(yield* Module.servedRequests(url), [
+          { method: "POST", path: "/dns/query" },
+          { method: "POST", path: "/dns/query?name=ens.domains" },
+          { method: "POST", path: "/eth" }
+        ])
+      }).pipe(Effect.scoped))
+
     it.live("fails with PortUnavailable on a port in use", () =>
       Effect.gen(function*() {
         const url = yield* Module.serve(Effect.succeed(HttpServerResponse.text("pong")))

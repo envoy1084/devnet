@@ -164,6 +164,24 @@ export const echo = Module.define<Echo>()({
 It listens on `127.0.0.1` and a free port unless `host` and `port` say otherwise; a port in use fails with
 `PortUnavailable`.
 
+With `requestLog: true` the server records the method and path of every request it serves.
+[`Module.servedRequests(url)`](../../../reference/effect/Module.md#servedrequests) reads them over HTTP, so a test in
+any worker can count what a route served:
+
+```ts
+import { Module } from "devnet/effect"
+import { Effect } from "effect"
+
+declare const url: string
+
+export const dnsQueries = Effect.map(
+  Module.servedRequests(url),
+  (served) => served.filter((request) => request.path.startsWith("/dns/")).length
+)
+```
+
+The log only grows. Snapshots and reverts leave it alone, so compare counts before and after.
+
 ## Enable it and use it
 
 A process module is enabled like any module, with its options and its chains:

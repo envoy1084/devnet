@@ -10,8 +10,8 @@
  * @since 0.0.1
  */
 import * as Effect from "effect/Effect"
-import type * as HttpServerRequest from "effect/http/HttpServerRequest"
-import type * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Predicate from "effect/Predicate"
 import type * as Scope from "effect/Scope"
 
@@ -19,6 +19,7 @@ import * as DevnetError from "./DevnetError.ts"
 import type { Capability } from "./internal/chainConfig.ts"
 import { listen } from "./internal/httpListen.ts"
 import * as ModuleTypes from "./internal/moduleTypes.ts"
+import * as Redaction from "./Redaction.ts"
 
 /**
  * A process module enabled on some chains, with its options.
@@ -137,12 +138,15 @@ export const isModule = (u: unknown): u is ModuleTypes.AnyModule =>
  * **Details**
  *
  * It listens on `host` (`127.0.0.1` by default) and `port` (0 by default, a free one). The app reads the request
- * from `HttpServerRequest`; its other requirements become the effect's.
+ * from `HttpServerRequest`; its other requirements become the effect's. With `requestLog: true` the server records
+ * the method and path of every request it serves, and answers `GET /.devnet/requests` with them itself:
+ * `servedRequests(url)` reads them, from any process that has the URL.
  *
  * **Gotchas**
  *
  * A port already in use fails with `PortUnavailable`. Workers that attach to the devnet do not run `start`: record
- * the URL in the instance's `manifest` and read it back in `attach`.
+ * the URL in the instance's `manifest` and read it back in `attach`. The request log only grows: snapshots and
+ * reverts leave it alone, so a test compares counts before and after.
  *
  * **Example** (A module that serves a gateway)
  *
@@ -172,11 +176,15 @@ export const isModule = (u: unknown): u is ModuleTypes.AnyModule =>
  */
 export const serve = <E, R>(
   app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
-  options?: { readonly host?: string | undefined; readonly port?: number | undefined }
+  options?: {
+    readonly host?: string | undefined
+    readonly port?: number | undefined
+    readonly requestLog?: boolean | undefined
+  }
 ): Effect.Effect<string, DevnetError.DevnetError, Exclude<R, HttpServerRequest.HttpServerRequest> | Scope.Scope> => {
   const host = options?.host ?? "127.0.0.1"
   const port = options?.port ?? 0
-  return listen(app, { host, port }).pipe(
+  return listen(options?.requestLog === true ? logging(app) : app, { host, port }).pipe(
     Effect.mapError((cause) =>
       new DevnetError.DevnetError({
         module: "Module",
@@ -186,3 +194,80 @@ export const serve = <E, R>(
     )
   )
 }
+
+const requestLogPath = "/.devnet/requests"
+
+const logging = <E, R>(
+  app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>
+): Effect.Effect<HttpServerResponse.HttpServerResponse, E, R | HttpServerRequest.HttpServerRequest> => {
+  const log: Array<ServedRequest> = []
+  return Effect.gen(function*() {
+    const request = yield* HttpServerRequest.HttpServerRequest
+    if (request.method === "GET" && request.url === requestLogPath) return HttpServerResponse.jsonUnsafe(log)
+    log.push({ method: request.method, path: request.url })
+    return yield* app
+  })
+}
+
+/**
+ * A request a server started by `serve` with `requestLog` served: its method and its path with the query.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.6
+ */
+export interface ServedRequest {
+  readonly method: string
+  readonly path: string
+}
+
+/**
+ * Returns the requests a server started by `serve` with `requestLog: true` served, oldest first.
+ *
+ * **When to use**
+ *
+ * Use to assert how often a module's gateway, mock API or webhook sink was called, such as a test that checks a
+ * cached lookup did not ask the gateway again. Filter by `path` for one route.
+ *
+ * **Details**
+ *
+ * It reads the server's log over HTTP, so a worker that only has the URL (from the module's manifest) reads it too.
+ * A server without `requestLog`, or a URL nothing answers on, fails with `TransportFailed`.
+ *
+ * **Example** (Counting a route's requests)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { HttpServerResponse } from "effect/http"
+ * import { Module } from "devnet/effect"
+ *
+ * const program = Effect.gen(function*() {
+ *   const url = yield* Module.serve(Effect.succeed(HttpServerResponse.text("ok")), { requestLog: true })
+ *   yield* Effect.promise(() => fetch(`${url}/dns/query`, { method: "POST" }))
+ *   const served = yield* Module.servedRequests(url)
+ *   return served.filter((request) => request.path.startsWith("/dns/")).length // 1
+ * })
+ * ```
+ *
+ * @stability unstable
+ * @category getters
+ * @since 0.0.6
+ */
+export const servedRequests = (url: string): Effect.Effect<ReadonlyArray<ServedRequest>, DevnetError.DevnetError> =>
+  Effect.tryPromise({
+    try: async (signal) => {
+      const response = await fetch(new URL(requestLogPath, url), { signal })
+      if (!response.ok) throw new Error(`${requestLogPath} answered ${response.status}`)
+      return (await response.json()) as ReadonlyArray<ServedRequest>
+    },
+    catch: (cause) =>
+      new DevnetError.DevnetError({
+        module: "Module",
+        method: "servedRequests",
+        reason: new DevnetError.TransportFailed({
+          host: Redaction.url(url),
+          description: `could not read the request log: ${cause instanceof Error ? cause.message : String(cause)}`,
+          cause
+        })
+      })
+  })
