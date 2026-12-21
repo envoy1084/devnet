@@ -71,6 +71,7 @@ describe("DevnetError", () => {
       | "Aborted"
       | "ExtensionFailed"
       | "CaptureMismatch"
+      | "GatewayUnrecorded"
       | "PatchFailed"
       | "BundlerResyncFailed"
       | "Unsupported"

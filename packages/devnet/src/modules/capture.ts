@@ -45,7 +45,12 @@ import * as SetupModule from "../effect/SetupModule.ts"
 import * as Source from "../effect/Source.ts"
 import { request } from "../viem/internal/request.ts"
 import { copy } from "./internal/capture/copy.ts"
-import { ccipReadOf, type GatewayAnswer as RecordedAnswer, replay } from "./internal/capture/gateways.ts"
+import {
+  ccipReadOf,
+  type GatewayAnswer as RecordedAnswer,
+  replay,
+  type ReplayRules
+} from "./internal/capture/gateways.ts"
 import { exclude, merge, type Prestate, type TracerResult } from "./internal/capture/prestate.ts"
 import { type ReadContext as RecordingContext, record } from "./internal/capture/reads.ts"
 import { type Outcome, outcomeOf } from "./internal/capture/verify.ts"
@@ -103,8 +108,22 @@ export interface CaptureOptions<
    * sends becomes a sample, and the slots and code it reads directly are copied too.
    */
   readonly reads?: ((fork: ReadContext) => unknown) | undefined
-  /** Keep the CCIP-Read gateway answers the read script gets, and replay them on the chain's clients. */
-  readonly ccipRead?: boolean | undefined
+  /**
+   * Keep the CCIP-Read gateway answers the read script gets, and replay them on the chain's clients; a lookup with
+   * no recorded answer fails with `GatewayUnrecorded`. The object form records too, and sets how lookups match.
+   */
+  readonly ccipRead?:
+    | boolean
+    | {
+      /**
+       * Gateway URLs, as the contracts name them, that answer by calldata alone (such as a DNSSEC oracle): a
+       * recorded answer from one matches a lookup from any sender.
+       */
+      readonly anySender?: ReadonlyArray<string> | undefined
+      /** Let a lookup with no recorded answer reach its gateways instead of failing. Off by default. */
+      readonly network?: boolean | undefined
+    }
+    | undefined
   /** Contracts that must exist after copying, with the source's code: they become labelled outputs. */
   readonly contracts?: C | undefined
   /** Accounts, or some of their slots, to leave out of the copy. */
@@ -272,7 +291,7 @@ const pipeline = Effect.fnUntraced(function*(
   const reads = options.reads
   const read = reads === undefined
     ? { calls: [], direct: [], answers: [] }
-    : yield* use(fork.client, (client) => record(client, reads, options.ccipRead === true), "capture.reads")
+    : yield* use(fork.client, (client) => record(client, reads, isRecording(options.ccipRead)), "capture.reads")
   const samples: ReadonlyArray<Sample> = [...given, ...read.calls]
 
   const prestate: Prestate = new Map()
@@ -365,7 +384,8 @@ export type Data<C> =
 
 /**
  * What `capture` adds next to its data: viem's `ccipRead` option, for a client of your own that should replay the
- * recorded gateway answers too.
+ * recorded gateway answers too, under the same rules: a lookup with no recorded answer rejects with a `DevnetError`
+ * whose reason is `GatewayUnrecorded` (viem wraps it as the `cause` of its `OffchainLookupError`).
  *
  * @stability unstable
  * @category models
@@ -376,6 +396,17 @@ export interface Api {
 }
 
 type Install = (ctx: SetupModule.Context<{}>) => Effect.Effect<void, DevnetError.DevnetError>
+
+const isRecording = (ccipRead: CaptureOptions["ccipRead"]) => ccipRead !== undefined && ccipRead !== false
+
+// Without `ccipRead` nothing was recorded, so the replay has nothing to answer and lets every lookup through.
+const rulesOf = (ccipRead: CaptureOptions["ccipRead"]): ReplayRules =>
+  isRecording(ccipRead)
+    ? {
+      anySender: typeof ccipRead === "object" ? ccipRead.anySender ?? [] : [],
+      network: typeof ccipRead === "object" && ccipRead.network === true
+    }
+    : { anySender: [], network: true }
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 
@@ -404,11 +435,12 @@ const factory = SetupModule.define()({
       }
       return data
     }) as Effect.Effect<Record<string, never>, DevnetError.DevnetError, StartServices | Scope.Scope>,
-  expose: (ctx, data) => {
+  expose: (ctx, data, options) => {
     // Layers cached before gateways were recorded have none.
     const gateways = (data as { readonly gateways?: ReadonlyArray<GatewayAnswer> }).gateways ?? []
-    replay(ctx.client, gateways)
-    return { ccipRead: ccipReadOf(gateways) }
+    const rules = rulesOf((options as unknown as CaptureOptions).ccipRead)
+    replay(ctx.client, gateways, rules)
+    return { ccipRead: ccipReadOf(gateways, rules) }
   }
 })
 
@@ -424,10 +456,15 @@ const factory = SetupModule.define()({
  *
  * `reads` runs a script against the fork, such as your SDK's own reads: every `eth_call` its client sends (or a client
  * built on its `transport`) becomes a sample, labelled `read <n>`, so the copy holds every slot those calls touched.
- * With `ccipRead: true` the gateway answers its CCIP-Read lookups get are stored with the capture: the chain's own
- * clients (`chain.client`, `chain.use`) answer those lookups themselves, without the network, and `ccipRead` on the
- * outputs is viem's option for a client of your own. Other lookups still go to their gateways. Gateway URLs live in
- * the captured contracts, so no local route could serve them without the client's help.
+ * With `ccipRead: true` the gateway answers its CCIP-Read lookups get are stored with the capture, keyed by gateway
+ * URL, sender and calldata: the chain's own clients (`chain.client`, `chain.use`) answer those lookups themselves,
+ * without the network, and `ccipRead` on the outputs is viem's option for a client of your own, such as an SDK's
+ * (`createPublicClient({ transport, ccipRead: l1.capture.ccipRead })`). A lookup with no recorded answer fails
+ * closed with `GatewayUnrecorded`, naming its URLs, sender and calldata, before any request leaves the process:
+ * `ccipRead: { network: true }` lets it reach its gateways instead. A gateway that answers by calldata alone, such as
+ * a DNSSEC oracle asked by whichever resolver forwarded the query, goes in `ccipRead: { anySender: [url] }` (the URL
+ * as the contract names it), so its answers match a lookup from any sender. Gateway URLs live in the captured
+ * contracts, so no local route could serve them without the client's help.
  *
  * `install` runs after the copy with the setup context, to add mocks, fund accounts or overlay feeds. Several
  * captures in one devnet need distinct `name`s.
@@ -436,7 +473,10 @@ const factory = SetupModule.define()({
  *
  * The copy holds only what the samples read: a call the samples did not make may read a slot that is missing (zero)
  * on the copy, which `CaptureMismatch` reports for samples, not for other calls. A read script's calls with a state
- * override, or without `to`, are not samples. Results that depend on time
+ * override, or without `to`, are not samples. The replay fails closed on the chain's own clients too, so a chain that also serves
+ * gateways of its own (another module's) needs `ccipRead: { network: true }`. Inside viem's local batch gateway (the
+ * ENS Universal Resolver's), a failed lookup becomes that query's failure, with `GatewayUnrecorded`'s message as its
+ * error string. Changing `ccipRead` changes the cache key, so it captures again. Results that depend on time
  * (staleness checks, TWAPs) can differ by design: use `verify: "code"` or exclude them. The fork runs anvil's
  * Ethereum rules.
  *
