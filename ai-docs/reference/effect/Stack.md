@@ -219,7 +219,7 @@ declare function module<S extends Any>(
   self: S
 ): <const Chains extends string, const O extends {}>(
   options: O & { readonly chains: readonly Chains[] }
-) => ProcessModule<string, Contribution<S>, Chains, O, never, Docker.Docker>
+) => Module.Module<string, Contribution<S>, Chains, O, never, Docker.Docker>
 ```
 
 **Example** (A stack next to a chain)

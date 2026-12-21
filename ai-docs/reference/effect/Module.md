@@ -31,7 +31,7 @@ same instance in a worker from the manifest entries `manifest` returned, without
 without it cannot be attached to.
 
 ```ts
-declare function define<C extends ModuleTypes.Contribution>(): <
+declare function define<C extends Contribution>(): <
   const Name extends string,
   Options = {},
   const Caps extends Capability = never,
@@ -195,8 +195,23 @@ What a module adds to the types of its chains' handles, as a type-level function
 options (`this["Chain"]`, `this["Options"]`): `effect` for the Effect handle, `promise` for the Promise one.
 
 ```ts
-type Contribution = ModuleTypes.Contribution
+interface Contribution {
+  readonly DevnetId: string
+  readonly Chain: string
+  readonly Family: FamilyName
+  readonly Options: unknown
+  readonly promise: unknown
+  readonly effect: unknown
+  readonly services: unknown
+  readonly devnetEffect: unknown
+  readonly devnetPromise: unknown
+}
 ```
+
+**Members**
+
+- `devnetEffect`: Members it adds to the devnet's Effect handle itself, under a reserved name such as `relayer`.
+- `devnetPromise`: Members it adds to the devnet's Promise handle itself.
 
 ### Instance
 
@@ -225,15 +240,39 @@ Since 0.0.1. Stability: unstable.
 A process module enabled on some chains, with its options.
 
 ```ts
-type Module<
-  Name extends string = string,
-  C extends ModuleTypes.Contribution = ModuleTypes.Contribution,
-  Chains extends string = string,
-  Options = unknown,
-  Caps extends Capability = never,
-  R = never
-> = ModuleTypes.ProcessModule<Name, C, Chains, Options, Caps, R>
+interface Module<
+  out Name extends string = string,
+  out C extends Contribution = Contribution,
+  out Chains extends string = string,
+  out Options = unknown,
+  out Caps extends Capability = never,
+  out R = never
+> {
+  readonly _tag: "ProcessModule"
+  readonly [ModuleTypes.ProcessModuleTypeId]: {
+    readonly _C: Types.Covariant<C>
+    readonly _Caps: Types.Covariant<Caps>
+    readonly _R: Types.Covariant<R>
+  }
+  readonly name: Name
+  readonly identifier: string
+  readonly chains: ReadonlyArray<Chains>
+  readonly options: Options
+  readonly requires: ReadonlyArray<Caps>
+  readonly dependsOn: ReadonlyArray<{ readonly name: string }>
+  readonly start: (context: StartContext) => Effect.Effect<Instance, DevnetError.DevnetError, Scope.Scope | R>
+  readonly attach:
+    | ((
+      context: StartContext,
+      entries: Readonly<Record<string, ManifestEntry>>
+    ) => Effect.Effect<Instance, DevnetError.DevnetError, Scope.Scope>)
+    | undefined
+}
 ```
+
+**Members**
+
+- `identifier`: Its identity in errors and manifests, such as `"devnet/aa"`.
 
 ### Runner
 

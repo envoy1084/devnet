@@ -245,6 +245,44 @@ export default defineDevnet({
 `identifier` names the definition globally, and `version` replaces the hash of `setup` in the cache key: publish
 a new version whenever setup changes. Another module names this one with `vault.ref` in its `dependsOn`.
 
+## Name the data of a published module
+
+A package that publishes a module or a declaration ships a `.d.ts` with the type of each export. TypeScript writes
+an inferred `ContractRef` with its whole ABI, at every place the module's type appears: a few contracts with
+large ABIs can make the file megabytes long. Name the data in an interface and annotate `setup` with it, so the
+declaration refers to the interface instead:
+
+```ts
+// src/publishedVault.ts
+import { defineModule } from "devnet"
+import type { ContractRef } from "devnet/effect"
+import { tokens } from "devnet/modules/tokens"
+import { Schema } from "effect"
+import { vaultAbi } from "./vaultAbi.ts"
+
+export interface VaultData {
+  readonly vault: ContractRef.ContractRef<typeof vaultAbi, "Vault">
+}
+
+export const vault = defineModule({
+  name: "vault",
+  identifier: "my-app/vault",
+  version: "1.0.0",
+  options: Schema.Struct({ asset: Schema.String }),
+  dependsOn: [tokens.ref],
+  setup: async (ctx, options): Promise<VaultData> => {
+    const asset = ctx.modules.tokens[options.asset]
+    if (asset === undefined) throw new Error(`the tokens module has no ${options.asset}`)
+    const artifact = await ctx.artifact.foundry({ contract: "Vault", abi: vaultAbi })
+    const owner = ctx.accounts.dev[0]!.address
+    return { vault: await ctx.deploy({ label: "Vault", artifact, args: [asset.address, owner] }) }
+  }
+})
+```
+
+The emitted type of `vault` is then `Factory<"vault", { readonly asset: string }, VaultData, …>`. With `SetupModule.define`, annotate the
+effect: `setup: (ctx): Effect.Effect<VaultData, DevnetError> => …`.
+
 ## Using Effect
 
 [`SetupModule.make`](../../../reference/effect/SetupModule.md#make) takes the same fields, with an effect as `setup`:

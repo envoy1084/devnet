@@ -120,7 +120,7 @@ declare function define<
     readonly genesisTimestamp?: Declaration.DevnetOptions["genesisTimestamp"]
     readonly cache?: Declaration.DevnetOptions["cache"]
   }
-): Declaration.Devnet<Id, Chains, Ms[number]>
+): Devnet<Id, Chains, Ms[number]>
 ```
 
 **Example** (The record form equals the builder)
@@ -144,7 +144,7 @@ Starts a declaration with no chains, to build with `.add` and `.enable`.
 declare function make<const Id extends string>(
   identifier: Id,
   options?: Declaration.DevnetOptions
-): Declaration.Devnet<Id, {}, never>
+): Devnet<Id, {}, never>
 ```
 
 **Example** (A builder declaration)
@@ -300,12 +300,28 @@ A devnet declaration: its identifier, its chains by name, and its modules. Pure 
 (`class Local extends Devnet.make("local").add({ … }) {}`).
 
 ```ts
-type Devnet<Id extends string, Chains extends ChainRecord = {}, Modules extends AnyModule = never> = Declaration.Devnet<
-  Id,
-  Chains,
-  Modules
->
+interface Devnet<Id extends string, Chains extends ChainRecord = {}, Modules extends AnyModule = never>
+  extends Pipeable.Pipeable, Inspectable.Inspectable
+{
+  new(_: never): {}
+  readonly [Declaration.TypeId]: typeof Declaration.TypeId
+  readonly identifier: Id
+  readonly chains: Chains
+  readonly modules: ReadonlyArray<Modules>
+  readonly options: Options
+  add<const A extends ChainRecord>(
+    chains: A & CheckChains<Merge<Chains, A>, Chains, A>
+  ): Devnet<Id, Merge<Chains, A>, Modules>
+  enable<const A extends ReadonlyArray<AnyModule>>(
+    ...modules: A & CheckModules<Chains, Modules | A[number], A, Modules>
+  ): Devnet<Id, Chains, Modules | A[number]>
+}
 ```
+
+**Members**
+
+- `add`: Adds chains by name.
+- `enable`: Enables modules on the declared chains.
 
 ### Handle
 
@@ -592,7 +608,7 @@ Since 0.0.1. Stability: unstable.
 The declaration `withChainIds` derives: `D`'s chains with the ids of `ChainIds`, its modules, under `Id`.
 
 ```ts
-type WithChainIds<D, ChainIds, Id extends string> = Declaration.Devnet<
+type WithChainIds<D, ChainIds, Id extends string> = Devnet<
   Id,
   {
     readonly [K in keyof ChainsOf<D>]: K extends keyof ChainIds

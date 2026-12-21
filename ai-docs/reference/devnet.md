@@ -38,7 +38,7 @@ Declares a Base chain, settling on `parent`.
 ```ts
 declare function base<const Id extends number = number, const Parent extends string | undefined = undefined>(
   options?: ChildChainOptions<Id, Parent>
-): ChainConfig<"base", Id, Parent>
+): Declaration<"base", Id, Parent>
 ```
 
 Re-exported from [`devnet/effect/Chain`](effect/Chain.md#base).
@@ -50,7 +50,7 @@ Since 0.0.1. Stability: unstable.
 Declares a Celo chain.
 
 ```ts
-declare function celo<const Id extends number = number>(options?: ChainOptions<Id>): ChainConfig<"celo", Id, undefined>
+declare function celo<const Id extends number = number>(options?: ChainOptions<Id>): Declaration<"celo", Id, undefined>
 ```
 
 Re-exported from [`devnet/effect/Chain`](effect/Chain.md#celo).
@@ -64,7 +64,7 @@ Declares a chain of a custom family, or of Ethereum's rules with another viem ch
 ```ts
 declare const custom: <const Id extends number = number>(
   options?: ChainOptions<Id> & { readonly family?: Family.Any | undefined }
-) => ChainConfig<"custom", Id, undefined>
+) => Declaration<"custom", Id, undefined>
 ```
 
 Re-exported from [`devnet/effect/Chain`](effect/Chain.md#custom).
@@ -79,7 +79,7 @@ empty genesis at a pinned time.
 ```ts
 declare function ethereum<const Id extends number = number>(
   options?: ChainOptions<Id>
-): ChainConfig<"ethereum", Id, undefined>
+): Declaration<"ethereum", Id, undefined>
 ```
 
 Re-exported from [`devnet/effect/Chain`](effect/Chain.md#ethereum).
@@ -102,7 +102,7 @@ Declares a Monad chain.
 ```ts
 declare function monad<const Id extends number = number>(
   options?: ChainOptions<Id>
-): ChainConfig<"monad", Id, undefined>
+): Declaration<"monad", Id, undefined>
 ```
 
 Re-exported from [`devnet/effect/Chain`](effect/Chain.md#monad).
@@ -116,7 +116,7 @@ Declares an OP Stack chain, settling on `parent`, an Ethereum chain of the same 
 ```ts
 declare function opStack<const Id extends number = number, const Parent extends string | undefined = undefined>(
   options?: ChildChainOptions<Id, Parent>
-): ChainConfig<"opStack", Id, Parent>
+): Declaration<"opStack", Id, Parent>
 ```
 
 Re-exported from [`devnet/effect/Chain`](effect/Chain.md#opstack).
@@ -132,11 +132,11 @@ declare const preset: {
   <const P extends Preset<Family.Any, true>, const Parent extends string | undefined = undefined>(
     preset: P,
     options: PresetOptions<P, Parent>
-  ): ChainConfig<P["family"]["name"] & FamilyName, P["chainId"], Parent>
+  ): Declaration<P["family"]["name"] & FamilyName, P["chainId"], Parent>
   <const P extends Preset<Family.Any, false>, const Parent extends string | undefined = undefined>(
     preset: P,
     options?: PresetOptions<P, Parent>
-  ): ChainConfig<P["family"]["name"] & FamilyName, P["chainId"], Parent>
+  ): Declaration<P["family"]["name"] & FamilyName, P["chainId"], Parent>
 }
 ```
 
@@ -183,7 +183,7 @@ Declares a Tempo chain.
 ```ts
 declare function tempo<const Id extends number = number>(
   options?: ChainOptions<Id> & { readonly feeToken?: Address | undefined }
-): ChainConfig<"tempo", Id, undefined>
+): Declaration<"tempo", Id, undefined>
 ```
 
 Re-exported from [`devnet/effect/Chain`](effect/Chain.md#tempo).
@@ -197,7 +197,7 @@ Since 0.0.1. Stability: unstable.
 Marks a dependency as optional: `ctx.modules.<name>` is `undefined` where it is not enabled.
 
 ```ts
-declare function optional<R extends Ref>(ref: R): Optional<R>
+declare function optional<R extends Ref>(ref: R): R & { readonly optional: true }
 ```
 
 Re-exported from [`devnet/effect/SetupModule`](effect/SetupModule.md#optional).
@@ -316,7 +316,7 @@ declare function defineModule<
       | ((ctx: ExposeContext<OutputsOf<Deps>>, data: Rehydrate<Data>, options: Options) => Api)
       | undefined
   }
-): ModuleFactory<Name, OptionsInput, Data, Api, RequiredNames<Deps>, E, R>
+): Factory<Name, OptionsInput, Data, Api, RequiredNames<Deps>, E, R>
 ```
 
 Re-exported from [`devnet/promise/module`](promise/module.md#definemodule).
@@ -484,14 +484,42 @@ Since 0.0.1. Stability: unstable.
 A chain declaration.
 
 ```ts
-type Declaration<
+interface Declaration<
   F extends ChainConfig.FamilyName = ChainConfig.FamilyName,
   Id extends number = number,
   Parent extends string | undefined = string | undefined
-> = ChainConfig.ChainConfig<F, Id, Parent>
+> {
+  readonly [ChainConfig.TypeId]: typeof ChainConfig.TypeId
+  readonly family: F
+  readonly chainId: Id | undefined
+  readonly parent: Parent
+  readonly definition: Family.Family.Any
+  readonly hardfork: string
+  readonly source: Source.Source
+  readonly anvil: AnvilOptions
+  readonly timestampInterval: number | "wall-clock"
+  readonly viemChain: ViemChain
+  readonly caveats: ReadonlyArray<Family.Caveat>
+  readonly forkOnly: boolean
+  readonly backend: Backend.Ref | undefined
+  readonly l1Contracts: OpL1Contracts | undefined
+  readonly viemContracts: Readonly<Record<string, { readonly address: Address }>> | undefined
+}
 ```
 
 Re-exported from [`devnet/effect/Chain`](effect/Chain.md#declaration).
+
+**Members**
+
+- `chainId`: `undefined` until the devnet assigns one, or for a fork, which keeps the upstream chain's id.
+- `hardfork`: A hardfork of the family, an alias, or `"mainnet"`.
+- `timestampInterval`: Seconds between block timestamps, or `"wall-clock"`.
+- `viemChain`: The viem chain the client starts from.
+- `caveats`: What anvil does not emulate: the family's, and a preset's own.
+- `forkOnly`: A preset anvil cannot start from genesis: the declaration needs a fork source.
+- `backend`: The backend that runs the chain; none runs it on the default one.
+- `l1Contracts`: An OP Stack chain's contracts on its parent, keyed into the viem chain's `contracts` by the parent's id.
+- `viemContracts`: Contracts the chain's genesis already holds, added to its viem chain (such as `multicall3`).
 
 ### ChainHandle
 
@@ -643,14 +671,30 @@ Since 0.0.1. Stability: unstable.
 A devnet declaration, as `defineDevnet` returns it.
 
 ```ts
-type Devnet<Id extends string, Chains extends ChainRecord = {}, Modules extends AnyModule = never> = Declaration.Devnet<
-  Id,
-  Chains,
-  Modules
->
+interface Devnet<Id extends string, Chains extends ChainRecord = {}, Modules extends AnyModule = never>
+  extends Pipeable.Pipeable, Inspectable.Inspectable
+{
+  new(_: never): {}
+  readonly [Declaration.TypeId]: typeof Declaration.TypeId
+  readonly identifier: Id
+  readonly chains: Chains
+  readonly modules: ReadonlyArray<Modules>
+  readonly options: Options
+  add<const A extends ChainRecord>(
+    chains: A & CheckChains<Merge<Chains, A>, Chains, A>
+  ): Devnet<Id, Merge<Chains, A>, Modules>
+  enable<const A extends ReadonlyArray<AnyModule>>(
+    ...modules: A & CheckModules<Chains, Modules | A[number], A, Modules>
+  ): Devnet<Id, Chains, Modules | A[number]>
+}
 ```
 
 Re-exported from [`devnet/effect/Devnet`](effect/Devnet.md#devnet-type).
+
+**Members**
+
+- `add`: Adds chains by name.
+- `enable`: Enables modules on the declared chains.
 
 ### DevnetHandle
 

@@ -152,7 +152,7 @@ participant: a devnet snapshot covers its messages and cursors.
 ```ts
 declare function relayer<const Routes extends ReadonlyArray<unknown>>(
   options: RelayerOptions<Routes>
-): ProcessModule<
+): Module.Module<
   "relayer",
   RelayerContribution<Route.IdsOf<Routes>>,
   Route.ChainsOf<Routes>,

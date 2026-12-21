@@ -127,10 +127,12 @@ Since 0.0.1. Stability: unstable.
 What `feeds` leaves on a chain: each feed as a contract under its key, and the sequencer feed when declared.
 
 ```ts
-type Data<F, S> =
-  & { readonly [P in keyof F & string]: ContractRef.ContractRef<typeof mockAggregatorAbi, P> }
-  & ([S] extends [undefined] ? {}
-    : { readonly sequencer: ContractRef.ContractRef<typeof mockAggregatorAbi, "sequencer"> })
+type Data<F, S> = {
+  readonly [P in (keyof F & string) | ([S] extends [undefined] ? never : "sequencer")]: ContractRef.ContractRef<
+    typeof mockAggregatorAbi,
+    P
+  >
+}
 ```
 
 ### FeedSpec
