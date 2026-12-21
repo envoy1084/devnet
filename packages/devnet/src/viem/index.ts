@@ -934,3 +934,36 @@ export {
    */
   type DevnetWalletOptions
 } from "./wallet.ts"
+
+export {
+  /**
+   * @stability unstable
+   * @category constructors
+   * @since 0.0.1
+   */
+  createSafeWallet,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type SafeProposal,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type SafeWallet,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type SafeWalletOptions,
+  /**
+   * @stability unstable
+   * @category models
+   * @since 0.0.1
+   */
+  type SafeWalletVersion
+} from "./safeWallet.ts"

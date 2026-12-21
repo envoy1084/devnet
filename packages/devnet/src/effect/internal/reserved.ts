@@ -67,6 +67,7 @@ export const reservedModuleNames = [
   "hardfork",
   "parent",
   "wallet",
+  "safeWallet",
   "then",
   "toJSON",
   "pipe"

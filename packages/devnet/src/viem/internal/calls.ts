@@ -194,8 +194,12 @@ interface Bundle {
   readonly receipts: ReadonlyArray<RpcTransactionReceipt>
 }
 
-// The receipt fields EIP-5792 reports.
-const callReceipt = (receipt: RpcTransactionReceipt) => ({
+/**
+ * The receipt fields EIP-5792 reports.
+ *
+ * @internal
+ */
+export const callReceipt = (receipt: RpcTransactionReceipt) => ({
   logs: receipt.logs.map((log) => ({ address: log.address, data: log.data, topics: log.topics })),
   status: receipt.status,
   blockHash: receipt.blockHash,
