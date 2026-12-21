@@ -88,6 +88,7 @@ This reference is generated from TSDoc. Regenerate with `node scripts/bin.ts doc
 - [`devnet/viem/errors`](viem/errors.md): Errors thrown by devnet's viem layer. Stability: unstable.
 - [`devnet/viem/registry`](viem/registry.md): Which contract lives at an address: its ABI and a label, for decoding reverts and traces. Stability: unstable.
 - [`devnet/viem/rpcLog`](viem/rpcLog.md): The last JSON-RPC calls of a devnet client, for failure reports and debugging. Stability: unstable.
+- [`devnet/viem/safeWallet`](viem/safeWallet.md): A Safe multisig on a devnet chain, as an app sees one through Safe{Wallet} over WalletConnect: an EIP-1193 provider whose sends are proposals answered with their `safeTxHash`, which the Safe's owners confirm and which run through `execTransaction` once enough of them have signed. Stability: unstable.
 - [`devnet/viem/schema`](viem/schema.md): The JSON-RPC methods of anvil 1.10.1 that viem's `TestRpcSchema` lacks, so `client.request` types them. Stability: unstable.
 - [`devnet/viem/signatures`](viem/signatures.md): Looking up unknown selectors in a public signature database: opt-in (decoding is offline unless one is passed), batched, and cached, positive and negative results alike. Stability: unstable.
 - [`devnet/viem/transport`](viem/transport.md): The viem transport of a devnet chain. Stability: unstable.
@@ -110,7 +111,7 @@ This reference is generated from TSDoc. Regenerate with `node scripts/bin.ts doc
 ## Modules
 
 - [`devnet/modules/aa`](modules/aa.md): Account abstraction on a devnet chain: the ERC-4337 EntryPoints v0.6–v0.9, an account catalogue (SimpleAccount, Simple7702, Kernel 3.3, Safe 1.4.1 with its 4337 module, Safe7579), Kernel's factory staking and Pimlico's singleton paymasters with deposits, installed once and cached. Stability: unstable.
-- [`devnet/modules/canonical`](modules/canonical.md): The singletons real code assumes on every chain: the CREATE2 deployer, Multicall3, Permit2, WETH, the Safe singleton factory and ERC-6492's UniversalSigValidator, at their canonical addresses. Stability: unstable.
+- [`devnet/modules/canonical`](modules/canonical.md): The singletons real code assumes on every chain: the CREATE2 deployer, Multicall3, Permit2, WETH, the Safe singleton factory and ERC-6492's UniversalSigValidator, at their canonical addresses, and on request the Safe contracts of v1.3.0 and v1.4.1. Stability: unstable.
 - [`devnet/modules/capture`](modules/capture.md): Captured state: the code and storage a set of sample calls reads on a real chain, copied to the same addresses on a devnet chain, so tests run against real contracts without forking at test time. Stability: unstable.
 - [`devnet/modules/feeds`](modules/feeds.md): Chainlink price feeds for tests: `AggregatorV3Interface` mocks whose price, freshness and pause state are set by writing their storage, so updates mine no block and time does not move. Stability: unstable.
 - [`devnet/modules/relayer`](modules/relayer.md): Cross-chain messaging between the chains of one devnet: OP Stack deposits and withdrawals, Superchain interop, Arbitrum through nitro-devnode, and routes of your own, relayed so the protocols' contracts and viem's actions work unchanged on local anvils. Stability: experimental.

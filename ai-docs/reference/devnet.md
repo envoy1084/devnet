@@ -588,7 +588,7 @@ interface ChainHandle<out Name extends string = string, out Client = DevnetClien
   ) => Promise<DeployArtifactReturnType<abi, Client extends ViemClient ? Client : ViemClient>>
   readonly label: (
     parameters: { readonly address: Address; readonly label: string; readonly abi?: Abi | undefined },
-// … 6 more lines
+// … 7 more lines
 ```
 
 Re-exported from [`devnet/promise/types`](promise/types.md#chainhandle).
@@ -611,6 +611,8 @@ Re-exported from [`devnet/promise/types`](promise/types.md#chainhandle).
 - `revert`: Reverts this chain to a snapshot; the snapshot stays usable, later ones are dropped.
 - `wallet`: An EIP-1193 wallet for `account` on this chain that serves EIP-5792 bundles, atomically with `atomic`.
   Counterpart: `Chain.Handle.wallet`.
+- `safeWallet`: Deploys a Safe of `owners` (or attaches to `address`) and serves it as Safe{Wallet} does over WalletConnect.
+  Counterpart: `Chain.Handle.safeWallet`.
 
 ### Contract
 

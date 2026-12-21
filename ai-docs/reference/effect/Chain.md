@@ -309,7 +309,7 @@ interface Handle<out Name extends string = string, out Client = DevnetClient> ex
   ) => Effect.Effect<void>
   readonly snapshot: Effect.Effect<SnapshotValue, DevnetError.DevnetError>
   readonly revert: (snapshot: SnapshotValue) => Effect.Effect<void, DevnetError.DevnetError>
-// … 2 more lines
+// … 3 more lines
 ```
 
 **Members**
@@ -337,6 +337,8 @@ interface Handle<out Name extends string = string, out Client = DevnetClient> ex
 - `revert`: Reverts to a snapshot; the snapshot stays usable, the later ones are dropped.
 - `wallet`: An EIP-1193 wallet for `account` on this chain that serves EIP-5792 bundles, atomically with `atomic`; see
   `createDevnetWallet` in `devnet/viem`.
+- `safeWallet`: Deploys a Safe of `owners` (or attaches to `address`) and serves it as Safe{Wallet} does over WalletConnect:
+  sends are proposals the owners confirm and execute; see `createSafeWallet` in `devnet/viem`.
 
 ### OpL1Contracts
 
@@ -365,6 +367,58 @@ The options every chain declaration takes.
 ```ts
 type Options<Id extends number = number> = ChainConfig.ChainOptions<Id>
 ```
+
+### SafeWallet
+
+Since 0.0.1. Stability: unstable.
+
+A Safe wallet of a running chain (`chain.safeWallet(options)`): `createSafeWallet`'s Safe, provider, transport and
+client, with the owners' side of the multisig as effects, and `use` to run calls on its client.
+
+**Details**
+
+The provider answers `eth_sendTransaction` and `wallet_sendCalls` with a proposal's `safeTxHash`, confirmed by the
+first owner. `confirm` adds another owner's signature, and `execute` runs the proposal through `execTransaction`;
+with `autoExecute`, a proposal runs as soon as it has the Safe's threshold. `wallet_getCallsStatus` reports 100
+until then. The chain needs the Safe contracts: `canonical({ chains, safe: ["1.4.1"] })`.
+
+```ts
+interface SafeWallet extends Omit<ViemSafeWallet, "propose" | "confirm" | "execute"> {
+  readonly propose: (
+    transaction: Parameters<ViemSafeWallet["propose"]>[0]
+  ) => Effect.Effect<SafeProposal, DevnetError.DevnetError>
+  readonly confirm: (safeTxHash: Hex, owner: Address) => Effect.Effect<SafeProposal, DevnetError.DevnetError>
+  readonly execute: (safeTxHash: Hex) => Effect.Effect<SafeProposal, DevnetError.DevnetError>
+  readonly use: <A>(
+    f: (client: ViemSafeWallet["client"], signal: AbortSignal) => PromiseLike<A>
+  ) => Effect.Effect<A, DevnetError.DevnetError>
+}
+```
+
+**Example** (A 2-of-2 Safe that an app sends through)
+
+```ts
+import { Devnet } from "devnet/effect"
+import { Effect } from "effect"
+
+const program = Effect.gen(function*() {
+  const l1 = yield* Devnet.chain(Local, "l1")
+  const [alice, bob] = [l1.accounts[1]!, l1.accounts[2]!]
+  const safe = yield* l1.safeWallet({ owners: [alice, bob], threshold: 2, autoExecute: true })
+  const { id } = yield* safe.use((client) => client.sendCalls({ calls: [{ to: carol, value: 1n }] }))
+  // Pending: the app waits for the second owner.
+  yield* safe.confirm(id as `0x${string}`, bob.address)
+  const status = yield* safe.use((client) => client.waitForCallsStatus({ id }))
+  // status.status === "success"
+})
+```
+
+**Members**
+
+- `propose`: Proposes a Safe transaction at the next free nonce, confirmed by the first owner.
+- `confirm`: Adds `owner`'s signature to a proposal; with `autoExecute`, executes it once it has enough.
+- `execute`: Executes a proposal with its confirmations through `execTransaction`.
+- `use`: Runs viem calls on the wallet's client as an effect, as `Handle.use` does on the chain's client.
 
 ### Status
 
