@@ -263,6 +263,25 @@ devnet starts anvil with these defaults so runs are deterministic. Each one can 
 
 Your options are merged over the defaults field by field. `mining` is one choice and replaces the default whole.
 
+### Simulate L2 fees
+
+anvil adds a 1 gwei minimum tip to every gas price. To size gas budgets as you would on an L2 such as Base, set a low
+base fee and drop the minimum tip:
+
+```ts
+// devnet.l2-fees.ts
+import { defineDevnet, ethereum, Wei } from "devnet"
+
+export default defineDevnet({
+  chains: {
+    l1: ethereum({ anvil: { evm: { baseFee: Wei(1_000_000n), disableMinPriorityFee: true } } })
+  }
+})
+```
+
+The base fee then moves with each block, as EIP-1559 sets it. Transactions that devnet sends without fees, and the
+operations sent through `bundler.client()` on the dev bundler, pay these fees, not anvil's 1 gwei tip.
+
 ### Know what is refused
 
 Combinations anvil rejects either do not type-check or fail before anvil starts, with `InvalidConfig` naming the
