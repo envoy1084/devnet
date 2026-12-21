@@ -145,15 +145,16 @@ export const defineDevnet = <
 }
 
 /**
- * The declaration with the named chains on other chain ids, under `identifier`: the same chains (the others on the
- * ids they resolved to), modules and options, checked again as a new declaration.
+ * The declaration with the named chains on other chain ids, under `identifier` and with `options`: the same chains
+ * (the others on the ids they resolved to) and modules, checked again as a new declaration.
  *
  * @since 0.0.1
  */
 export const withChainIds = (
   self: AnyDevnet,
   chainIds: Readonly<Record<string, number>>,
-  identifier: string
+  identifier: string,
+  options: DevnetOptions
 ): AnyDevnet => {
   for (const name of Object.keys(chainIds)) {
     if (!Object.hasOwn(self.chains, name)) {
@@ -169,7 +170,7 @@ export const withChainIds = (
     ])
   )
   const checked = validateChains({}, chains)
-  return makeDevnet(identifier, checked, validateModules(checked, [], self.modules), self.options)
+  return makeDevnet(identifier, checked, validateModules(checked, [], self.modules), options)
 }
 
 /** @since 0.0.1 */

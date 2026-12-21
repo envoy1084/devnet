@@ -79,13 +79,15 @@ export {
    */
   type Manifest,
   /**
-   * Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options.
+   * Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options (or
+   * another `cache`).
    *
    * **Details**
    *
    * The result has its own identifier (`id`, by default the original's with the new ids, such as `local@l1-1`), so its
    * Vitest slots, cached layers and dev accounts derived by label are its own. Chains not named keep their ids; two
-   * chains on one id throw `DeclarationError`.
+   * chains on one id throw `DeclarationError`. `cache` replaces the original's, such as `{ kind: "full" }` for an
+   * indexer that needs block history.
    *
    * **Example** (A copy on chain id 1)
    *
@@ -97,6 +99,7 @@ export {
    *
    * OnMainnetId.identifier // => "local@l1-1"
    * OnMainnetId.chains.l1.chainId // => 1
+   * withChainIds(Local, { l1: 1 }, { cache: { kind: "full" } }).options.cache // => { kind: "full" }
    * ```
    *
    * @stability unstable
