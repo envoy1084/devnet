@@ -46,7 +46,7 @@ import { request } from "./internal/request.ts"
  */
 export type SafeWalletVersion = "1.3.0" | "1.4.1"
 
-// The canonical deployments `canonical({ safe })` installs.
+// The canonical deployments the `safe` module installs.
 const deployments = {
   "1.3.0": {
     singleton: "0xd9Db270c1B5E3Bd161E8c8503c55cEABeE709552",
@@ -247,7 +247,7 @@ const deploySafe = async (
   if (code === "0x") {
     throw invalid(
       `Safe ${version} is not deployed on chain ${client.chain.id}.`,
-      `Add canonical({ chains: [...], safe: ["${version}"] }) to the devnet.`
+      `Add safe({ chains: [...], versions: ["${version}"] }) from devnet/modules/safe to the devnet.`
     )
   }
   const initializer = encodeFunctionData({
@@ -310,10 +310,10 @@ const attachSafe = async (
  *
  * **Gotchas**
  *
- * The Safe contracts must be on the chain: `canonical({ chains, safe: ["1.4.1"] })`. A proposal executes only at the
- * Safe's current nonce, so an earlier pending one blocks it. With `safeTxGas` 0 (the default), a failing call
- * reverts the execution: `execute` throws and the proposal stays pending. The proposals live in the wallet, so
- * reverting the chain to a snapshot does not forget them.
+ * The Safe contracts must be on the chain: `safe({ chains, versions: ["1.4.1"] })` from `devnet/modules/safe`. A
+ * proposal executes only at the Safe's current nonce, so an earlier pending one blocks it. With `safeTxGas` 0 (the
+ * default), a failing call reverts the execution: `execute` throws and the proposal stays pending. The proposals live
+ * in the wallet, so reverting the chain to a snapshot does not forget them.
  *
  * **Example** (A 2-of-2 Safe that an app sends through)
  *

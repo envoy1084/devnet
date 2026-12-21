@@ -158,33 +158,6 @@ export const Forked = defineDevnet({
 })
 ```
 
-## Deploy the Safe contracts
-
-`safe: ["1.4.1", "1.3.0"]` deploys each Safe version's contracts at their canonical addresses, with no ERC-4337
-contracts: the singleton, the L2 singleton, the proxy factory, MultiSend, MultiSendCallOnly, the compatibility
-fallback handler, SignMessageLib and CreateCall. They are viem contracts under `canonical.safe`:
-
-```ts
-// test/safe.ts
-import { createDevnet, defineDevnet, ethereum } from "devnet"
-import { canonical } from "devnet/modules/canonical"
-
-await using devnet = await createDevnet(defineDevnet({
-  chains: { l1: ethereum() },
-  modules: [canonical({ chains: ["l1"], safe: ["1.4.1", "1.3.0"] })]
-}))
-
-await devnet.l1.canonical.safe["1.4.1"].singleton.read.VERSION() // => "1.4.1"
-devnet.l1.canonical.safe["1.3.0"].proxyFactory.address // => "0xa6B71E26C5e0845f74c812102Ca7114b6a896AB2"
-```
-
-Unlike the singletons, they are deployed by replaying their mainnet CREATE2 deploys, through the Safe singleton
-factory (1.4.1) and the CREATE2 deployer (1.3.0). Their constructors run, so each singleton is locked with a
-threshold of 1 as on mainnet, and each deploy mines a block. devnet checks every address's code against the hash
-mainnet has. Each contract is labelled `<id>@<version>` (`safe-singleton@1.4.1`) in traces. The `aa` module's
-`safe@1.4.1` account uses the same 1.4.1 contracts. To act as a Safe in a test, see
-[Test a Safe multisig](../../04_accounts/05_test-a-safe-multisig/index.md).
-
 ## Configuration options
 
 | Option       | Default    | Effect                                                                                                           |
@@ -193,7 +166,6 @@ mainnet has. Each contract is labelled `<id>@<version>` (`safe-singleton@1.4.1`)
 | `install`    | `"etch"`   | `"presigned"` deploys Multicall3 and the CREATE2 deployer by their pre-EIP-155 transactions, mining a block each |
 | `onExisting` | `"verify"` | `"keep"` accepts any code already at an address                                                                  |
 | `weth`       | none       | `{ address }` puts WETH at another address                                                                       |
-| `safe`       | none       | The Safe versions (`"1.3.0"`, `"1.4.1"`) whose contracts to deploy                                               |
 
 A presigned deploy fails with `DeployFailed` when its signer has already sent a transaction on the chain.
 
@@ -210,10 +182,6 @@ code hash after installing it:
 | Safe singleton factory | MIT       | `safe-fndn/safe-singleton-factory`         |
 | UniversalSigValidator  | CC0-1.0   | `AmbireTech/signature-validator`           |
 | WETH                   | MIT       | `Vectorized/solady`, `src/tokens/WETH.sol` |
-| Safe 1.3.0 and 1.4.1   | LGPL-3.0  | `safe-global/safe-smart-account`           |
-
-The Safe contracts are data of record too: the calldata of each mainnet deploy transaction, and the hash of the
-runtime code mainnet has at the address.
 
 devnet itself is Apache-2.0, and the bytecode keeps its own license. The commits and copyright lines are in
 [`THIRD_PARTY_NOTICES.md`](https://github.com/envoy1084/devnet/blob/main/packages/devnet/THIRD_PARTY_NOTICES.md),

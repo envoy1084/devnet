@@ -400,7 +400,7 @@ export interface Wallet extends DevnetWallet {
  * The provider answers `eth_sendTransaction` and `wallet_sendCalls` with a proposal's `safeTxHash`, confirmed by the
  * first owner. `confirm` adds another owner's signature, and `execute` runs the proposal through `execTransaction`;
  * with `autoExecute`, a proposal runs as soon as it has the Safe's threshold. `wallet_getCallsStatus` reports 100
- * until then. The chain needs the Safe contracts: `canonical({ chains, safe: ["1.4.1"] })`.
+ * until then. The chain needs the Safe contracts: `safe({ chains, versions: ["1.4.1"] })` from `devnet/modules/safe`.
  *
  * **Example** (A 2-of-2 Safe that an app sends through)
  *

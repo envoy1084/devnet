@@ -25,7 +25,6 @@ import {
   universalSigValidator,
   weth
 } from "devnet/modules/internal/canonical/bytecode"
-import * as safeData from "devnet/modules/internal/canonical/data/safe"
 
 import { anvilServices } from "../anvil.test-utils.ts"
 import { ownedWalletFactoryAbi, ownedWalletFactoryBytecode } from "../fixtures/contracts/ownedWallet.ts"
@@ -266,53 +265,6 @@ describe("canonical", () => {
         })))
     }
   )
-
-  describe("safe", () => {
-    // Neither deployer factory on the chain, and no other singleton: Safe needs nothing else.
-    class Safes extends Devnet.make("canonical-safe").add({
-      l1: Chain.ethereum({ anvil: { evm: { disableCreate2Deployer: true } } })
-    }).enable(canonical({ chains: ["l1"], include: [], safe: ["1.3.0", "1.4.1"] })) {}
-
-    layer(Layer.provideMerge(Devnet.layer(Safes), anvilServices), { timeout: "60 seconds", excludeTestServices: true })(
-      (it) => {
-        it.effect("deploys both Safe versions with the code mainnet has at their addresses", () =>
-          Effect.gen(function*() {
-            const l1 = yield* Devnet.chain(Safes, "l1")
-            const entries = Object.values(safeData)
-
-            const hashes = yield* Effect.forEach(entries, (entry) => codeHash(l1, entry.address as Hex))
-
-            assert.strictEqual(entries.length, 16)
-            assert.deepStrictEqual(hashes, entries.map((entry) => entry.codeHash))
-            assert.strictEqual(
-              l1.canonical.safe["1.3.0"].singleton.address,
-              "0xd9Db270c1B5E3Bd161E8c8503c55cEABeE709552"
-            )
-            assert.strictEqual(
-              l1.canonical.safe["1.4.1"].l2Singleton.address,
-              "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762"
-            )
-          }))
-
-        it.effect("runs the singletons' constructors, which lock them with a threshold of 1", () =>
-          Effect.gen(function*() {
-            const l1 = yield* Devnet.chain(Safes, "l1")
-            const { safe } = l1.canonical
-
-            const read = yield* l1.use(() =>
-              Promise.all([
-                safe["1.3.0"].singleton.read.VERSION(),
-                safe["1.3.0"].singleton.read.getThreshold(),
-                safe["1.4.1"].singleton.read.VERSION(),
-                safe["1.4.1"].l2Singleton.read.getThreshold()
-              ])
-            )
-
-            assert.deepStrictEqual(read, ["1.3.0", BigInt(1), "1.4.1", BigInt(1)])
-          }))
-      }
-    )
-  })
 
   describe("existing code", () => {
     // Junk at Multicall3's address before canonical runs, as on a chain where something else lives there.

@@ -18,7 +18,7 @@ import {
   simpleAccountFactory09
 } from "devnet/modules/internal/aa/data/simple"
 import { simple7702Account08, simple7702Account09 } from "devnet/modules/internal/aa/data/simple7702"
-import * as safeCore from "devnet/modules/internal/canonical/data/safe"
+import * as safeCore from "devnet/modules/internal/safe/data/deployments"
 
 describe("aa data", () => {
   it("puts each EntryPoint at viem's address, and its SenderCreator where its constructor creates it", () => {

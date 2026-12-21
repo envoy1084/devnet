@@ -114,8 +114,8 @@ export const deploymentsFor = async (
     add("kernel-factory-staker", kernel.kernelFactoryStaker)
   }
   if (accounts.includes("safe@1.4.1") || accounts.includes("safe7579")) {
-    // The Safe 1.4.1 core is `canonical`'s, shipped once for both modules.
-    const core = await import("../canonical/data/safe.ts")
+    // The Safe 1.4.1 core is the `safe` module's, shipped once for both; its deploy data only, without the ABIs.
+    const core = await import("../safe/data/deployments.ts")
     add("safe-singleton@1.4.1", core.safeSingleton141)
     add("safe-proxy-factory@1.4.1", core.safeProxyFactory141)
     add("safe-multi-send@1.4.1", core.safeMultiSend141)

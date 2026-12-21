@@ -5,12 +5,12 @@ import { type Address, encodeFunctionData } from "viem"
 
 import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
-import { canonical } from "devnet/modules/canonical"
+import { safe as safeContracts } from "devnet/modules/safe"
 
 import { anvilServices } from "../anvil.test-utils.ts"
 
 class Local extends Devnet.make("safe-wallet").add({ l1: Chain.ethereum(), bare: Chain.ethereum() }).enable(
-  canonical({ chains: ["l1"], include: [], safe: ["1.3.0", "1.4.1"] })
+  safeContracts({ chains: ["l1"] })
 ) {}
 
 const carol: Address = "0x00000000000000000000000000000000000ca201"
@@ -89,7 +89,7 @@ describe("createSafeWallet", () => {
       it.effect("reports a mined execution whose call failed as status 500", () =>
         isolated((l1) =>
           Effect.gen(function*() {
-            const multiSend = l1.canonical.safe["1.4.1"].multiSend
+            const multiSend = l1.safe["1.4.1"].multiSend
             const safe = yield* l1.safeWallet({
               owners: [l1.accounts[1]!],
               autoExecute: true,
@@ -119,6 +119,10 @@ describe("createSafeWallet", () => {
           const error = yield* Effect.flip(bare.safeWallet({ owners: [bare.accounts[1]!] }))
 
           assert.deepInclude(error.reason, { _tag: "ViemFailed", errorName: "DevnetActionError" })
+          assert.include(
+            (error.reason as { readonly cause?: Error }).cause?.message,
+            `Add safe({ chains: [...], versions: ["1.4.1"] }) from devnet/modules/safe to the devnet.`
+          )
         }))
     }
   )

@@ -4,6 +4,7 @@ import { defineDevnet, defineModule, ethereum, module } from "devnet"
 import { Chain, Devnet, Module, SetupModule } from "devnet/effect"
 import { canonical } from "devnet/modules/canonical"
 import { feeds } from "devnet/modules/feeds"
+import { safe } from "devnet/modules/safe"
 import { tokens } from "devnet/modules/tokens"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
@@ -55,6 +56,7 @@ export class Local extends Devnet.make("local")
     tokens({ chains: ["l1"], tokens: { USDC: { decimals: 6 } } }),
     canonical({ chains: ["l1"], include: ["multicall3"] }),
     feeds({ chains: ["l1"], feeds: { "ETH/USD": { decimals: 8, answer: 3000_00000000n } } }),
+    safe({ chains: ["l1"], versions: ["1.4.1"] }),
     counter({ chains: ["l1", "l2"], start: 1n }),
     reader,
     relay({ chains: ["l2"] })

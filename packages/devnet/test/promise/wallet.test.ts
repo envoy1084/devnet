@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { createDevnet, defineDevnet, ethereum } from "devnet"
 import { DevnetError } from "devnet/effect"
-import { canonical } from "devnet/modules/canonical"
+import { safe as safeContracts } from "devnet/modules/safe"
 
 const alice = "0x00000000000000000000000000000000000a11ce"
 
@@ -37,7 +37,7 @@ describe("chain wallet", () => {
       defineDevnet({
         id: "promise-safe-wallet",
         chains: { l1: ethereum() },
-        modules: [canonical({ chains: ["l1"], include: [], safe: ["1.4.1"] })]
+        modules: [safeContracts({ chains: ["l1"], versions: ["1.4.1"] })]
       }),
       { handleSignals: false }
     )

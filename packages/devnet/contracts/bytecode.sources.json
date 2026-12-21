@@ -102,8 +102,9 @@
     {
       "id": "safe-singleton@1.3.0",
       "export": "safeSingleton130",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/safe-global/safe-smart-account",
@@ -123,8 +124,9 @@
     {
       "id": "safe-l2-singleton@1.3.0",
       "export": "safeL2Singleton130",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/safe-global/safe-smart-account",
@@ -144,8 +146,9 @@
     {
       "id": "safe-proxy-factory@1.3.0",
       "export": "safeProxyFactory130",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/safe-global/safe-smart-account",
@@ -165,8 +168,9 @@
     {
       "id": "safe-multi-send@1.3.0",
       "export": "safeMultiSend130",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/safe-global/safe-smart-account",
@@ -186,8 +190,9 @@
     {
       "id": "safe-multi-send-call-only@1.3.0",
       "export": "safeMultiSendCallOnly130",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/safe-global/safe-smart-account",
@@ -207,8 +212,9 @@
     {
       "id": "safe-fallback-handler@1.3.0",
       "export": "safeFallbackHandler130",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/safe-global/safe-smart-account",
@@ -228,8 +234,9 @@
     {
       "id": "safe-sign-message-lib@1.3.0",
       "export": "safeSignMessageLib130",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/safe-global/safe-smart-account",
@@ -249,8 +256,9 @@
     {
       "id": "safe-create-call@1.3.0",
       "export": "safeCreateCall130",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/safe-global/safe-smart-account",
@@ -270,8 +278,9 @@
     {
       "id": "safe-singleton@1.4.1",
       "export": "safeSingleton141",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/pimlicolabs/permissionless.js",
@@ -288,8 +297,9 @@
     {
       "id": "safe-proxy-factory@1.4.1",
       "export": "safeProxyFactory141",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/pimlicolabs/permissionless.js",
@@ -306,8 +316,9 @@
     {
       "id": "safe-multi-send@1.4.1",
       "export": "safeMultiSend141",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/pimlicolabs/permissionless.js",
@@ -324,8 +335,9 @@
     {
       "id": "safe-multi-send-call-only@1.4.1",
       "export": "safeMultiSendCallOnly141",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/pimlicolabs/permissionless.js",
@@ -342,8 +354,9 @@
     {
       "id": "safe-l2-singleton@1.4.1",
       "export": "safeL2Singleton141",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/safe-global/safe-smart-account",
@@ -363,8 +376,9 @@
     {
       "id": "safe-fallback-handler@1.4.1",
       "export": "safeFallbackHandler141",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/safe-global/safe-smart-account",
@@ -384,8 +398,9 @@
     {
       "id": "safe-sign-message-lib@1.4.1",
       "export": "safeSignMessageLib141",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/safe-global/safe-smart-account",
@@ -405,8 +420,9 @@
     {
       "id": "safe-create-call@1.4.1",
       "export": "safeCreateCall141",
-      "module": "canonical",
-      "file": "safe",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
       "license": "LGPL-3.0-only",
       "source": {
         "repo": "https://github.com/safe-global/safe-smart-account",
