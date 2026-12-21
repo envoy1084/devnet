@@ -170,6 +170,15 @@ describe("Devnet", () => {
       assert.notStrictEqual(Devnet.tag(derived).key, Devnet.tag(local).key)
     })
 
+    it("keeps the options, and replaces the cache when given one", () => {
+      const cached = Devnet.define({ chains: { l1: Chain.ethereum() }, cache: { kind: "accounts" } })
+
+      assert.deepStrictEqual(Devnet.withChainIds(cached, { l1: 1 }).options.cache, { kind: "accounts" })
+      assert.deepStrictEqual(Devnet.withChainIds(cached, { l1: 1 }, { cache: { kind: "full" } }).options.cache, {
+        kind: "full"
+      })
+    })
+
     it("rejects an undeclared chain and a chain id another chain uses", () => {
       const pinned = Devnet.define({
         chains: { l1: Chain.ethereum(), op: Chain.opStack({ parent: "l1", chainId: 10 }) }

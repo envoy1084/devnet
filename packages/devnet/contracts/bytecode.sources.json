@@ -100,6 +100,346 @@
       "artifact": "WETH.sol:WETH"
     },
     {
+      "id": "safe-singleton@1.3.0",
+      "export": "safeSingleton130",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/safe-global/safe-smart-account",
+        "commit": "186a21a74b327f17fc41217a927dea7064f74604",
+        "path": "contracts/GnosisSafe.sol",
+        "copyright": "Copyright (c) Gnosis Ltd; calldata from its mainnet deploy transaction; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0xd9Db270c1B5E3Bd161E8c8503c55cEABeE709552",
+      "transaction": {
+        "chainId": 1,
+        "hash": "0x0b04589bdc11585fb98f270b1bfeff0fb3bbb3c56d35b104f62d8115d6f7c57f"
+      },
+      "codeHash": "0xbba688fbdb21ad2bb58bc320638b43d94e7d100f6f3ebaab0a4e4de6304b1c2e"
+    },
+    {
+      "id": "safe-l2-singleton@1.3.0",
+      "export": "safeL2Singleton130",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/safe-global/safe-smart-account",
+        "commit": "186a21a74b327f17fc41217a927dea7064f74604",
+        "path": "contracts/GnosisSafeL2.sol",
+        "copyright": "Copyright (c) Gnosis Ltd; calldata from its mainnet deploy transaction; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x3E5c63644E683549055b9Be8653de26E0B4CD36E",
+      "transaction": {
+        "chainId": 1,
+        "hash": "0xdb5826e72c53ef5b4d1a94dd928c44d6cdacbc6f0065a4c84ac7ebb23446ea48"
+      },
+      "codeHash": "0x21842597390c4c6e3c1239e434a682b054bd9548eee5e9b1d6a4482731023c0f"
+    },
+    {
+      "id": "safe-proxy-factory@1.3.0",
+      "export": "safeProxyFactory130",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/safe-global/safe-smart-account",
+        "commit": "186a21a74b327f17fc41217a927dea7064f74604",
+        "path": "contracts/proxies/GnosisSafeProxyFactory.sol",
+        "copyright": "Copyright (c) Gnosis Ltd; calldata from its mainnet deploy transaction; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0xa6B71E26C5e0845f74c812102Ca7114b6a896AB2",
+      "transaction": {
+        "chainId": 1,
+        "hash": "0x83476e9dc3493bd2889af168b3fdcd8946949a386725fd3a3b1cca5c999a3828"
+      },
+      "codeHash": "0x337d7f54be11b6ed55fef7b667ea5488db53db8320a05d1146aa4bd169a39a9b"
+    },
+    {
+      "id": "safe-multi-send@1.3.0",
+      "export": "safeMultiSend130",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/safe-global/safe-smart-account",
+        "commit": "186a21a74b327f17fc41217a927dea7064f74604",
+        "path": "contracts/libraries/MultiSend.sol",
+        "copyright": "Copyright (c) Gnosis Ltd; calldata from its mainnet deploy transaction; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0xA238CBeb142c10Ef7Ad8442C6D1f9E89e07e7761",
+      "transaction": {
+        "chainId": 1,
+        "hash": "0xa7b8b01c792f44ced1ce8b310bcb6af68fc290faae6c002b9547a7574c649910"
+      },
+      "codeHash": "0x0208282bd262360d0320862c5ac70f375f5ed3b9d89a83a615b4d398415bdc83"
+    },
+    {
+      "id": "safe-multi-send-call-only@1.3.0",
+      "export": "safeMultiSendCallOnly130",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/safe-global/safe-smart-account",
+        "commit": "186a21a74b327f17fc41217a927dea7064f74604",
+        "path": "contracts/libraries/MultiSendCallOnly.sol",
+        "copyright": "Copyright (c) Gnosis Ltd; calldata from its mainnet deploy transaction; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x40A2aCCbd92BCA938b02010E17A5b8929b49130D",
+      "transaction": {
+        "chainId": 1,
+        "hash": "0x679e32f3bffed89f1b886575acfa846d7f9140104c80b73fc4f7a2c0b44587de"
+      },
+      "codeHash": "0xa9865ac2d9c7a1591619b188c4d88167b50df6cc0c5327fcbd1c8c75f7c066ad"
+    },
+    {
+      "id": "safe-fallback-handler@1.3.0",
+      "export": "safeFallbackHandler130",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/safe-global/safe-smart-account",
+        "commit": "186a21a74b327f17fc41217a927dea7064f74604",
+        "path": "contracts/handler/CompatibilityFallbackHandler.sol",
+        "copyright": "Copyright (c) Gnosis Ltd; calldata from its mainnet deploy transaction; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0xf48f2B2d2a534e402487b3ee7C18c33Aec0Fe5e4",
+      "transaction": {
+        "chainId": 1,
+        "hash": "0x6bdb485e2932acb12ad408402308dafe6d41b43dc8e2ec39683b78191d91c57f"
+      },
+      "codeHash": "0x03e69f7ce809e81687c69b19a7d7cca45b6d551ffdec73d9bb87178476de1abf"
+    },
+    {
+      "id": "safe-sign-message-lib@1.3.0",
+      "export": "safeSignMessageLib130",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/safe-global/safe-smart-account",
+        "commit": "186a21a74b327f17fc41217a927dea7064f74604",
+        "path": "contracts/examples/libraries/SignMessage.sol",
+        "copyright": "Copyright (c) Gnosis Ltd; calldata from its mainnet deploy transaction; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0xA65387F16B013cf2Af4605Ad8aA5ec25a2cbA3a2",
+      "transaction": {
+        "chainId": 1,
+        "hash": "0x04e4f2b3156d23fa9ce6c0cf6ea2b166b5bb7075d2eb51e283d423fa3a05e1fe"
+      },
+      "codeHash": "0x3ac65dea3cc9dd0d7b7b800f834e3d73415b4e944bb94555c3e4a08fb137e918"
+    },
+    {
+      "id": "safe-create-call@1.3.0",
+      "export": "safeCreateCall130",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/safe-global/safe-smart-account",
+        "commit": "186a21a74b327f17fc41217a927dea7064f74604",
+        "path": "contracts/libraries/CreateCall.sol",
+        "copyright": "Copyright (c) Gnosis Ltd; calldata from its mainnet deploy transaction; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "expectedAddress": "0x7cbB62EaA69F79e6873cD1ecB2392971036cFAa4",
+      "transaction": {
+        "chainId": 1,
+        "hash": "0x234d2d2ab5594830eb588a910dfca599a405eb0b3f5f939ba52b91728fa7da9c"
+      },
+      "codeHash": "0x8155d988823a4f6f1bcbc76a64af8e510c4ce68819290d43cf24956bd24dee82"
+    },
+    {
+      "id": "safe-singleton@1.4.1",
+      "export": "safeSingleton141",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x41675C099F32341bf84BFc5382aF534df5C7461a",
+      "constant": "SAFE_SINGLETON_CREATECALL",
+      "codeHash": "0x1fe2df852ba3299d6534ef416eefa406e56ced995bca886ab7a553e6d0c5e1c4"
+    },
+    {
+      "id": "safe-proxy-factory@1.4.1",
+      "export": "safeProxyFactory141",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+      "constant": "SAFE_PROXY_FACTORY_CREATECALL",
+      "codeHash": "0x50c3cdc4074750a7a974204a716c999edd37482f907608d960b2b025ee0b3317"
+    },
+    {
+      "id": "safe-multi-send@1.4.1",
+      "export": "safeMultiSend141",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x38869bf66a61cF6bDB996A6aE40D5853Fd43B526",
+      "constant": "SAFE_MULTI_SEND_CREATECALL",
+      "codeHash": "0x0e4f7fc66550a322d1e7688e181b75e217e662a4f3f4d6a29b22bc61217c4b77"
+    },
+    {
+      "id": "safe-multi-send-call-only@1.4.1",
+      "export": "safeMultiSendCallOnly141",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/pimlicolabs/permissionless.js",
+        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
+        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x9641d764fc13c8B624c04430C7356C1C7C8102e2",
+      "constant": "SAFE_MULTI_SEND_CALL_ONLY_CREATECALL",
+      "codeHash": "0xecd5bd14a08c5d2122379900b2f272bdf107a7e92423c10dd5fe3254386c9939"
+    },
+    {
+      "id": "safe-l2-singleton@1.4.1",
+      "export": "safeL2Singleton141",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/safe-global/safe-smart-account",
+        "commit": "bf943f80fec5ac647159d26161446ac5d716a294",
+        "path": "contracts/SafeL2.sol",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from its mainnet deploy transaction; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762",
+      "transaction": {
+        "chainId": 1,
+        "hash": "0xb414802a002603ee38e55a30d85c341c15c2f54b43d2d5a5f24a7e4b538e8653"
+      },
+      "codeHash": "0xb1f926978a0f44a2c0ec8fe822418ae969bd8c3f18d61e5103100339894f81ff"
+    },
+    {
+      "id": "safe-fallback-handler@1.4.1",
+      "export": "safeFallbackHandler141",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/safe-global/safe-smart-account",
+        "commit": "bf943f80fec5ac647159d26161446ac5d716a294",
+        "path": "contracts/handler/CompatibilityFallbackHandler.sol",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from its mainnet deploy transaction; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99",
+      "transaction": {
+        "chainId": 1,
+        "hash": "0x7916cedb60ad980deb59ce35d4967003a603de1930ec9ebdde9eb98985033b43"
+      },
+      "codeHash": "0x7c6007a5d711cea8dfd5d91f5940ec29c7f200fe511eb1fc1397b367af3c42f9"
+    },
+    {
+      "id": "safe-sign-message-lib@1.4.1",
+      "export": "safeSignMessageLib141",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/safe-global/safe-smart-account",
+        "commit": "bf943f80fec5ac647159d26161446ac5d716a294",
+        "path": "contracts/libraries/SignMessageLib.sol",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from its mainnet deploy transaction; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0xd53cd0aB83D845Ac265BE939c57F53AD838012c9",
+      "transaction": {
+        "chainId": 1,
+        "hash": "0xb48b51ee6d1e0848fd180c7441cd56119fa852ccaba9f58115a0bf386015ad92"
+      },
+      "codeHash": "0x525c754a46b79e05543a59bb61e8de3c9eee0d955a59352409cbe67ea1077528"
+    },
+    {
+      "id": "safe-create-call@1.4.1",
+      "export": "safeCreateCall141",
+      "module": "safe",
+      "file": "deployments",
+      "abiFile": "abis",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "repo": "https://github.com/safe-global/safe-smart-account",
+        "commit": "bf943f80fec5ac647159d26161446ac5d716a294",
+        "path": "contracts/libraries/CreateCall.sol",
+        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from its mainnet deploy transaction; ABI from safe-global/safe-deployments"
+      },
+      "kind": "create2-calldata",
+      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
+      "expectedAddress": "0x9b35Af71d77eaf8d7e40252370304687390A1A52",
+      "transaction": {
+        "chainId": 1,
+        "hash": "0xf511b4d109b1f89958205b1fbe1104d369167c03b8049aeb521832af86b1e47f"
+      },
+      "codeHash": "0x2b3060c55fcb8275653e99ad511a71f67ba76934ed66a7d74d6e68b52afff889"
+    },
+    {
       "id": "mock-erc20",
       "export": "mockErc20",
       "module": "tokens",
@@ -468,74 +808,6 @@
       "factory": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
       "expectedAddress": "0xd703aaE79538628d27099B8c4f621bE4CCd142d5",
       "constant": "KERNEL_V07_META_FACTORY_CREATECALL"
-    },
-    {
-      "id": "safe-singleton@1.4.1",
-      "export": "safeSingleton141",
-      "module": "aa",
-      "file": "safe",
-      "license": "LGPL-3.0-only",
-      "source": {
-        "repo": "https://github.com/pimlicolabs/permissionless.js",
-        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
-        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
-        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js"
-      },
-      "kind": "create2-calldata",
-      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
-      "expectedAddress": "0x41675C099F32341bf84BFc5382aF534df5C7461a",
-      "constant": "SAFE_SINGLETON_CREATECALL"
-    },
-    {
-      "id": "safe-proxy-factory@1.4.1",
-      "export": "safeProxyFactory141",
-      "module": "aa",
-      "file": "safe",
-      "license": "LGPL-3.0-only",
-      "source": {
-        "repo": "https://github.com/pimlicolabs/permissionless.js",
-        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
-        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
-        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js"
-      },
-      "kind": "create2-calldata",
-      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
-      "expectedAddress": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
-      "constant": "SAFE_PROXY_FACTORY_CREATECALL"
-    },
-    {
-      "id": "safe-multi-send@1.4.1",
-      "export": "safeMultiSend141",
-      "module": "aa",
-      "file": "safe",
-      "license": "LGPL-3.0-only",
-      "source": {
-        "repo": "https://github.com/pimlicolabs/permissionless.js",
-        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
-        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
-        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js"
-      },
-      "kind": "create2-calldata",
-      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
-      "expectedAddress": "0x38869bf66a61cF6bDB996A6aE40D5853Fd43B526",
-      "constant": "SAFE_MULTI_SEND_CREATECALL"
-    },
-    {
-      "id": "safe-multi-send-call-only@1.4.1",
-      "export": "safeMultiSendCallOnly141",
-      "module": "aa",
-      "file": "safe",
-      "license": "LGPL-3.0-only",
-      "source": {
-        "repo": "https://github.com/pimlicolabs/permissionless.js",
-        "commit": "a536891b73e38058c5308e0df3409cb7ed433970",
-        "path": "packages/permissionless-test/mock-aa-infra/alto/constants/accounts/safe.ts",
-        "copyright": "Copyright (c) Safe Ecosystem Foundation; calldata from Pimlico's permissionless.js"
-      },
-      "kind": "create2-calldata",
-      "factory": "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
-      "expectedAddress": "0x9641d764fc13c8B624c04430C7356C1C7C8102e2",
-      "constant": "SAFE_MULTI_SEND_CALL_ONLY_CREATECALL"
     },
     {
       "id": "safe-4337-module@0.6",

@@ -25,6 +25,8 @@ The transaction is sent with `eth_sendRawTransactionSync` (local accounts) or `e
 (impersonated and unlocked addresses), so the receipt comes back in the same request, without polling. On a
 revert, the transaction is traced and the deepest failing call is decoded with the client's ABI registry, so the
 error names the contract, the function and the custom error that actually reverted, not just the outer call.
+A request without fees tips the node's own tip (its gas price over the pending base fee) and caps the fee at
+twice the pending base fee plus that tip, so it works on chains with L2-like fees; fees you pass are kept.
 
 **Gotchas**
 

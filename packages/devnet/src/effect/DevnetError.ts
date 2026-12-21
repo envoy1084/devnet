@@ -1156,6 +1156,34 @@ export class CaptureMismatch extends Data.TaggedError("CaptureMismatch")<{
 }
 
 /**
+ * A CCIP-Read lookup that a capture's replay has no recorded answer for: the lookup fails instead of reaching the
+ * gateway, unless the capture sets `ccipRead: { network: true }`.
+ *
+ * @see {@link DevnetError} for the wrapper that carries this reason
+ *
+ * @stability unstable
+ * @category reasons
+ * @since 0.0.6
+ */
+export class GatewayUnrecorded extends Data.TaggedError("GatewayUnrecorded")<{
+  /** The gateway URLs the contract named. */
+  readonly urls: ReadonlyArray<string>
+  /** The contract that asked. */
+  readonly sender: string
+  /** The calldata sent to the gateway. */
+  readonly data: string
+}> {
+  /**
+   * Names the URLs, the sender and the calldata.
+   *
+   * @since 0.0.6
+   */
+  override get message(): string {
+    return `no recorded CCIP-Read answer for ${this.urls.join(", ")} from ${this.sender} with data ${this.data}`
+  }
+}
+
+/**
  * An installed package does not match the files devnet patches: another version, or a modified file, so a patch
  * would not apply as pinned.
  *
@@ -1290,6 +1318,7 @@ export type Reason =
   | Aborted
   | ExtensionFailed
   | CaptureMismatch
+  | GatewayUnrecorded
   | PatchFailed
   | BundlerResyncFailed
   | Unsupported

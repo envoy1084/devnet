@@ -59,9 +59,9 @@ Since 0.0.1. Stability: unstable.
 Declares a chain of a custom family (`Family.custom`), or of Ethereum's rules with another viem chain.
 
 ```ts
-declare const custom: <const Id extends number = number>(
-  options?: ChainConfig.ChainOptions<Id> & { readonly family?: Family.Any | undefined }
-) => ChainConfig.ChainConfig<"custom", Id, undefined>
+declare function custom<const Id extends number = number>(
+  options?: ChainConfig.ChainOptions<Id> & { readonly family?: Family.Family.Any | undefined }
+): ChainConfig.ChainConfig<"custom", Id, undefined>
 ```
 
 ### ethereum
@@ -122,16 +122,13 @@ Declares a real chain from a preset (`Family.presets`): its chain id, pinned har
 presets need a `Source.fork` source.
 
 ```ts
-declare const preset: {
-  <const P extends Preset<Family.Any, true>, const Parent extends string | undefined = undefined>(
-    preset: P,
-    options: ChainConfig.PresetOptions<P, Parent>
-  ): ChainConfig.ChainConfig<P["family"]["name"] & ChainConfig.FamilyName, P["chainId"], Parent>
-  <const P extends Preset<Family.Any, false>, const Parent extends string | undefined = undefined>(
-    preset: P,
-    options?: ChainConfig.PresetOptions<P, Parent>
-  ): ChainConfig.ChainConfig<P["family"]["name"] & ChainConfig.FamilyName, P["chainId"], Parent>
-}
+declare function preset<
+  const P extends Family.Preset<Family.Family.Any, true>,
+  const Parent extends string | undefined = undefined
+>(
+  preset: P,
+  options: ChainConfig.PresetOptions<P, Parent>
+): ChainConfig.ChainConfig<P["family"]["name"] & ChainConfig.FamilyName, P["chainId"], Parent>
 ```
 
 ### tempo
@@ -203,12 +200,40 @@ Since 0.0.1. Stability: unstable.
 A chain declaration: its family, chain id, parent, hardfork, source and anvil's options.
 
 ```ts
-type Declaration<
+interface Declaration<
   F extends ChainConfig.FamilyName = ChainConfig.FamilyName,
   Id extends number = number,
   Parent extends string | undefined = string | undefined
-> = ChainConfig.ChainConfig<F, Id, Parent>
+> {
+  readonly [ChainConfig.TypeId]: typeof ChainConfig.TypeId
+  readonly family: F
+  readonly chainId: Id | undefined
+  readonly parent: Parent
+  readonly definition: Family.Family.Any
+  readonly hardfork: string
+  readonly source: Source.Source
+  readonly anvil: AnvilOptions
+  readonly timestampInterval: number | "wall-clock"
+  readonly viemChain: ViemChain
+  readonly caveats: ReadonlyArray<Family.Caveat>
+  readonly forkOnly: boolean
+  readonly backend: Backend.Ref | undefined
+  readonly l1Contracts: OpL1Contracts | undefined
+  readonly viemContracts: Readonly<Record<string, { readonly address: Address }>> | undefined
+}
 ```
+
+**Members**
+
+- `chainId`: `undefined` until the devnet assigns one, or for a fork, which keeps the upstream chain's id.
+- `hardfork`: A hardfork of the family, an alias, or `"mainnet"`.
+- `timestampInterval`: Seconds between block timestamps, or `"wall-clock"`.
+- `viemChain`: The viem chain the client starts from.
+- `caveats`: What anvil does not emulate: the family's, and a preset's own.
+- `forkOnly`: A preset anvil cannot start from genesis: the declaration needs a fork source.
+- `backend`: The backend that runs the chain; none runs it on the default one.
+- `l1Contracts`: An OP Stack chain's contracts on its parent, keyed into the viem chain's `contracts` by the parent's id.
+- `viemContracts`: Contracts the chain's genesis already holds, added to its viem chain (such as `multicall3`).
 
 ### Handle
 
@@ -284,7 +309,7 @@ interface Handle<out Name extends string = string, out Client = DevnetClient> ex
   ) => Effect.Effect<void>
   readonly snapshot: Effect.Effect<SnapshotValue, DevnetError.DevnetError>
   readonly revert: (snapshot: SnapshotValue) => Effect.Effect<void, DevnetError.DevnetError>
-// … 2 more lines
+// … 3 more lines
 ```
 
 **Members**
@@ -312,6 +337,26 @@ interface Handle<out Name extends string = string, out Client = DevnetClient> ex
 - `revert`: Reverts to a snapshot; the snapshot stays usable, the later ones are dropped.
 - `wallet`: An EIP-1193 wallet for `account` on this chain that serves EIP-5792 bundles, atomically with `atomic`; see
   `createDevnetWallet` in `devnet/viem`.
+- `safeWallet`: Deploys a Safe of `owners` (or attaches to `address`) and serves it as Safe{Wallet} does over WalletConnect:
+  sends are proposals the owners confirm and execute; see `createSafeWallet` in `devnet/viem`.
+
+### OpL1Contracts
+
+Since 0.0.1. Stability: unstable.
+
+The L1 contracts of an OP Stack chain, for viem's L1/L2 actions (`depositTransaction`, withdrawals) and the relayer.
+
+```ts
+interface OpL1Contracts {
+  readonly portal: Address
+  readonly l1CrossDomainMessenger: Address
+  readonly l1StandardBridge: Address
+  readonly systemConfig: Address
+  readonly disputeGameFactory: Address
+  readonly anchorStateRegistry: Address
+  readonly ethLockbox?: Address | undefined
+}
+```
 
 ### Options
 
@@ -322,6 +367,58 @@ The options every chain declaration takes.
 ```ts
 type Options<Id extends number = number> = ChainConfig.ChainOptions<Id>
 ```
+
+### SafeWallet
+
+Since 0.0.1. Stability: unstable.
+
+A Safe wallet of a running chain (`chain.safeWallet(options)`): `createSafeWallet`'s Safe, provider, transport and
+client, with the owners' side of the multisig as effects, and `use` to run calls on its client.
+
+**Details**
+
+The provider answers `eth_sendTransaction` and `wallet_sendCalls` with a proposal's `safeTxHash`, confirmed by the
+first owner. `confirm` adds another owner's signature, and `execute` runs the proposal through `execTransaction`;
+with `autoExecute`, a proposal runs as soon as it has the Safe's threshold. `wallet_getCallsStatus` reports 100
+until then. The chain needs the Safe contracts: `safe({ chains, versions: ["1.4.1"] })` from `devnet/modules/safe`.
+
+```ts
+interface SafeWallet extends Omit<ViemSafeWallet, "propose" | "confirm" | "execute"> {
+  readonly propose: (
+    transaction: Parameters<ViemSafeWallet["propose"]>[0]
+  ) => Effect.Effect<SafeProposal, DevnetError.DevnetError>
+  readonly confirm: (safeTxHash: Hex, owner: Address) => Effect.Effect<SafeProposal, DevnetError.DevnetError>
+  readonly execute: (safeTxHash: Hex) => Effect.Effect<SafeProposal, DevnetError.DevnetError>
+  readonly use: <A>(
+    f: (client: ViemSafeWallet["client"], signal: AbortSignal) => PromiseLike<A>
+  ) => Effect.Effect<A, DevnetError.DevnetError>
+}
+```
+
+**Example** (A 2-of-2 Safe that an app sends through)
+
+```ts
+import { Devnet } from "devnet/effect"
+import { Effect } from "effect"
+
+const program = Effect.gen(function*() {
+  const l1 = yield* Devnet.chain(Local, "l1")
+  const [alice, bob] = [l1.accounts[1]!, l1.accounts[2]!]
+  const safe = yield* l1.safeWallet({ owners: [alice, bob], threshold: 2, autoExecute: true })
+  const { id } = yield* safe.use((client) => client.sendCalls({ calls: [{ to: carol, value: 1n }] }))
+  // Pending: the app waits for the second owner.
+  yield* safe.confirm(id as `0x${string}`, bob.address)
+  const status = yield* safe.use((client) => client.waitForCallsStatus({ id }))
+  // status.status === "success"
+})
+```
+
+**Members**
+
+- `propose`: Proposes a Safe transaction at the next free nonce, confirmed by the first owner.
+- `confirm`: Adds `owner`'s signature to a proposal; with `autoExecute`, executes it once it has enough.
+- `execute`: Executes a proposal with its confirmations through `execTransaction`.
+- `use`: Runs viem calls on the wallet's client as an effect, as `Handle.use` does on the chain's client.
 
 ### Status
 

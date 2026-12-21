@@ -5,6 +5,7 @@
  * @since 0.0.1
  */
 import * as Effect from "effect/Effect"
+import type { Address, Hex } from "viem"
 
 import type * as Chain from "../effect/Chain.ts"
 import type * as Devnet from "../effect/Devnet.ts"
@@ -157,13 +158,28 @@ const chainHandle = (
     revert: (snapshot, options) => run(state, method("revert"), chain.revert(snapshot), options),
     wallet: (account, walletOptions) => {
       const wallet = chain.wallet(account, walletOptions)
-      // The Effect wallet is fresh, so its `use` is replaced in place, keeping the `requests` getter.
+      // The Effect wallet is fresh, so its `use` is replaced in place, keeping its live `requests` array.
       const { use } = wallet
       return Object.assign(wallet, {
         use: <A>(f: Parameters<typeof use<A>>[0], options?: CallOptions) =>
           run(state, method("wallet.use"), use(f), options)
       })
-    }
+    },
+    safeWallet: (walletOptions, options) =>
+      run(state, method("safeWallet"), chain.safeWallet(walletOptions), options).then((wallet) => {
+        // The Effect wallet is fresh, so its members are replaced in place, keeping the `pending` getter.
+        const { confirm, execute, propose, use } = wallet
+        return Object.assign(wallet, {
+          propose: (transaction: Parameters<typeof propose>[0], callOptions?: CallOptions) =>
+            run(state, method("safeWallet.propose"), propose(transaction), callOptions),
+          confirm: (safeTxHash: Hex, owner: Address, callOptions?: CallOptions) =>
+            run(state, method("safeWallet.confirm"), confirm(safeTxHash, owner), callOptions),
+          execute: (safeTxHash: Hex, callOptions?: CallOptions) =>
+            run(state, method("safeWallet.execute"), execute(safeTxHash), callOptions),
+          use: <A>(f: Parameters<typeof use<A>>[0], callOptions?: CallOptions) =>
+            run(state, method("safeWallet.use"), use(f), callOptions)
+        })
+      })
   }
   if (chain.family === "tempo") facade.tempo = tempoHandle(state, chain)
   for (const [key, value] of Object.entries(fields)) {

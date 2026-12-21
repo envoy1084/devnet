@@ -54,7 +54,7 @@ declare function defineModule<
       ) => Api)
       | undefined
   }
-): Internal.ModuleFactory<Name, OptionsInput, Data, Api, ModuleTypes.RequiredNames<Deps>, E, R>
+): Factory<Name, OptionsInput, Data, Api, ModuleTypes.RequiredNames<Deps>, E, R>
 ```
 
 **Example** (Options decoded where the module is enabled)

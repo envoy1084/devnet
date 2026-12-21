@@ -5,7 +5,9 @@ lets you exercise the SDK's normal address resolution on a fresh chain.
 
 On a fork, check the code already deployed at the address before assuming the local version is in use.
 
-See [Modules](../../08_modules/01_modules/index.md) for how devnet caches the deployment.
+See [Modules](../../08_modules/01_modules/index.md) for how devnet caches the deployment. Safe's contracts are in
+their own module, `devnet/modules/safe`: see
+[Deploy the Safe contracts](../../04_accounts/05_test-a-safe-multisig/index.md#deploy-the-safe-contracts).
 
 ## Declare the canonical module
 

@@ -14,6 +14,8 @@ import {
   formatTransactionRequest,
   type Hash,
   type Hex,
+  hexToBigInt,
+  type RpcBlock,
   type RpcTransactionReceipt,
   type TransactionReceipt,
   type TransactionRequest
@@ -112,6 +114,29 @@ const notMined = async (client: Client, error: unknown): Promise<never> => {
   throw error
 }
 
+// anvil fills a transaction's tip with `eth_maxPriorityFeePerGas`, a fixed 1 gwei, but its fee cap with its gas
+// price, so on a chain whose base fee plus minimum tip is below 1 gwei (`disableMinPriorityFee`, an L2-like base fee)
+// the tip is above the cap and viem refuses the transaction. The node's real tip is its gas price over the base fee.
+const withFees = async (
+  client: Client,
+  transaction: Omit<TransactionRequest, "from">
+): Promise<Omit<TransactionRequest, "from">> => {
+  if (
+    transaction.type === "legacy" || transaction.type === "eip2930" || transaction.gasPrice !== undefined ||
+    transaction.maxFeePerGas !== undefined || transaction.maxPriorityFeePerGas !== undefined
+  ) return transaction
+  const [pending, gasPrice] = await Promise.all([
+    request<RpcBlock>(client, "eth_getBlockByNumber", ["pending", false]),
+    request<Hex>(client, "eth_gasPrice")
+  ])
+  if (pending.baseFeePerGas === null) return transaction
+  const baseFee = hexToBigInt(pending.baseFeePerGas)
+  const price = hexToBigInt(gasPrice)
+  const tip = price > baseFee ? price - baseFee : BigInt(0)
+  // `Omit` flattens viem's request union; adding EIP-1559 fees to a request without fees keeps it one of its members.
+  return { ...transaction, maxFeePerGas: baseFee * BigInt(2) + tip, maxPriorityFeePerGas: tip } as typeof transaction
+}
+
 const sendAndMine = async (
   client: Client,
   sender: Account | Address,
@@ -153,6 +178,8 @@ const sendSync = async (
  * (impersonated and unlocked addresses), so the receipt comes back in the same request, without polling. On a
  * revert, the transaction is traced and the deepest failing call is decoded with the client's ABI registry, so the
  * error names the contract, the function and the custom error that actually reverted, not just the outer call.
+ * A request without fees tips the node's own tip (its gas price over the pending base fee) and caps the fee at
+ * twice the pending base fee plus that tip, so it works on chains with L2-like fees; fees you pass are kept.
  *
  * **Gotchas**
  *
@@ -178,8 +205,9 @@ const sendSync = async (
  * @since 0.0.1
  */
 export async function send(client: Client, parameters: SendParameters): Promise<SendReturnType> {
-  const { account, mine, timeout, ...transaction } = parameters
+  const { account, mine, timeout, ...requested } = parameters
   const sender = senderOf(client, account)
+  const transaction = await withFees(client, requested)
   const rpcReceipt = mine === "now"
     ? await sendAndMine(client, sender, transaction)
     : await sendSync(client, sender, transaction, timeout ?? 10_000)

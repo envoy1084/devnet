@@ -9,6 +9,7 @@ import {
   type Address,
   createClient,
   encodeFunctionData,
+  getAddress,
   type Hex,
   http,
   keccak256,
@@ -48,6 +49,8 @@ interface SourceService {
   readonly token: Address
   readonly vault: Address
   readonly echo: Address
+  /** The gateway URL the echo contract names. */
+  readonly gatewayUrl: string
   readonly gatewayRequests: () => number
 }
 
@@ -117,6 +120,7 @@ class SourceChain extends Context.Service<SourceChain, SourceService>()("test/So
         token,
         vault,
         echo,
+        gatewayUrl: gateway.url,
         gatewayRequests: gateway.requests
       }
     })
@@ -340,6 +344,15 @@ describe("capture", () => {
             const captured = source.gatewayRequests()
             return {
               answer: yield* l1.use((client) => lookup(client)),
+              // An answer here would die the test: only the failure is expected.
+              unrecorded: yield* l1.use((client) =>
+                readContract(client, {
+                  address: source.echo,
+                  abi: offchainEchoAbi,
+                  functionName: "lookup",
+                  args: [toHex("bob.eth")]
+                })
+              ).pipe(Effect.flip, Effect.orDie),
               gateways: l1.capture.gateways.map((answer: { readonly response: Hex }) => answer.response),
               asked: source.gatewayRequests() - captured
             }
@@ -347,11 +360,57 @@ describe("capture", () => {
 
         assert.strictEqual(source.gatewayRequests() - before, 1)
         assert.deepStrictEqual(result.gateways, [gatewayAnswer(query)])
+        // The unrecorded lookup fails closed: no request reaches the gateway.
         assert.strictEqual(result.asked, 0)
+        assert.deepInclude(result.unrecorded.reason, {
+          _tag: "GatewayUnrecorded",
+          urls: [source.gatewayUrl],
+          sender: getAddress(source.echo),
+          data: toHex("bob.eth")
+        })
         assert.strictEqual(
           result.answer,
           yield* use(createClient({ transport: http(source.url) }), (client) => lookup(client))
         )
+      }))
+
+    it.effect("matches a gateway listed in anySender by calldata alone, and lets others reach the network", () =>
+      Effect.gen(function*() {
+        const source = yield* SourceChain
+        const query = toHex("alice.eth")
+        const other: Address = "0x0000000000000000000000000000000000000b0b"
+        class Senderless extends Devnet.make("capture-ccip-any-sender").add({ l1: Chain.ethereum() }).enable(
+          capture({
+            chains: ["l1"],
+            fork: { url: source.url, blockNumber: source.blockNumber },
+            reads: ({ client }) =>
+              readContract(client, {
+                address: source.echo,
+                abi: offchainEchoAbi,
+                functionName: "lookup",
+                args: [query]
+              }),
+            ccipRead: { anySender: [source.gatewayUrl], network: true }
+          })
+        ) {}
+
+        const result = yield* withL1(Senderless, (l1) =>
+          Effect.promise(async () => {
+            const request = l1.capture.ccipRead.request
+            const urls = [source.gatewayUrl]
+            const before = source.gatewayRequests()
+            const recorded = await request({ sender: other, data: query, urls })
+            const asked = source.gatewayRequests() - before
+            const unrecorded = await request({ sender: other, data: toHex("bob.eth"), urls })
+            return { recorded, asked, unrecorded, reached: source.gatewayRequests() - before }
+          }))
+
+        assert.deepStrictEqual(result, {
+          recorded: gatewayAnswer(query),
+          asked: 0,
+          unrecorded: gatewayAnswer(toHex("bob.eth")),
+          reached: 1
+        })
       }))
 
     it.effect("captures into a running chain with runCapture", () =>

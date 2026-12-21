@@ -27,7 +27,7 @@ Since 0.0.1. Stability: unstable.
 Marks a dependency as optional: on a chain where it is not enabled, `ctx.modules.<name>` is `undefined`.
 
 ```ts
-declare function optional<R extends Ref>(ref: R): ModuleTypes.Optional<R>
+declare function optional<R extends Ref>(ref: R): R & { readonly optional: true }
 ```
 
 ## Constructors
@@ -87,7 +87,7 @@ declare function define<C extends ModuleTypes.Contribution = never>(): <
       ) => Effect<ModuleTypes.ModuleInstance, DevnetError, Scope>)
       | undefined
   }
-) => Internal.ModuleFactory<Name, OptionsInput, Data, Api, ModuleTypes.RequiredNames<Deps>, E, R, C>
+) => Factory<Name, OptionsInput, Data, Api, ModuleTypes.RequiredNames<Deps>, E, R, C>
 ```
 
 ### make
@@ -133,7 +133,7 @@ declare function make<
       ) => Api)
       | undefined
   }
-): ModuleTypes.SetupModule<Name, Data, Api, ModuleTypes.RequiredNames<Deps>, Chains, E, R>
+): SetupModule<Name, Data, Api, ModuleTypes.RequiredNames<Deps>, Chains, E, R>
 ```
 
 **Example** (A module that deploys a contract)
@@ -223,7 +223,7 @@ Since 0.0.1. Stability: unstable.
 A reusable setup module, from `define`: call it with options and chains to get a module.
 
 ```ts
-type Factory<
+interface Factory<
   Name extends string,
   Options,
   Data,
@@ -231,8 +231,13 @@ type Factory<
   Deps extends string,
   E = never,
   R = never,
-  C extends ModuleTypes.Contribution = never
-> = Internal.ModuleFactory<Name, Options, Data, Api, Deps, E, R, C>
+  C extends Module.Contribution = never
+> {
+  <const Chains extends string>(
+    options: Options & { readonly chains: ReadonlyArray<Chains> }
+  ): SetupModule<Name, Data, Api, Deps, Chains, E, R, C>
+  readonly ref: Ref<Name, Data, Api>
+}
 ```
 
 ### Input
@@ -267,8 +272,20 @@ Since 0.0.1. Stability: unstable.
 A module named in `dependsOn`: a module, or a reusable module's `ref`.
 
 ```ts
-type Ref<Name extends string = string, Data = any, Api = any> = ModuleTypes.ModuleRef<Name, Data, Api>
+interface Ref<out Name extends string = string, out Data = any, out Api = any> {
+  readonly [ModuleTypes.ModuleRefTypeId]: {
+    readonly _Name: Types.Covariant<Name>
+    readonly _Data: Types.Covariant<Data>
+    readonly _Api: Types.Covariant<Api>
+  }
+  readonly name: Name
+  readonly optional?: boolean | undefined
+}
 ```
+
+**Members**
+
+- `optional`: `true` for a dependency that may be missing: `ctx.modules.<name>` is then `undefined`.
 
 ### SetupModule
 
@@ -277,17 +294,39 @@ Since 0.0.1. Stability: unstable.
 A setup module enabled on some chains.
 
 ```ts
-type SetupModule<
-  Name extends string,
-  Data,
-  Api,
-  Deps extends string,
-  Chains extends string,
-  E = never,
-  R = never,
-  C extends ModuleTypes.Contribution = never
-> = ModuleTypes.SetupModule<Name, Data, Api, Deps, Chains, E, R, C>
+interface SetupModule<
+  out Name extends string,
+  out Data,
+  out Api,
+  out Deps extends string,
+  out Chains extends string,
+  out E = never,
+  out R = never,
+  out C extends Module.Contribution = never
+> extends Ref<Name, Data, Api> {
+  readonly _tag: "SetupModule"
+  readonly [ModuleTypes.SetupModuleTypeId]: {
+    readonly _Deps: Types.Covariant<Deps>
+    readonly _Chains: Types.Covariant<Chains>
+    readonly _E: Types.Covariant<E>
+    readonly _R: Types.Covariant<R>
+    readonly _C: Types.Covariant<C>
+  }
+  readonly identifier: string
+  readonly chains: ReadonlyArray<Chains>
+  readonly dependsOn: ReadonlyArray<Ref>
+  readonly version: string
+  as<const N extends string>(name: N): SetupModule<N, Data, Api, Deps, Chains, E, R, C>
+  on<const C2 extends string>(...chains: ReadonlyArray<C2>): SetupModule<Name, Data, Api, Deps, C2, E, R, C>
+}
 ```
+
+**Members**
+
+- `identifier`: Its global identity (`"devnet/tokens"`), kept by `as`; the name for an inline module.
+- `version`: Part of the cache key: the package version of a reusable module, a hash of `setup` for an inline one.
+- `as`: Renames the module, so it can be enabled twice in a devnet, with other options or chains.
+- `on`: Retargets the module to other chains.
 
 ## References
 

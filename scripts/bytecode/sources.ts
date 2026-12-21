@@ -32,7 +32,7 @@ const common = {
   id: Schema.String,
   /** The name the generated module data exports it under. */
   export: Schema.String,
-  module: Schema.Literals(["canonical", "tokens", "feeds", "aa", "relayer"]),
+  module: Schema.Literals(["canonical", "safe", "tokens", "feeds", "aa", "relayer"]),
   /** The generated file under the module's directory: `bytecode` (the default) or `data/<file>`. */
   file: Schema.optionalKey(Schema.String),
   /** An SPDX expression. */
@@ -55,8 +55,10 @@ const ChainCode = Schema.Struct({
 
 /**
  * A CREATE2 deploy through a factory: calldata (salt, then init code) in `contracts/data/<id>.json`, read from the
- * exported `constant` of the source file at its commit. `children` are contracts its constructor creates, at CREATE
- * addresses of the deployed contract.
+ * exported `constant` of the source file at its commit, or from the input of the deploy `transaction` on a live chain.
+ * `children` are contracts its constructor creates, at CREATE addresses of the deployed contract. `codeHash` is the
+ * hash of the runtime code the live chain has at `expectedAddress`. With `abiFile`, its ABI goes to `data/<abiFile>`
+ * apart from the deploy data, so code that only deploys it never type-checks the ABI.
  */
 const Create2Calldata = Schema.Struct({
   ...common,
@@ -64,10 +66,12 @@ const Create2Calldata = Schema.Struct({
   factory: Schema.String,
   expectedAddress: Schema.String,
   constant: Schema.optionalKey(Schema.String),
+  transaction: Schema.optionalKey(Schema.Struct({ chainId: Schema.Number, hash: Schema.String })),
   children: Schema.optionalKey(
     Schema.Array(Schema.Struct({ label: Schema.String, nonce: Schema.Number, address: Schema.String }))
   ),
-  codeHash: Schema.optionalKey(Schema.String)
+  codeHash: Schema.optionalKey(Schema.String),
+  abiFile: Schema.optionalKey(Schema.String)
 })
 
 /**
@@ -95,7 +99,7 @@ export const Data = Schema.Struct({
   calldata: Schema.optionalKey(Schema.String),
   /** The canonical pre-EIP-155 deploy transaction, from the source's README, and its signer. */
   presigned: Schema.optionalKey(Schema.Struct({ sender: Schema.String, transaction: Schema.String })),
-  /** A `creation-code` entry's creation code and ABI. */
+  /** A `creation-code` entry's creation code and ABI; a `create2-calldata` entry may carry its contract's ABI. */
   bytecode: Schema.optionalKey(Schema.String),
   abi: Schema.optionalKey(Schema.Array(Schema.Unknown))
 })

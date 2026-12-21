@@ -74,7 +74,10 @@ export interface DevnetWallet {
    * wallet instead of signing locally.
    */
   readonly client: WalletClient<CustomTransport, Chain, JsonRpcAccount>
-  /** The method of every request the wallet received, oldest first. */
+  /**
+   * The method of every request the wallet received, oldest first. The array is live: a reference taken before a
+   * send (`const { requests } = wallet`) shows the requests made after it.
+   */
   readonly requests: ReadonlyArray<string>
 }
 
@@ -196,8 +199,6 @@ export const createDevnetWallet = (
     provider,
     transport,
     client: createWalletClient({ account: account.address, chain: client.chain, transport }),
-    get requests() {
-      return [...requests]
-    }
+    requests
   }
 }

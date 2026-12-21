@@ -35,10 +35,15 @@ not.
 
 `reads` runs a script against the fork, such as your SDK's own reads: every `eth_call` its client sends (or a client
 built on its `transport`) becomes a sample, labelled `read <n>`, so the copy holds every slot those calls touched.
-With `ccipRead: true` the gateway answers its CCIP-Read lookups get are stored with the capture: the chain's own
-clients (`chain.client`, `chain.use`) answer those lookups themselves, without the network, and `ccipRead` on the
-outputs is viem's option for a client of your own. Other lookups still go to their gateways. Gateway URLs live in
-the captured contracts, so no local route could serve them without the client's help.
+With `ccipRead: true` the gateway answers its CCIP-Read lookups get are stored with the capture, keyed by gateway
+URL, sender and calldata: the chain's own clients (`chain.client`, `chain.use`) answer those lookups themselves,
+without the network, and `ccipRead` on the outputs is viem's option for a client of your own, such as an SDK's
+(`createPublicClient({ transport, ccipRead: l1.capture.ccipRead })`). A lookup with no recorded answer fails
+closed with `GatewayUnrecorded`, naming its URLs, sender and calldata, before any request leaves the process:
+`ccipRead: { network: true }` lets it reach its gateways instead. A gateway that answers by calldata alone, such as
+a DNSSEC oracle asked by whichever resolver forwarded the query, goes in `ccipRead: { anySender: [url] }` (the URL
+as the contract names it), so its answers match a lookup from any sender. Gateway URLs live in the captured
+contracts, so no local route could serve them without the client's help.
 
 `install` runs after the copy with the setup context, to add mocks, fund accounts or overlay feeds. Several
 captures in one devnet need distinct `name`s.
@@ -47,7 +52,10 @@ captures in one devnet need distinct `name`s.
 
 The copy holds only what the samples read: a call the samples did not make may read a slot that is missing (zero)
 on the copy, which `CaptureMismatch` reports for samples, not for other calls. A read script's calls with a state
-override, or without `to`, are not samples. Results that depend on time
+override, or without `to`, are not samples. The replay fails closed on the chain's own clients too, so a chain that also serves
+gateways of its own (another module's) needs `ccipRead: { network: true }`. Inside viem's local batch gateway (the
+ENS Universal Resolver's), a failed lookup becomes that query's failure, with `GatewayUnrecorded`'s message as its
+error string. Changing `ccipRead` changes the cache key, so it captures again. Results that depend on time
 (staleness checks, TWAPs) can differ by design: use `verify: "code"` or exclude them. The fork runs anvil's
 Ethereum rules.
 
@@ -87,7 +95,8 @@ capture({
 Since 0.0.1. Stability: unstable.
 
 What `capture` adds next to its data: viem's `ccipRead` option, for a client of your own that should replay the
-recorded gateway answers too.
+recorded gateway answers too, under the same rules: a lookup with no recorded answer rejects with a `DevnetError`
+whose reason is `GatewayUnrecorded` (viem wraps it as the `cause` of its `OffchainLookupError`).
 
 ```ts
 interface Api {
@@ -111,7 +120,13 @@ interface CaptureOptions<
     | ((fork: { readonly client: Client }) => ReadonlyArray<Sample> | PromiseLike<ReadonlyArray<Sample>>)
     | undefined
   readonly reads?: ((fork: ReadContext) => unknown) | undefined
-  readonly ccipRead?: boolean | undefined
+  readonly ccipRead?:
+    | boolean
+    | {
+      readonly anySender?: ReadonlyArray<string> | undefined
+      readonly network?: boolean | undefined
+    }
+    | undefined
   readonly contracts?: C | undefined
   readonly exclude?:
     | ReadonlyArray<{ readonly address: Address; readonly slots?: ReadonlyArray<Hex> | "all" | undefined }>
@@ -126,7 +141,11 @@ interface CaptureOptions<
 - `samples`: The calls (or transactions) whose prestate to copy; a function gets a client of the fork to find them.
 - `reads`: A read script, run once against the fork: every `eth_call` its client (or a client built on its transport)
   sends becomes a sample, and the slots and code it reads directly are copied too.
-- `ccipRead`: Keep the CCIP-Read gateway answers the read script gets, and replay them on the chain's clients.
+- `ccipRead`: Keep the CCIP-Read gateway answers the read script gets, and replay them on the chain's clients; a lookup with
+  no recorded answer fails with `GatewayUnrecorded`. The object form records too, and sets how lookups match.
+- `ccipRead.anySender`: Gateway URLs, as the contracts name them, that answer by calldata alone (such as a DNSSEC oracle): a
+  recorded answer from one matches a lookup from any sender.
+- `ccipRead.network`: Let a lookup with no recorded answer reach its gateways instead of failing. Off by default.
 - `contracts`: Contracts that must exist after copying, with the source's code: they become labelled outputs.
 - `exclude`: Accounts, or some of their slots, to leave out of the copy.
 - `copy`: Whether to copy balances (off by default) and nonces (on by default).

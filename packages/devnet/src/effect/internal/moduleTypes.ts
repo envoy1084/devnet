@@ -10,12 +10,23 @@ import type * as ContractRefModule from "../ContractRef.ts"
 import type { DevnetError } from "../DevnetError.ts"
 import type * as Isolation from "../Isolation.ts"
 import type * as Logs from "../Logs.ts"
+import type { Contribution, Module as ProcessModule } from "../Module.ts"
+import type { Ref as ModuleRef, SetupModule } from "../SetupModule.ts"
 import type { Capability, FamilyName } from "./chainConfig.ts"
 import type { DevnetTypeError } from "./typeError.ts"
 
-const ModuleRefTypeId = "~devnet/effect/Module/Ref"
-const SetupModuleTypeId = "~devnet/effect/Module/Setup"
-const ProcessModuleTypeId = "~devnet/effect/Module/Process"
+// The public interfaces, under the names the internal modules use; an alias here would leak into the declarations
+// consumers emit.
+export type { Contribution, ModuleRef, ProcessModule, SetupModule }
+
+/** @since 0.0.1 */
+export const ModuleRefTypeId = "~devnet/effect/Module/Ref"
+
+/** @since 0.0.1 */
+export const SetupModuleTypeId = "~devnet/effect/Module/Setup"
+
+/** @since 0.0.1 */
+export const ProcessModuleTypeId = "~devnet/effect/Module/Process"
 
 /** @since 0.0.1 */
 export type ContractRef<abi extends Abi = Abi, label extends string = string> = ContractRefModule.ContractRef<
@@ -50,18 +61,6 @@ export type Serializable<
 export type Rehydrate<T> = ContractRefModule.Rehydrated<T>
 
 /** @since 0.0.1 */
-export interface ModuleRef<out Name extends string, out Data, out Api> {
-  readonly [ModuleRefTypeId]: {
-    readonly _Name: Types.Covariant<Name>
-    readonly _Data: Types.Covariant<Data>
-    readonly _Api: Types.Covariant<Api>
-  }
-  readonly name: Name
-  /** `true` for a dependency that may be missing: `ctx.modules.<name>` is then `undefined`. */
-  readonly optional?: boolean | undefined
-}
-
-/** @since 0.0.1 */
 export type AnyModuleRef = ModuleRef<string, any, any>
 
 /**
@@ -71,63 +70,8 @@ export type AnyModuleRef = ModuleRef<string, any, any>
  */
 export type Optional<Ref extends AnyModuleRef> = Ref & { readonly optional: true }
 
-/**
- * A module that prepares chain state once per chain (`setup`), caches it, and gives every process typed outputs
- * (`expose`); `C` types the fields of its per-process `start` half, when it has one.
- *
- * @since 0.0.1
- */
-export interface SetupModule<
-  out Name extends string,
-  out Data,
-  out Api,
-  out Deps extends string,
-  out Chains extends string,
-  out E,
-  out R,
-  out C extends Contribution = never
-> extends ModuleRef<Name, Data, Api> {
-  readonly _tag: "SetupModule"
-  readonly [SetupModuleTypeId]: {
-    readonly _Deps: Types.Covariant<Deps>
-    readonly _Chains: Types.Covariant<Chains>
-    readonly _E: Types.Covariant<E>
-    readonly _R: Types.Covariant<R>
-    readonly _C: Types.Covariant<C>
-  }
-  /** Its global identity (`"devnet/tokens"`), kept by `as`; the name for an inline module. */
-  readonly identifier: string
-  readonly chains: ReadonlyArray<Chains>
-  readonly dependsOn: ReadonlyArray<AnyModuleRef>
-  /** Part of the cache key: the package version of a reusable module, a hash of `setup` for an inline one. */
-  readonly version: string
-  /** Renames the module, so it can be enabled twice in a devnet, with other options or chains. */
-  as<const N extends string>(name: N): SetupModule<N, Data, Api, Deps, Chains, E, R, C>
-  /** Retargets the module to other chains. */
-  on<const C2 extends string>(...chains: ReadonlyArray<C2>): SetupModule<Name, Data, Api, Deps, C2, E, R, C>
-}
-
 /** @since 0.0.1 */
 export type AnySetupModule = SetupModule<string, any, any, string, string, any, any, any>
-
-/**
- * What a process module adds to its chains' handle types.
- *
- * @since 0.0.1
- */
-export interface Contribution {
-  readonly DevnetId: string
-  readonly Chain: string
-  readonly Family: FamilyName
-  readonly Options: unknown
-  readonly promise: unknown
-  readonly effect: unknown
-  readonly services: unknown
-  /** Members it adds to the devnet's Effect handle itself, under a reserved name such as `relayer`. */
-  readonly devnetEffect: unknown
-  /** Members it adds to the devnet's Promise handle itself. */
-  readonly devnetPromise: unknown
-}
 
 /**
  * What a process module records about itself on one chain, for workers that attach to the devnet: JSON-safe data
@@ -191,42 +135,6 @@ export interface ModuleRuntimeContext {
   /** A directory of its own, removed with the devnet. */
   readonly directory: string
   readonly isolation: Isolation.Registry
-}
-
-/**
- * A module that runs a process next to the chains (a bundler, a relayer, an indexer), typed by what it contributes
- * to each chain handle (`C`), its options, the chain capabilities it needs and the services its start needs (`R`).
- *
- * @since 0.0.1
- */
-export interface ProcessModule<
-  out Name extends string,
-  out C extends Contribution,
-  out Chains extends string,
-  out Options,
-  out Caps extends Capability,
-  out R = never
-> {
-  readonly _tag: "ProcessModule"
-  readonly [ProcessModuleTypeId]: {
-    readonly _C: Types.Covariant<C>
-    readonly _Caps: Types.Covariant<Caps>
-    readonly _R: Types.Covariant<R>
-  }
-  readonly name: Name
-  /** Its identity in errors and manifests, such as `"devnet/aa"`. */
-  readonly identifier: string
-  readonly chains: ReadonlyArray<Chains>
-  readonly options: Options
-  readonly requires: ReadonlyArray<Caps>
-  readonly dependsOn: ReadonlyArray<{ readonly name: string }>
-  readonly start: (context: ModuleRuntimeContext) => Effect.Effect<ModuleInstance, DevnetError, Scope.Scope | R>
-  readonly attach:
-    | ((
-      context: ModuleRuntimeContext,
-      entries: Readonly<Record<string, ManifestEntry>>
-    ) => Effect.Effect<ModuleInstance, DevnetError, Scope.Scope>)
-    | undefined
 }
 
 /** @since 0.0.1 */
@@ -356,12 +264,6 @@ export type SetupResult<Data, Name extends string, E, R> =
 
 /** @internal */
 export const identity = (_: never) => _
-
-/** @internal */
-export const moduleRefTypeId: typeof ModuleRefTypeId = ModuleRefTypeId
-
-/** @internal */
-export const setupModuleTypeId: typeof SetupModuleTypeId = SetupModuleTypeId
 
 /**
  * Defines a process module: `define<Contribution>()({ name, start, … })` returns a factory taking the module's

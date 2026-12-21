@@ -99,7 +99,7 @@ interface ChainHandle<out Name extends string = string, out Client = DevnetClien
   ) => Promise<DeployArtifactReturnType<abi, Client extends ViemClient ? Client : ViemClient>>
   readonly label: (
     parameters: { readonly address: Address; readonly label: string; readonly abi?: Abi | undefined },
-// … 6 more lines
+// … 7 more lines
 ```
 
 **Members**
@@ -120,6 +120,8 @@ interface ChainHandle<out Name extends string = string, out Client = DevnetClien
 - `revert`: Reverts this chain to a snapshot; the snapshot stays usable, later ones are dropped.
 - `wallet`: An EIP-1193 wallet for `account` on this chain that serves EIP-5792 bundles, atomically with `atomic`.
   Counterpart: `Chain.Handle.wallet`.
+- `safeWallet`: Deploys a Safe of `owners` (or attaches to `address`) and serves it as Safe{Wallet} does over WalletConnect.
+  Counterpart: `Chain.Handle.safeWallet`.
 
 ### Isolation
 
@@ -137,6 +139,47 @@ interface Isolation extends AsyncDisposable {
 **Members**
 
 - `revert`: Reverts to the snapshot now; disposing reverts again.
+
+### SafeWallet
+
+Since 0.0.1. Stability: unstable.
+
+A Safe wallet of a running chain (`chain.safeWallet(options)`): `createSafeWallet`'s Safe, provider, transport and
+client, the owners' `propose`, `confirm` and `execute`, and `use` to run calls on its client bound to a signal.
+Counterpart: `Chain.SafeWallet`.
+
+```ts
+interface SafeWallet extends Omit<ViemSafeWallet, "propose" | "confirm" | "execute"> {
+  readonly propose: (
+    transaction: Parameters<ViemSafeWallet["propose"]>[0],
+    options?: CallOptions
+  ) => Promise<SafeProposal>
+  readonly confirm: (safeTxHash: Hex, owner: Address, options?: CallOptions) => Promise<SafeProposal>
+  readonly execute: (safeTxHash: Hex, options?: CallOptions) => Promise<SafeProposal>
+  readonly use: <A>(
+    f: (client: ViemSafeWallet["client"], signal: AbortSignal) => PromiseLike<A>,
+    options?: CallOptions
+  ) => Promise<A>
+}
+```
+
+**Example** (A 2-of-2 Safe that an app sends through)
+
+```ts
+const [alice, bob] = [devnet.accounts[1]!, devnet.accounts[2]!]
+const safe = await devnet.l1.safeWallet({ owners: [alice, bob], threshold: 2, autoExecute: true })
+const { id } = await safe.client.sendCalls({ calls: [{ to: carol, value: 1n }] })
+await safe.confirm(id as `0x${string}`, bob.address)
+const { status } = await safe.client.waitForCallsStatus({ id })
+// status === "success"
+```
+
+**Members**
+
+- `propose`: Proposes a Safe transaction at the next free nonce, confirmed by the first owner.
+- `confirm`: Adds `owner`'s signature to a proposal; with `autoExecute`, executes it once it has enough.
+- `execute`: Executes a proposal with its confirmations through `execTransaction`.
+- `use`: Runs viem calls with the wallet's client bound to the call's signal.
 
 ### TempoHandle
 

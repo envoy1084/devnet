@@ -184,12 +184,49 @@ const literalAfter = (text: string, name: string, file: string) => {
     : Effect.succeed(match[1]!)
 }
 
+type Create2Entry = Extract<Entry, { readonly kind: "create2-calldata" }>
+
+// The exported `constant` of the source file at its pinned commit on GitHub.
+const calldataFromSource = Effect.fnUntraced(function*(entry: Create2Entry) {
+  const repo = entry.source.repo.replace(/^https:\/\/github.com\//, "")
+  const text = yield* get(`https://raw.githubusercontent.com/${repo}/${entry.source.commit}/${entry.source.path}`)
+  const match = new RegExp(`export const ${entry.constant}(?:: Hex)?\\s*=\\s*"(0x[0-9a-fA-F]+)"`).exec(text)
+  if (match === null) {
+    return yield* SetupError.make({ message: `bytecode: ${entry.source.path} has no ${entry.constant}` })
+  }
+  return { calldata: match[1]!, from: `${entry.source.path}@${entry.source.commit.slice(0, 12)}` }
+})
+
+// The input of the deploy transaction, which called the factory directly.
+const calldataFromTransaction = Effect.fnUntraced(function*(
+  entry: Create2Entry,
+  transaction: { readonly chainId: number; readonly hash: string },
+  url: string | undefined
+) {
+  if (url === undefined) return yield* SetupError.make({ message: `bytecode: --fetch ${entry.id} needs --rpc-url` })
+  const chainId = Number(yield* rpc(url, "eth_chainId", []))
+  if (chainId !== transaction.chainId) {
+    return yield* SetupError.make({
+      message: `bytecode: the RPC serves chain ${chainId}, "${entry.id}" was deployed on ${transaction.chainId}`
+    })
+  }
+  const sent = (yield* rpc(url, "eth_getTransactionByHash", [transaction.hash])) as {
+    readonly to: string | null
+    readonly input: string
+  }
+  if (sent.to === null || getAddress(sent.to) !== getAddress(entry.factory)) {
+    return yield* SetupError.make({ message: `bytecode: ${transaction.hash} does not call ${entry.factory}` })
+  }
+  return { calldata: sent.input, from: `transaction ${transaction.hash}` }
+})
+
 /**
  * Refreshes one entry's data of record from its source:
  *
  * - `chain-code`: the runtime code at the latest block of the chain at `url` (these contracts are immutable, so any
  *   block after their deploy has the same code), the block it was read at, and its code hash;
- * - `create2-calldata`: the exported `constant` of the source file at its pinned commit on GitHub;
+ * - `create2-calldata`: the exported `constant` of the source file at its pinned commit on GitHub, or the input of
+ *   its deploy `transaction` (read from `url`); with `url`, also the hash of the runtime code at its address;
  * - `creation-code`: the creation code and ABI of the artifact in the published npm package, or the hex literal after
  *   `constant` in one of its TypeScript files.
  */
@@ -201,14 +238,17 @@ export const fetchEntry = Effect.fnUntraced(function*(root: string, id: string, 
   }
 
   if (entry.kind === "create2-calldata") {
-    const repo = entry.source.repo.replace(/^https:\/\/github.com\//, "")
-    const text = yield* get(`https://raw.githubusercontent.com/${repo}/${entry.source.commit}/${entry.source.path}`)
-    const match = new RegExp(`export const ${entry.constant}(?:: Hex)?\\s*=\\s*"(0x[0-9a-fA-F]+)"`).exec(text)
-    if (match === null) {
-      return yield* SetupError.make({ message: `bytecode: ${entry.source.path} has no ${entry.constant}` })
+    const calldata = entry.transaction === undefined
+      ? yield* calldataFromSource(entry)
+      : yield* calldataFromTransaction(entry, entry.transaction, url)
+    yield* writeData(root, id, { calldata: calldata.calldata })
+    // The runtime code the live chain has at the address, which an install must reproduce.
+    if (url !== undefined) {
+      const runtime = (yield* rpc(url, "eth_getCode", [entry.expectedAddress, "latest"])) as Hex
+      if (runtime === "0x") return yield* SetupError.make({ message: `bytecode: no code at ${entry.expectedAddress}` })
+      yield* updateEntry(root, id, { codeHash: keccak256(runtime) })
     }
-    yield* writeData(root, id, { calldata: match[1]! })
-    return { from: `${entry.source.path}@${entry.source.commit.slice(0, 12)}`, bytes: (match[1]!.length - 2) / 2 }
+    return { from: calldata.from, bytes: (calldata.calldata.length - 2) / 2 }
   }
 
   if (entry.kind === "creation-code") {

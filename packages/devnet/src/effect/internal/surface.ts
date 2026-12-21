@@ -13,13 +13,13 @@ import type { LocalChain } from "../../viem/chain.ts"
 import type { ClientFor } from "../../viem/client.ts"
 import type * as Chain from "../Chain.ts"
 import type * as ContractRefModule from "../ContractRef.ts"
+import type { Devnet } from "../Devnet.ts"
 import type { DevnetError } from "../DevnetError.ts"
 import type * as Logs from "../Logs.ts"
 import type * as Tempo from "../Tempo.ts"
 import type { DeriveOptions } from "./accounts.ts"
 import type { ChainClock, Span } from "./chainClock.ts"
 import type { ChainConfig, FamilyName, OpFamily } from "./chainConfig.ts"
-import type { Devnet } from "./declaration.ts"
 import type { Manifest } from "./manifest.ts"
 import type {
   AnyModule,
@@ -367,10 +367,16 @@ type Same<A, B> = [A] extends [B] ? [B] extends [A] ? true : false : false
  * effect of the same value.
  */
 type MirrorsEffect<E, X> = E extends Effect.Effect<infer Y, infer Err, infer R>
-  ? ([Err] extends [never] ? true : Same<Err, DevnetError>) extends true ? [R] extends [never] ? Same<Y, X>
+  ? ([Err] extends [never] ? true : Same<Err, DevnetError>) extends true ? [R] extends [never] ? SameOrMirrored<Y, X>
     : Same<R, Scope.Scope> extends true ? Same<Y & AsyncDisposable, X>
     : false
   : false
+  : false
+
+/** A value two verbs resolve to: the same, or objects whose own members are in parity (`chain.safeWallet`). */
+type SameOrMirrored<Y, X> = Same<Y, X> extends true ? true
+  : Y extends object ? X extends object ? [ParityMembers<Y, X, "">] extends [never] ? true : false
+    : false
   : false
 
 /** A `DateTime` parameter of an Effect verb is a `Date` in the Promise API. */
@@ -417,7 +423,7 @@ type Mirrored<E, P, Path extends string> = P extends (...args: infer A) => Promi
  * `options?: CallOptions` or merge it into a trailing options object, and takes a `Date` for a `DateTime`) and
  * success type, or, for a verb without other parameters, by an `Effect` field; a Promise of an `AsyncDisposable` by a
  * scoped effect; an `AsyncIterable` member by a `Stream`; a synchronous function by one with the same parameters whose
- * results are in parity (`chain.wallet`). `use` is excluded because it is generic and checked by
+ * results are in parity (`chain.wallet`), and a verb whose success is an object in parity (`chain.safeWallet`). `use` is excluded because it is generic and checked by
  * its own tests. Otherwise a union of `DevnetTypeError`s naming each member path that differs.
  *
  * @since 0.0.1

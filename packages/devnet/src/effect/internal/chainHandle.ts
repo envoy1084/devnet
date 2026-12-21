@@ -13,7 +13,7 @@ import * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import * as SubscriptionRef from "effect/SubscriptionRef"
-import { type Chain, type Hex, keccak256, type LocalAccount, toHex } from "viem"
+import { type Address, type Chain, type Hex, keccak256, type LocalAccount, toHex } from "viem"
 
 import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
 import { withChainTime } from "../../viem/internal/tempoChain.ts"
@@ -22,6 +22,7 @@ import { label as viemLabel } from "../../viem/actions/deploy.ts"
 import { simulateAt, type SimulateAtOptions } from "../../viem/actions/simulateAt.ts"
 import { localChain, mirrorChain } from "../../viem/chain.ts"
 import { createDevnetClient, type DevnetClient } from "../../viem/client.ts"
+import { createSafeWallet, type SafeWalletOptions } from "../../viem/safeWallet.ts"
 import { devnetTransport, makeTransportHandle, type TransportHandle } from "../../viem/transport.ts"
 import { createDevnetWallet, type DevnetWalletOptions } from "../../viem/wallet.ts"
 import * as Anvil from "../Anvil.ts"
@@ -235,7 +236,21 @@ export const makeHandle = (side: ViemSide, members: {
         use: <A>(f: (scoped: typeof wallet.client, signal: AbortSignal) => PromiseLike<A>) =>
           use(wallet.client, (scoped, signal) => Promise.resolve(f(scoped, signal)), "wallet")
       })
-    }
+    },
+    // The wallet keeps the chain's own client: one scoped to this call's signal would stop working after it.
+    safeWallet: (options: SafeWalletOptions) =>
+      Effect.map(use(client, () => createSafeWallet(client, options), "safeWallet"), (wallet) => {
+        const { confirm, execute, propose } = wallet
+        return Object.assign(wallet, {
+          propose: (transaction: Parameters<typeof propose>[0]) =>
+            use(client, () => propose(transaction), "safeWallet.propose"),
+          confirm: (safeTxHash: Hex, owner: Address) =>
+            use(client, () => confirm(safeTxHash, owner), "safeWallet.confirm"),
+          execute: (safeTxHash: Hex) => use(client, () => execute(safeTxHash), "safeWallet.execute"),
+          use: <A>(f: (scoped: typeof wallet.client, signal: AbortSignal) => PromiseLike<A>) =>
+            use(wallet.client, (scoped, signal) => Promise.resolve(f(scoped, signal)), "safeWallet")
+        })
+      })
   })
 }
 

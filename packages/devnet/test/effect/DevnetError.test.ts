@@ -264,6 +264,10 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
     "sample \"balanceOf\" gives reverted 0x on the capture, success 0x01 on its source"
   ],
   [
+    new DevnetError.GatewayUnrecorded({ urls: ["https://gateway.test/{data}"], sender: "0xs", data: "0x01" }),
+    "no recorded CCIP-Read answer for https://gateway.test/{data} from 0xs with data 0x01"
+  ],
+  [
     new DevnetError.PatchFailed({
       target: "@pimlico/alto",
       version: "0.0.21",
@@ -283,7 +287,7 @@ const messages: ReadonlyArray<readonly [DevnetError.Reason, string]> = [
 describe("DevnetError", () => {
   it("formats every reason's message", () => {
     assert.deepStrictEqual(messages.map(([reason]) => reason.message), messages.map(([, message]) => message))
-    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 44)
+    assert.strictEqual(new Set(messages.map(([reason]) => reason._tag)).size, 45)
   })
 
   it.effect("catchReason narrows to the matching reason", () =>

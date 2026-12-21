@@ -49,8 +49,8 @@ const decoded = (reason: DevnetError.Reason, cause: ViemError, client: Client): 
  *
  * `f` gets a scope of the client bound to the fiber's abort signal, so interrupting the effect aborts in-flight
  * requests and stops viem's polling. A viem error fails with a `DevnetError` whose reason is mapped from it (a revert
- * is `ContractReverted`, a refused transaction `TransactionRejected`, …); anything else `f` throws, such as a
- * `TypeError`, is a defect. The effect runs in a `viem.<operation>` span.
+ * is `ContractReverted`, a refused transaction `TransactionRejected`, …), or with the `DevnetError` in its cause
+ * chain when it has one; anything else `f` throws, such as a `TypeError`, is a defect. The effect runs in a `viem.<operation>` span.
  *
  * @internal
  */
@@ -60,8 +60,11 @@ export const use = <C extends Client, A>(
   operation = "use"
 ): Effect.Effect<A, DevnetError.DevnetError> => {
   const chain = chainOf(client)
-  const fail = (cause: ViemError) =>
-    Effect.fail(
+  const fail = (cause: ViemError) => {
+    // A devnet hook viem called (a capture's CCIP-Read replay) failed with its own error: that error is the failure.
+    const inner = cause.walk(DevnetError.isDevnetError)
+    if (DevnetError.isDevnetError(inner)) return Effect.fail(inner)
+    return Effect.fail(
       new DevnetError.DevnetError({
         module: "Chain",
         method: operation,
@@ -69,6 +72,7 @@ export const use = <C extends Client, A>(
         reason: decoded(toReason(cause, operation), cause, client)
       })
     )
+  }
   // A rejection that is not a viem error stays a rejection, which `Effect.promise` turns into a defect.
   // The span is in AsyncLocalStorage while `f` runs, so per-request spans (`RpcTracing`) nest under it.
   return Effect.flatMap(Effect.currentSpan.pipe(Effect.option), (span) =>

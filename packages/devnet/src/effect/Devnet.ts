@@ -17,6 +17,7 @@ import type * as HttpClient from "effect/http/HttpClient"
 import type * as Inspectable from "effect/Inspectable"
 import * as Layer from "effect/Layer"
 import type * as Path from "effect/Path"
+import type * as Pipeable from "effect/Pipeable"
 import type * as Stream from "effect/Stream"
 import type { PrivateKeyAccount } from "viem/accounts"
 
@@ -52,6 +53,7 @@ import type {
   Requirements as SetupRequirements,
   Services as LayerServices
 } from "./internal/surface.ts"
+import type { CheckChains, CheckModules } from "./internal/validation.ts"
 import type * as Isolation from "./Isolation.ts"
 import type * as Logs from "./Logs.ts"
 
@@ -63,8 +65,29 @@ import type * as Logs from "./Logs.ts"
  * @category models
  * @since 0.0.1
  */
-export type Devnet<Id extends string, Chains extends ChainRecord = {}, Modules extends AnyModule = never> =
-  Declaration.Devnet<Id, Chains, Modules>
+export interface Devnet<Id extends string, Chains extends ChainRecord = {}, Modules extends AnyModule = never>
+  extends Pipeable.Pipeable, Inspectable.Inspectable
+{
+  new(_: never): {}
+  readonly [Declaration.TypeId]: typeof Declaration.TypeId
+  readonly identifier: Id
+  readonly chains: Chains
+  readonly modules: ReadonlyArray<Modules>
+  readonly options: Options
+  /** Adds chains by name. */
+  add<const A extends ChainRecord>(
+    chains: A & CheckChains<Merge<Chains, A>, Chains, A>
+  ): Devnet<Id, Merge<Chains, A>, Modules>
+  /** Enables modules on the declared chains. */
+  enable<const A extends ReadonlyArray<AnyModule>>(
+    ...modules: A & CheckModules<Chains, Modules | A[number], A, Modules>
+  ): Devnet<Id, Chains, Modules | A[number]>
+}
+
+// Not exported, so a declaration emitted by a consumer spells the merged chains out instead of naming this alias.
+type Merge<A, B> = {
+  readonly [K in keyof A | keyof B]: K extends keyof B ? B[K] : K extends keyof A ? A[K] : never
+}
 
 /**
  * Type-level helpers for `Devnet`.
@@ -202,7 +225,7 @@ export type DerivedIdentifier<Id extends string, ChainIds> = [SingleKey<ChainIds
  * @category utility types
  * @since 0.0.1
  */
-export type WithChainIds<D, ChainIds, Id extends string> = Declaration.Devnet<
+export type WithChainIds<D, ChainIds, Id extends string> = Devnet<
   Id,
   {
     readonly [K in keyof ChainsOf<D>]: K extends keyof ChainIds
@@ -220,8 +243,8 @@ type ChainIdsOf<D> = { readonly [K in ChainNames<D>]?: number }
 type OnlyChainsOf<D, ChainIds> = ChainIds & { readonly [K in Exclude<keyof ChainIds, ChainNames<D>>]: never }
 
 /**
- * Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options, so a
- * second declaration does not repeat the module list.
+ * Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options (or
+ * another `cache`), so a second declaration does not repeat the module list.
  *
  * **When to use**
  *
@@ -233,7 +256,8 @@ type OnlyChainsOf<D, ChainIds> = ChainIds & { readonly [K in Exclude<keyof Chain
  * The derived declaration has its own identifier (`id`, by default the original's with the new ids, such as
  * `local@l1-1`), so its services, Vitest slots and dev accounts derived by label are its own, and its fingerprint
  * differs, so setup modules cache their layers apart. Chains not named keep their ids, and the result is checked
- * as a new declaration: two chains on one id throw `DeclarationError`.
+ * as a new declaration: two chains on one id throw `DeclarationError`. `cache` replaces the original's, such as
+ * `{ kind: "full" }` for an indexer that needs block history; the other options are kept.
  *
  * **Gotchas**
  *
@@ -251,6 +275,7 @@ type OnlyChainsOf<D, ChainIds> = ChainIds & { readonly [K in Exclude<keyof Chain
  * OnMainnetId.identifier // => "local@l1-1"
  * OnMainnetId.chains.l1.chainId // => 1
  * Local.pipe(Devnet.withChainIds({ l1: 1 }, { id: "indexed" })).identifier // => "indexed"
+ * Devnet.withChainIds(Local, { l1: 1 }, { cache: { kind: "full" } }).options.cache // => { kind: "full" }
  * ```
  *
  * @stability unstable
@@ -260,27 +285,28 @@ type OnlyChainsOf<D, ChainIds> = ChainIds & { readonly [K in Exclude<keyof Chain
 export const withChainIds: {
   <const ChainIds extends Readonly<Record<string, number>>, const Id extends string = never>(
     chainIds: ChainIds,
-    options?: { readonly id?: Id | undefined } | undefined
+    options?: { readonly id?: Id | undefined; readonly cache?: Options["cache"] } | undefined
   ): <D extends Devnet.Any>(
     self: D & (keyof ChainIds extends ChainNames<D> ? unknown : never)
   ) => WithChainIds<D, ChainIds, IdentifierOf<D, ChainIds, Id>>
   <D extends Devnet.Any, const ChainIds extends ChainIdsOf<D>, const Id extends string = never>(
     self: D,
     chainIds: OnlyChainsOf<D, ChainIds>,
-    options?: { readonly id?: Id | undefined } | undefined
+    options?: { readonly id?: Id | undefined; readonly cache?: Options["cache"] } | undefined
   ): WithChainIds<D, ChainIds, IdentifierOf<D, ChainIds, Id>>
 } = dual(
   (args) => isDevnet(args[0]),
   (
     self: Devnet.Any,
     chainIds: Readonly<Record<string, number>>,
-    options?: { readonly id?: string | undefined }
+    options?: { readonly id?: string | undefined; readonly cache?: Options["cache"] }
   ) =>
     Declaration.withChainIds(
       self,
       chainIds,
       options?.id ??
-        `${self.identifier}@${Object.entries(chainIds).map(([name, chainId]) => `${name}-${chainId}`).join(",")}`
+        `${self.identifier}@${Object.entries(chainIds).map(([name, chainId]) => `${name}-${chainId}`).join(",")}`,
+      options?.cache === undefined ? self.options : { ...self.options, cache: options.cache }
     )
 ) as never
 

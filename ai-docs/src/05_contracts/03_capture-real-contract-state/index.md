@@ -170,8 +170,10 @@ of `eth_getStorageAt` and `eth_getCode` copy what they read.
 ### Replay CCIP-Read answers
 
 With `ccipRead: true`, the gateway answers of the script's CCIP-Read (ERC-3668) lookups are stored with the capture,
-in `l1.capture.gateways`. The chain's own clients (`l1.client`, `l1.use`) answer those lookups themselves, so the
-tests never reach the gateways. Other lookups still go to their gateways. For a client of your own, pass the
+in `l1.capture.gateways`, keyed by gateway URL, sender and calldata. The chain's own clients (`l1.client`, `l1.use`)
+answer those lookups themselves, so the tests never reach the gateways. A lookup with no recorded answer fails with
+a `DevnetError` whose reason is `GatewayUnrecorded`, naming its URLs, sender and calldata, and sends nothing.
+`ccipRead: { network: true }` lets such lookups reach their gateways instead. For a client of your own, pass the
 capture's `ccipRead`:
 
 ```ts
@@ -190,6 +192,27 @@ await client.getEnsAddress({ name: normalize("nick.eth") })
 
 The gateway URLs live in the captured contracts, so no local gateway route could serve them unless the client
 rewrote them: the replay is the client's `ccipRead.request`.
+
+Some gateways answer by calldata alone. A DNSSEC oracle answers a name and type, whichever resolver forwarded the
+query, so a lookup recorded through the Universal Resolver can be asked again by the DNS resolver behind it. List
+those gateways, by the URL the contract names, in `anySender`:
+
+```ts
+// test/dns.ts
+import { capture } from "devnet/modules/capture"
+import { normalize } from "viem/ens"
+
+export const dns = capture({
+  chains: ["l1"],
+  fork: { url: process.env.ETH_RPC!, blockNumber: 21_000_000n },
+  reads: ({ client }) => client.getEnsAddress({ name: normalize("ens.domains") }),
+  ccipRead: { anySender: ["https://dnssec-oracle.ens.domains/"] }
+})
+```
+
+The replay fails closed on the chain's own clients too. If the chain also serves gateways of its own, from another
+module, set `network: true`. Inside viem's local batch gateway, which the Universal Resolver uses, a failed lookup
+becomes that query's failure, and the `GatewayUnrecorded` message is its error string.
 
 ## Change the copy with install
 
@@ -320,18 +343,18 @@ jobs:
 
 ## Configuration options
 
-| Option      | Default     | Effect                                                                    |
-| ----------- | ----------- | ------------------------------------------------------------------------- |
-| `fork`      | required    | `{ url, blockNumber, headers }`; the URL and headers stay redacted        |
-| `samples`   | none        | Calls or transactions whose prestate is copied, or a function of the fork |
-| `reads`     | none        | A script run on the fork; every call it makes is a sample                 |
-| `ccipRead`  | `false`     | Store the script's gateway answers and replay them on the chain's clients |
-| `contracts` | none        | Contracts that must exist with the source's code; labelled outputs        |
-| `exclude`   | none        | Accounts, or some of their slots, to leave out of the copy                |
-| `copy`      | nonces only | `{ balances: true }` copies balances; `{ nonces: false }` skips nonces    |
-| `verify`    | `"samples"` | `"code"` checks the contracts' code only                                  |
-| `install`   | none        | An Effect run after the copy, with the setup context                      |
-| `name`      | `"capture"` | The module's name, distinct for each capture                              |
+| Option      | Default     | Effect                                                                                                                |
+| ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| `fork`      | required    | `{ url, blockNumber, headers }`; the URL and headers stay redacted                                                    |
+| `samples`   | none        | Calls or transactions whose prestate is copied, or a function of the fork                                             |
+| `reads`     | none        | A script run on the fork; every call it makes is a sample                                                             |
+| `ccipRead`  | `false`     | Store the script's gateway answers and replay them on the chain's clients; `{ anySender, network }` sets the matching |
+| `contracts` | none        | Contracts that must exist with the source's code; labelled outputs                                                    |
+| `exclude`   | none        | Accounts, or some of their slots, to leave out of the copy                                                            |
+| `copy`      | nonces only | `{ balances: true }` copies balances; `{ nonces: false }` skips nonces                                                |
+| `verify`    | `"samples"` | `"code"` checks the contracts' code only                                                                              |
+| `install`   | none        | An Effect run after the copy, with the setup context                                                                  |
+| `name`      | `"capture"` | The module's name, distinct for each capture                                                                          |
 
 From Effect, [`runCapture`](../../../reference/modules/capture.md#runcapture) captures into a running chain without
 a module, for tools that write the result as a state file.

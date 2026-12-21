@@ -54,8 +54,7 @@ and reads their outputs from `ctx.modules`.
 
 `setup` is deterministic: `ctx.deploy` uses CREATE2 with a salt from the module's name and the label, so an address
 never moves when you add another module. devnet ships the setup modules `tokens`, `feeds`, `canonical`,
-`capture` and
-`aa` under `devnet/modules/*`. See [Write a setup module](../02_write-a-setup-module/index.md).
+`safe`, `capture` and `aa` under `devnet/modules/*`. See [Write a setup module](../02_write-a-setup-module/index.md).
 
 ## The module cache
 

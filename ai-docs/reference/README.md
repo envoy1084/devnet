@@ -88,6 +88,7 @@ This reference is generated from TSDoc. Regenerate with `node scripts/bin.ts doc
 - [`devnet/viem/errors`](viem/errors.md): Errors thrown by devnet's viem layer. Stability: unstable.
 - [`devnet/viem/registry`](viem/registry.md): Which contract lives at an address: its ABI and a label, for decoding reverts and traces. Stability: unstable.
 - [`devnet/viem/rpcLog`](viem/rpcLog.md): The last JSON-RPC calls of a devnet client, for failure reports and debugging. Stability: unstable.
+- [`devnet/viem/safeWallet`](viem/safeWallet.md): A Safe multisig on a devnet chain, as an app sees one through Safe{Wallet} over WalletConnect: an EIP-1193 provider whose sends are proposals answered with their `safeTxHash`, which the Safe's owners confirm and which run through `execTransaction` once enough of them have signed. Stability: unstable.
 - [`devnet/viem/schema`](viem/schema.md): The JSON-RPC methods of anvil 1.10.1 that viem's `TestRpcSchema` lacks, so `client.request` types them. Stability: unstable.
 - [`devnet/viem/signatures`](viem/signatures.md): Looking up unknown selectors in a public signature database: opt-in (decoding is offline unless one is passed), batched, and cached, positive and negative results alike. Stability: unstable.
 - [`devnet/viem/transport`](viem/transport.md): The viem transport of a devnet chain. Stability: unstable.
@@ -114,6 +115,7 @@ This reference is generated from TSDoc. Regenerate with `node scripts/bin.ts doc
 - [`devnet/modules/capture`](modules/capture.md): Captured state: the code and storage a set of sample calls reads on a real chain, copied to the same addresses on a devnet chain, so tests run against real contracts without forking at test time. Stability: unstable.
 - [`devnet/modules/feeds`](modules/feeds.md): Chainlink price feeds for tests: `AggregatorV3Interface` mocks whose price, freshness and pause state are set by writing their storage, so updates mine no block and time does not move. Stability: unstable.
 - [`devnet/modules/relayer`](modules/relayer.md): Cross-chain messaging between the chains of one devnet: OP Stack deposits and withdrawals, Superchain interop, Arbitrum through nitro-devnode, and routes of your own, relayed so the protocols' contracts and viem's actions work unchanged on local anvils. Stability: experimental.
+- [`devnet/modules/safe`](modules/safe.md): Safe's contracts of v1.3.0 and v1.4.1 at their canonical addresses, without ERC-4337: the singleton and its L2 variant, the proxy factory, MultiSend, MultiSendCallOnly, the compatibility fallback handler, SignMessageLib and CreateCall. Stability: unstable.
 - [`devnet/modules/tokens`](modules/tokens.md): ERC-20 tokens for tests: mock tokens deployed at fixed addresses, or existing tokens adopted by address, with helpers that set balances and allowances without transactions. Stability: unstable.
 
 ## Other entry points

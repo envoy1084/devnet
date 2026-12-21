@@ -15,7 +15,7 @@ import type * as Duration from "effect/Duration"
 import type * as Effect from "effect/Effect"
 import type { Address, Hex } from "viem"
 
-import type { OpL1Contracts } from "../effect/internal/chainConfig.ts"
+import type { OpL1Contracts } from "../effect/Chain.ts"
 import * as Module from "../effect/Module.ts"
 import type * as Relayer from "../effect/Relayer.ts"
 import * as Route from "../effect/Route.ts"
