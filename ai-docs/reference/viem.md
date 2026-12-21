@@ -2050,7 +2050,8 @@ Re-exported from [`devnet/viem/wallet`](viem/wallet.md#devnetwallet).
 - `transport`: `custom(provider)`: pass it to `createWalletClient`, wagmi's connectors or your app's own client.
 - `client`: A wallet client over `transport` whose account is the address only, so viem sends every request through the
   wallet instead of signing locally.
-- `requests`: The method of every request the wallet received, oldest first.
+- `requests`: The method of every request the wallet received, oldest first. The array is live: a reference taken before a
+  send (`const { requests } = wallet`) shows the requests made after it.
 
 ### DevnetWalletOptions
 

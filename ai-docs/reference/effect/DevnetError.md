@@ -196,6 +196,7 @@ type Reason =
   | Aborted
   | ExtensionFailed
   | CaptureMismatch
+  | GatewayUnrecorded
   | PatchFailed
   | BundlerResyncFailed
   | Unsupported
@@ -700,6 +701,31 @@ class FundingFailed extends Data.TaggedError("FundingFailed")<{
 **Members**
 
 - `message`: Names the token, the holder and the strategies tried.
+
+**See also**
+
+- [`DevnetError`](DevnetError.md#devneterror) for the wrapper that carries this reason
+
+### GatewayUnrecorded
+
+Since 0.0.6. Stability: unstable.
+
+A CCIP-Read lookup that a capture's replay has no recorded answer for: the lookup fails instead of reaching the
+gateway, unless the capture sets `ccipRead: { network: true }`.
+
+```ts
+class GatewayUnrecorded extends Data.TaggedError("GatewayUnrecorded")<{
+  readonly urls: ReadonlyArray<string>
+  readonly sender: string
+  readonly data: string
+}> {
+  override get message(): string
+}
+```
+
+**Members**
+
+- `message`: Names the URLs, the sender and the calldata.
 
 **See also**
 

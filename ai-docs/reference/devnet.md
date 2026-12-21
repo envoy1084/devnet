@@ -386,19 +386,21 @@ const tokens = module({
 
 Since 0.0.1. Stability: unstable.
 
-Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options.
+Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options (or
+another `cache`).
 
 **Details**
 
 The result has its own identifier (`id`, by default the original's with the new ids, such as `local@l1-1`), so its
 Vitest slots, cached layers and dev accounts derived by label are its own. Chains not named keep their ids; two
-chains on one id throw `DeclarationError`.
+chains on one id throw `DeclarationError`. `cache` replaces the original's, such as `{ kind: "full" }` for an
+indexer that needs block history.
 
 ```ts
 declare const withChainIds: {
   <const ChainIds extends Readonly<Record<string, number>>, const Id extends string = never>(
     chainIds: ChainIds,
-    options?: { readonly id?: Id | undefined } | undefined
+    options?: { readonly id?: Id | undefined; readonly cache?: Options["cache"] } | undefined
   ): <D extends Devnet.Any>(
     self:
       & D
@@ -411,7 +413,7 @@ declare const withChainIds: {
   >(
     self: D,
     chainIds: ChainIds & { readonly [K in Exclude<keyof ChainIds, ChainNames<D>>]: never },
-    options?: { readonly id?: Id | undefined } | undefined
+    options?: { readonly id?: Id | undefined; readonly cache?: Options["cache"] } | undefined
   ): WithChainIds<D, ChainIds, [Id] extends [never] ? DerivedIdentifier<IdOf<D>, ChainIds> : Id>
 }
 ```
@@ -428,6 +430,7 @@ const OnMainnetId = withChainIds(Local, { l1: 1 })
 
 OnMainnetId.identifier // => "local@l1-1"
 OnMainnetId.chains.l1.chainId // => 1
+withChainIds(Local, { l1: 1 }, { cache: { kind: "full" } }).options.cache // => { kind: "full" }
 ```
 
 ## Errors

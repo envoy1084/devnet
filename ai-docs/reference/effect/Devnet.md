@@ -21,8 +21,8 @@ Since 0.0.1. Stability: unstable.
 
 Since 0.0.1. Stability: unstable.
 
-Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options, so a
-second declaration does not repeat the module list.
+Derives a declaration that runs some chains on other chain ids, with the same chains, modules and options (or
+another `cache`), so a second declaration does not repeat the module list.
 
 **When to use**
 
@@ -34,7 +34,8 @@ library whose deployments are keyed by chain id.
 The derived declaration has its own identifier (`id`, by default the original's with the new ids, such as
 `local@l1-1`), so its services, Vitest slots and dev accounts derived by label are its own, and its fingerprint
 differs, so setup modules cache their layers apart. Chains not named keep their ids, and the result is checked
-as a new declaration: two chains on one id throw `DeclarationError`.
+as a new declaration: two chains on one id throw `DeclarationError`. `cache` replaces the original's, such as
+`{ kind: "full" }` for an indexer that needs block history; the other options are kept.
 
 **Gotchas**
 
@@ -44,7 +45,7 @@ derived from one must have types that tell them apart.
 ```ts
 declare function withChainIds<const ChainIds extends Readonly<Record<string, number>>, const Id extends string = never>(
   chainIds: ChainIds,
-  options?: { readonly id?: Id | undefined } | undefined
+  options?: { readonly id?: Id | undefined; readonly cache?: Options["cache"] } | undefined
 ): <D extends Devnet.Any>(
   self: D & (keyof ChainIds extends ChainNames<D> ? unknown : never)
 ) => WithChainIds<D, ChainIds, IdentifierOf<D, ChainIds, Id>>
@@ -55,7 +56,7 @@ declare function withChainIds<
 >(
   self: D,
   chainIds: OnlyChainsOf<D, ChainIds>,
-  options?: { readonly id?: Id | undefined } | undefined
+  options?: { readonly id?: Id | undefined; readonly cache?: Options["cache"] } | undefined
 ): WithChainIds<D, ChainIds, IdentifierOf<D, ChainIds, Id>>
 ```
 
@@ -70,6 +71,7 @@ const OnMainnetId = Devnet.withChainIds(Local, { l1: 1 })
 OnMainnetId.identifier // => "local@l1-1"
 OnMainnetId.chains.l1.chainId // => 1
 Local.pipe(Devnet.withChainIds({ l1: 1 }, { id: "indexed" })).identifier // => "indexed"
+Devnet.withChainIds(Local, { l1: 1 }, { cache: { kind: "full" } }).options.cache // => { kind: "full" }
 ```
 
 ## Constants
