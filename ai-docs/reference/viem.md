@@ -1014,10 +1014,10 @@ threshold; otherwise `execute` runs it. Other requests go to the node; `personal
 
 **Gotchas**
 
-The Safe contracts must be on the chain: `canonical({ chains, safe: ["1.4.1"] })`. A proposal executes only at the
-Safe's current nonce, so an earlier pending one blocks it. With `safeTxGas` 0 (the default), a failing call
-reverts the execution: `execute` throws and the proposal stays pending. The proposals live in the wallet, so
-reverting the chain to a snapshot does not forget them.
+The Safe contracts must be on the chain: `safe({ chains, versions: ["1.4.1"] })` from `devnet/modules/safe`. A
+proposal executes only at the Safe's current nonce, so an earlier pending one blocks it. With `safeTxGas` 0 (the
+default), a failing call reverts the execution: `execute` throws and the proposal stays pending. The proposals live
+in the wallet, so reverting the chain to a snapshot does not forget them.
 
 ```ts
 declare function createSafeWallet(client: Client<Transport, Chain>, options: SafeWalletOptions): Promise<SafeWallet>

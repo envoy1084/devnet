@@ -1,14 +1,12 @@
 # devnet/modules/canonical
 
 The singletons real code assumes on every chain: the CREATE2 deployer, Multicall3, Permit2, WETH, the Safe
-singleton factory and ERC-6492's UniversalSigValidator, at their canonical addresses, and on request the Safe
-contracts of v1.3.0 and v1.4.1.
+singleton factory and ERC-6492's UniversalSigValidator, at their canonical addresses.
 
-Each singleton is written in place (etched) when its address is empty: no transaction, no block, so time does not
-move. That is safe because none of them has constructor storage, and Permit2's EIP-712 domain recomputes itself on
+Each is written in place (etched) when its address is empty: no transaction, no block, so time does not move.
+That is safe because none of them has constructor storage, and Permit2's EIP-712 domain recomputes itself on
 another chain id. Where code already exists (a fork), its hash is checked. WETH is Solady's (MIT), ABI- and
-event-compatible with WETH9, which is GPL and does not ship with devnet. Safe's contracts are deployed instead, by
-replaying their mainnet CREATE2 deploys: the singletons' constructors write storage.
+event-compatible with WETH9, which is GPL and does not ship with devnet.
 
 ```ts
 import { … } from "devnet/modules/canonical"
@@ -37,8 +35,7 @@ declare const opStackWeth: Address
 Since 0.0.1. Stability: unstable.
 
 Installs the canonical singletons on a chain: the CREATE2 deployer, Multicall3, Permit2, WETH, the Safe
-singleton factory and ERC-6492's UniversalSigValidator, or those in `include`, and the Safe contracts of each
-version in `safe`.
+singleton factory and ERC-6492's UniversalSigValidator, or those in `include`.
 
 **Details**
 
@@ -51,30 +48,16 @@ UniversalSigValidator (`0x164a…35E9`, as on mainnet, Base and OP Mainnet) chec
 signatures, those of accounts not deployed yet included. The chain's viem `contracts` gain `multicall3` and
 `erc6492Verifier`, so `client.multicall` and `client.verifyHash` use the installed ones.
 
-`safe: ["1.4.1", "1.3.0"]` deploys each version's singleton, L2 singleton, proxy factory, MultiSend,
-MultiSendCallOnly, compatibility fallback handler, SignMessageLib and CreateCall at their canonical addresses, by
-replaying their mainnet CREATE2 deploys, and exposes them typed as `safe["1.4.1"].singleton` and so on. It needs
-no ERC-4337 contracts; `chain.safeWallet` deploys Safes from them.
-
-**Gotchas**
-
-Unlike the singletons, the Safe contracts are deployed by transactions: one block each, mined during setup.
-
 ```ts
-declare function canonical<
-  const Chains extends string,
-  const I extends Singleton = Singleton,
-  const S extends SafeVersion = never
->(
+declare function canonical<const Chains extends string, const I extends Singleton = Singleton>(
   options: {
     readonly chains: ReadonlyArray<Chains>
     readonly include?: ReadonlyArray<I> | undefined
     readonly install?: "etch" | "presigned" | undefined
     readonly onExisting?: "verify" | "keep" | undefined
     readonly weth?: { readonly address?: Address | undefined } | undefined
-    readonly safe?: ReadonlyArray<S> | undefined
   }
-): SetupModule.SetupModule<"canonical", Data<I, S>, {}, never, Chains>
+): SetupModule.SetupModule<"canonical", Data<I>, {}, never, Chains>
 ```
 
 **Example** (Singletons on two chains)
@@ -91,21 +74,6 @@ await using devnet = await createDevnet(Local)
 await devnet.op.canonical.multicall3.read.getChainId()
 ```
 
-**Example** (Safe contracts without ERC-4337)
-
-```ts
-import { createDevnet, defineDevnet, ethereum } from "devnet"
-import { canonical } from "devnet/modules/canonical"
-
-const Local = defineDevnet({
-  chains: { l1: ethereum() },
-  modules: [canonical({ chains: ["l1"], safe: ["1.4.1"] })]
-})
-await using devnet = await createDevnet(Local)
-await devnet.l1.canonical.safe["1.4.1"].singleton.read.VERSION()
-// => "1.4.1"
-```
-
 ## Models
 
 ### Data
@@ -113,11 +81,10 @@ await devnet.l1.canonical.safe["1.4.1"].singleton.read.VERSION()
 Since 0.0.1. Stability: unstable.
 
 What `canonical` leaves on a chain, for the singletons it includes: contracts for those with an ABI, addresses
-for the two deployer factories, and whether each was installed or already there; with `safe`, the contracts of
-each Safe version.
+for the two deployer factories, and whether each was installed or already there.
 
 ```ts
-type Data<I extends Singleton = Singleton, S extends SafeVersion = never> =
+type Data<I extends Singleton = Singleton> =
   & Pick<{
     readonly multicall3: ContractRef.ContractRef<typeof multicall3Abi, "multicall3">
     readonly permit2: ContractRef.ContractRef<typeof permit2Abi, "permit2">
@@ -127,34 +94,6 @@ type Data<I extends Singleton = Singleton, S extends SafeVersion = never> =
     readonly safeSingletonFactory: Address
   }, I>
   & { readonly installed: { readonly [K in I]: "installed" | "existing" } }
-  & ([S] extends [never] ? {} : { readonly safe: { readonly [V in S]: SafeContracts<V> } })
-```
-
-### SafeContracts
-
-Since 0.0.1. Stability: unstable.
-
-One Safe version's contracts, at their canonical addresses, each labelled `<id>@<version>`
-(`safe-singleton@1.4.1`): the singleton and its L2 variant (which also logs each execution), the proxy factory,
-MultiSend, MultiSendCallOnly, the compatibility fallback handler, SignMessageLib and CreateCall.
-
-```ts
-type SafeContracts<V extends SafeVersion = SafeVersion> = {
-  readonly [R in SafeRole]: ContractRef.ContractRef<
-    typeof SafeData[typeof safeExports[V][R]]["abi"],
-    `${typeof safeLabels[R]}@${V}`
-  >
-}
-```
-
-### SafeVersion
-
-Since 0.0.1. Stability: unstable.
-
-The Safe versions `canonical` can deploy.
-
-```ts
-type SafeVersion = "1.3.0" | "1.4.1"
 ```
 
 ### Singleton

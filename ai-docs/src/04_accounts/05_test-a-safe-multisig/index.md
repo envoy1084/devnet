@@ -6,18 +6,18 @@ transaction lands later, once enough owners have signed and one of them executes
 that wallet: it deploys a Safe, serves an EIP-1193 provider that behaves like Safe{Wallet}, and lets the test act as
 the owners.
 
-The chain needs the Safe contracts. Add `safe` to the [`canonical`](../../05_contracts/02_use-canonical-contracts/index.md)
-module:
+The chain needs the Safe contracts. Add the [`safe`](../../../reference/modules/safe.md#safe) module from
+`devnet/modules/safe` (see [Deploy the Safe contracts](#deploy-the-safe-contracts)):
 
 ```ts
 // safe-wallet.ts
 import { createDevnet, defineDevnet, ethereum } from "devnet"
-import { canonical } from "devnet/modules/canonical"
+import { safe as safeContracts } from "devnet/modules/safe"
 import { parseEther } from "viem"
 
 await using devnet = await createDevnet(defineDevnet({
   chains: { l1: ethereum() },
-  modules: [canonical({ chains: ["l1"], safe: ["1.4.1"] })]
+  modules: [safeContracts({ chains: ["l1"], versions: ["1.4.1"] })]
 }))
 const [alice, bob] = [devnet.accounts[1]!, devnet.accounts[2]!]
 const shop = "0x000000000000000000000000000000000000c0de"
@@ -96,12 +96,12 @@ with a `DevnetError`:
 ```ts
 // safe-wallet-effect.ts
 import { Chain, Devnet } from "devnet/effect"
-import { canonical } from "devnet/modules/canonical"
+import { safe as safeContracts } from "devnet/modules/safe"
 import { Effect } from "effect"
 import { parseEther } from "viem"
 
 class Local extends Devnet.make("local").add({ l1: Chain.ethereum() }).enable(
-  canonical({ chains: ["l1"], safe: ["1.4.1"] })
+  safeContracts({ chains: ["l1"], versions: ["1.4.1"] })
 ) {}
 
 export const approve = Effect.gen(function*() {
@@ -119,6 +119,47 @@ export const approve = Effect.gen(function*() {
 Without a devnet handle, `createSafeWallet(client, options)` from `devnet/viem` builds the same wallet over any
 viem client with a chain and a local account.
 
+## Deploy the Safe contracts
+
+`safe({ chains, versions })` deploys each Safe version's contracts at their canonical addresses, with no ERC-4337
+contracts: the singleton, the L2 singleton, the proxy factory, MultiSend, MultiSendCallOnly, the compatibility
+fallback handler, SignMessageLib and CreateCall. Without `versions` it deploys both 1.3.0 and 1.4.1. They are viem
+contracts under `chain.safe`:
+
+```ts
+// safe-contracts.ts
+import { createDevnet, defineDevnet, ethereum } from "devnet"
+import { safe } from "devnet/modules/safe"
+
+await using devnet = await createDevnet(defineDevnet({
+  chains: { l1: ethereum() },
+  modules: [safe({ chains: ["l1"], versions: ["1.4.1", "1.3.0"] })]
+}))
+
+await devnet.l1.safe["1.4.1"].singleton.read.VERSION() // => "1.4.1"
+devnet.l1.safe["1.3.0"].proxyFactory.address // => "0xa6B71E26C5e0845f74c812102Ca7114b6a896AB2"
+```
+
+They are deployed by replaying their mainnet CREATE2 deploys, through the Safe singleton factory (1.4.1) and the
+CREATE2 deployer (1.3.0), whose code is written in place when the chain lacks it. Their constructors run, so each
+singleton is locked with a threshold of 1 as on mainnet, and each deploy mines a block. devnet checks every
+address's code against the hash mainnet has, and fails with `CodeMismatch` when it differs; `onExisting: "keep"`
+accepts any code already there, as on a fork. Each contract is labelled `<id>@<version>` (`safe-singleton@1.4.1`) in
+traces. The `aa` module's `safe@1.4.1` account uses the same 1.4.1 contracts.
+
+The module lives apart from [`canonical`](../../05_contracts/02_use-canonical-contracts/index.md) because the Safe
+ABIs are costly to type-check: only programs that import `devnet/modules/safe` pay for them.
+
+| Option       | Default              | Effect                                          |
+| ------------ | -------------------- | ----------------------------------------------- |
+| `versions`   | `["1.3.0", "1.4.1"]` | The Safe versions whose contracts to deploy     |
+| `onExisting` | `"verify"`           | `"keep"` accepts any code already at an address |
+
+The contracts are LGPL-3.0 bytecode from `safe-global/safe-smart-account`, kept as data of record: the calldata of
+each mainnet deploy transaction, and the hash of the runtime code mainnet has at the address. Their commits and
+copyright lines are in
+[`THIRD_PARTY_NOTICES.md`](https://github.com/envoy1084/devnet/blob/main/packages/devnet/THIRD_PARTY_NOTICES.md).
+
 ## Gotchas
 
 - A proposal executes only at the Safe's current nonce. A pending proposal blocks every later one, as on a real
@@ -131,5 +172,6 @@ viem client with a chain and a local account.
 ## Related guides
 
 - [Test batched calls with a wallet](../04_test-batched-calls-with-a-wallet/index.md): an EOA wallet with EIP-5792.
-- [Use canonical contracts](../../05_contracts/02_use-canonical-contracts/index.md): the Safe contracts.
+- [Use canonical contracts](../../05_contracts/02_use-canonical-contracts/index.md): Multicall3, Permit2, WETH and the
+  deployer factories.
 - [Send user operations](../../06_account-abstraction/01_send-user-operations/index.md): Safe as an ERC-4337 account.
