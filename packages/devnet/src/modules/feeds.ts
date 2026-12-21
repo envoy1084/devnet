@@ -78,10 +78,14 @@ export interface SequencerSpec {
  * @category models
  * @since 0.0.1
  */
-export type Data<F, S> =
-  & { readonly [P in keyof F & string]: ContractRef.ContractRef<typeof mockAggregatorAbi, P> }
-  & ([S] extends [undefined] ? {}
-    : { readonly sequencer: ContractRef.ContractRef<typeof mockAggregatorAbi, "sequencer"> })
+// One mapped type: without a sequencer, an intersection would reduce to its first member and lose this alias, and a
+// consumer's emitted declarations would spell out the aggregator ABI for every feed.
+export type Data<F, S> = {
+  readonly [P in (keyof F & string) | ([S] extends [undefined] ? never : "sequencer")]: ContractRef.ContractRef<
+    typeof mockAggregatorAbi,
+    P
+  >
+}
 
 /**
  * A feed's current round, as `latestRoundData` returns it.
