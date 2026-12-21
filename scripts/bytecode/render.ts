@@ -38,6 +38,7 @@ const valueOf = (entry: Entry, artifact: Artifact | undefined, data: Data | unde
           ? {}
           : { children: Object.fromEntries(entry.children.map((child) => [child.label, child.address])) }),
         ...(entry.codeHash === undefined ? {} : { codeHash: entry.codeHash }),
+        ...(data?.abi === undefined ? {} : { abi: data.abi }),
         calldata: data?.calldata ?? "0x"
       }
     case "creation-code":
