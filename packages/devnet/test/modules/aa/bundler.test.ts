@@ -1,7 +1,7 @@
 import { assert, describe, it, layer } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
-import { http, parseEther } from "viem"
+import { http, parseEther, parseGwei } from "viem"
 import { createBundlerClient, formatUserOperationRequest } from "viem/account-abstraction"
 import { privateKeyToAccount } from "viem/accounts"
 
@@ -9,6 +9,7 @@ import * as Bundler from "devnet/effect/Bundler"
 import * as Chain from "devnet/effect/Chain"
 import * as Devnet from "devnet/effect/Devnet"
 import * as Snapshot from "devnet/effect/Snapshot"
+import * as Units from "devnet/effect/Units"
 import { aa, entryPointAddresses } from "devnet/modules/aa"
 
 import { anvilServices } from "../../anvil.test-utils.ts"
@@ -189,6 +190,41 @@ describe("aa bundler", () => {
         }))
     }
   )
+
+  it.live("sets up and bundles on chains with an L2-like base fee or no minimum tip", () =>
+    Effect.scoped(Effect.gen(function*() {
+      class LowFees extends Devnet.make("aa-low-fees").add({
+        lowBase: Chain.ethereum({ anvil: { evm: { baseFee: Units.Wei(BigInt(1_000_000)) } } }),
+        noTip: Chain.ethereum({ anvil: { evm: { disableMinPriorityFee: true } } })
+      }).enable(
+        aa({
+          chains: ["lowBase", "noTip"],
+          entryPoints: ["0.7"],
+          accounts: ["simple", "kernel@3.3"],
+          paymaster: false,
+          bundler: Bundler.dev()
+        })
+      ) {}
+      const context = yield* Layer.build(Devnet.layer(LowFees))
+
+      for (const name of ["lowBase", "noTip"] as const) {
+        const chain = yield* Effect.provideContext(Devnet.chain(LowFees, name), context)
+        const receipt = yield* chain.use(async (client) => {
+          const account = await simpleAccount(client, "0.7", privateKeyToAccount(`0x${"a8".padStart(64, "0")}`))
+          await client.request({
+            method: "anvil_setBalance" as never,
+            params: [account.address, "0x8ac7230489e80000"] as never
+          })
+          const bundler = chain.aa.bundler!.client({ account })
+          const hash = await bundler.sendUserOperation({ calls: [{ to: recipient, value: parseEther("0.5") }] })
+          return bundler.waitForUserOperationReceipt({ hash })
+        })
+
+        assert.isTrue(receipt.success, name)
+        // The operation pays the chain's fees, not anvil's 1 gwei default tip.
+        assert.isBelow(Number(receipt.actualGasCost / receipt.actualGasUsed), Number(parseGwei("0.01")), name)
+      }
+    })).pipe(Effect.provide(anvilServices)))
 
   it.live("starts no bundler with bundler: \"none\"", () =>
     Effect.scoped(Effect.gen(function*() {
