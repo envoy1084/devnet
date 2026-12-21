@@ -14,11 +14,13 @@
  */
 import type * as EffectContext from "effect/Context"
 import * as Predicate from "effect/Predicate"
+import type * as Types from "effect/Types"
 
 import * as ModuleCache from "./internal/moduleCache.ts"
 import type * as ModuleTypes from "./internal/moduleTypes.ts"
 import type * as ContextTypes from "./internal/setupContextTypes.ts"
 import * as Internal from "./internal/setupModule.ts"
+import type * as Module from "./Module.ts"
 
 /**
  * A setup module enabled on some chains.
@@ -27,16 +29,35 @@ import * as Internal from "./internal/setupModule.ts"
  * @category models
  * @since 0.0.1
  */
-export type SetupModule<
-  Name extends string,
-  Data,
-  Api,
-  Deps extends string,
-  Chains extends string,
-  E = never,
-  R = never,
-  C extends ModuleTypes.Contribution = never
-> = ModuleTypes.SetupModule<Name, Data, Api, Deps, Chains, E, R, C>
+export interface SetupModule<
+  out Name extends string,
+  out Data,
+  out Api,
+  out Deps extends string,
+  out Chains extends string,
+  out E = never,
+  out R = never,
+  out C extends Module.Contribution = never
+> extends Ref<Name, Data, Api> {
+  readonly _tag: "SetupModule"
+  readonly [ModuleTypes.SetupModuleTypeId]: {
+    readonly _Deps: Types.Covariant<Deps>
+    readonly _Chains: Types.Covariant<Chains>
+    readonly _E: Types.Covariant<E>
+    readonly _R: Types.Covariant<R>
+    readonly _C: Types.Covariant<C>
+  }
+  /** Its global identity (`"devnet/tokens"`), kept by `as`; the name for an inline module. */
+  readonly identifier: string
+  readonly chains: ReadonlyArray<Chains>
+  readonly dependsOn: ReadonlyArray<Ref>
+  /** Part of the cache key: the package version of a reusable module, a hash of `setup` for an inline one. */
+  readonly version: string
+  /** Renames the module, so it can be enabled twice in a devnet, with other options or chains. */
+  as<const N extends string>(name: N): SetupModule<N, Data, Api, Deps, Chains, E, R, C>
+  /** Retargets the module to other chains. */
+  on<const C2 extends string>(...chains: ReadonlyArray<C2>): SetupModule<Name, Data, Api, Deps, C2, E, R, C>
+}
 
 /**
  * Any setup module.
@@ -54,7 +75,16 @@ export type Any = ModuleTypes.AnySetupModule
  * @category models
  * @since 0.0.1
  */
-export type Ref<Name extends string = string, Data = any, Api = any> = ModuleTypes.ModuleRef<Name, Data, Api>
+export interface Ref<out Name extends string = string, out Data = any, out Api = any> {
+  readonly [ModuleTypes.ModuleRefTypeId]: {
+    readonly _Name: Types.Covariant<Name>
+    readonly _Data: Types.Covariant<Data>
+    readonly _Api: Types.Covariant<Api>
+  }
+  readonly name: Name
+  /** `true` for a dependency that may be missing: `ctx.modules.<name>` is then `undefined`. */
+  readonly optional?: boolean | undefined
+}
 
 /**
  * A reusable setup module, from `define`: call it with options and chains to get a module.
@@ -63,7 +93,7 @@ export type Ref<Name extends string = string, Data = any, Api = any> = ModuleTyp
  * @category models
  * @since 0.0.1
  */
-export type Factory<
+export interface Factory<
   Name extends string,
   Options,
   Data,
@@ -71,8 +101,13 @@ export type Factory<
   Deps extends string,
   E = never,
   R = never,
-  C extends ModuleTypes.Contribution = never
-> = Internal.ModuleFactory<Name, Options, Data, Api, Deps, E, R, C>
+  C extends Module.Contribution = never
+> {
+  <const Chains extends string>(
+    options: Options & { readonly chains: ReadonlyArray<Chains> }
+  ): SetupModule<Name, Data, Api, Deps, Chains, E, R, C>
+  readonly ref: Ref<Name, Data, Api>
+}
 
 /**
  * The context of an Effect `setup`: deploys, sends, chain time and recorded inputs on one chain, as effects.
@@ -182,7 +217,7 @@ export const define = Internal.define
  * @category combinators
  * @since 0.0.1
  */
-export const optional: <R extends Ref>(ref: R) => ModuleTypes.Optional<R> = Internal.optional
+export const optional: <R extends Ref>(ref: R) => R & { readonly optional: true } = Internal.optional
 
 /**
  * Checks whether a value is a setup module.

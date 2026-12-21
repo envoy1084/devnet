@@ -17,6 +17,7 @@ import type * as HttpClient from "effect/http/HttpClient"
 import type * as Inspectable from "effect/Inspectable"
 import * as Layer from "effect/Layer"
 import type * as Path from "effect/Path"
+import type * as Pipeable from "effect/Pipeable"
 import type * as Stream from "effect/Stream"
 import type { PrivateKeyAccount } from "viem/accounts"
 
@@ -52,6 +53,7 @@ import type {
   Requirements as SetupRequirements,
   Services as LayerServices
 } from "./internal/surface.ts"
+import type { CheckChains, CheckModules } from "./internal/validation.ts"
 import type * as Isolation from "./Isolation.ts"
 import type * as Logs from "./Logs.ts"
 
@@ -63,8 +65,29 @@ import type * as Logs from "./Logs.ts"
  * @category models
  * @since 0.0.1
  */
-export type Devnet<Id extends string, Chains extends ChainRecord = {}, Modules extends AnyModule = never> =
-  Declaration.Devnet<Id, Chains, Modules>
+export interface Devnet<Id extends string, Chains extends ChainRecord = {}, Modules extends AnyModule = never>
+  extends Pipeable.Pipeable, Inspectable.Inspectable
+{
+  new(_: never): {}
+  readonly [Declaration.TypeId]: typeof Declaration.TypeId
+  readonly identifier: Id
+  readonly chains: Chains
+  readonly modules: ReadonlyArray<Modules>
+  readonly options: Options
+  /** Adds chains by name. */
+  add<const A extends ChainRecord>(
+    chains: A & CheckChains<Merge<Chains, A>, Chains, A>
+  ): Devnet<Id, Merge<Chains, A>, Modules>
+  /** Enables modules on the declared chains. */
+  enable<const A extends ReadonlyArray<AnyModule>>(
+    ...modules: A & CheckModules<Chains, Modules | A[number], A, Modules>
+  ): Devnet<Id, Chains, Modules | A[number]>
+}
+
+// Not exported, so a declaration emitted by a consumer spells the merged chains out instead of naming this alias.
+type Merge<A, B> = {
+  readonly [K in keyof A | keyof B]: K extends keyof B ? B[K] : K extends keyof A ? A[K] : never
+}
 
 /**
  * Type-level helpers for `Devnet`.
@@ -202,7 +225,7 @@ export type DerivedIdentifier<Id extends string, ChainIds> = [SingleKey<ChainIds
  * @category utility types
  * @since 0.0.1
  */
-export type WithChainIds<D, ChainIds, Id extends string> = Declaration.Devnet<
+export type WithChainIds<D, ChainIds, Id extends string> = Devnet<
   Id,
   {
     readonly [K in keyof ChainsOf<D>]: K extends keyof ChainIds

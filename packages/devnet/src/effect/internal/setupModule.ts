@@ -10,6 +10,7 @@ import type * as Scope from "effect/Scope"
 import { createHash } from "node:crypto"
 
 import type { DevnetError } from "../DevnetError.ts"
+import type { Factory as ModuleFactory } from "../SetupModule.ts"
 import {
   type AnyModuleRef,
   type AnySetupModule,
@@ -18,7 +19,7 @@ import {
   type ManifestEntry,
   type ModuleInstance,
   type ModuleRef,
-  moduleRefTypeId,
+  ModuleRefTypeId,
   type ModuleRuntimeContext,
   type Optional,
   type OutputsOf,
@@ -26,7 +27,7 @@ import {
   type RequiredNames,
   type Serializable,
   type SetupModule,
-  setupModuleTypeId,
+  SetupModuleTypeId,
   type SetupResult
 } from "./moduleTypes.ts"
 import type { ExposeContext, Input, ModuleContext, SetupContext } from "./setupContextTypes.ts"
@@ -67,7 +68,7 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 
 const makeRef = <Name extends string>(name: Name, optional?: true): ModuleRef<Name, never, never> =>
   ({
-    [moduleRefTypeId]: { _Name: identity, _Data: identity, _Api: identity },
+    [ModuleRefTypeId]: { _Name: identity, _Data: identity, _Api: identity },
     name,
     ...(optional === undefined ? {} : { optional })
   }) as never
@@ -85,7 +86,7 @@ const makeSetupModule = (fields: Fields): never =>
     ...makeRef(fields.name),
     ...fields,
     _tag: "SetupModule",
-    [setupModuleTypeId]: { _Deps: identity, _Chains: identity, _E: identity, _R: identity, _C: identity },
+    [SetupModuleTypeId]: { _Deps: identity, _Chains: identity, _E: identity, _R: identity, _C: identity },
     as: (name: string) => makeSetupModule({ ...fields, name }),
     on: (...chains: ReadonlyArray<string>) => makeSetupModule({ ...fields, chains })
   }) as never
@@ -170,28 +171,6 @@ export const make = <
   ) => Effect.Effect<Data & Serializable<Data, Name>, E, R>
   readonly expose?: ((ctx: ExposeContext<OutputsOf<Deps, "effect">>, data: Rehydrate<Data>) => Api) | undefined
 }): SetupModule<Name, Data, Api, RequiredNames<Deps>, Chains, E, R> => inline(spec, "effect")
-
-/**
- * A reusable setup module: called with its options and chains, it gives a module to enable; `ref` names it in
- * `dependsOn`.
- *
- * @since 0.0.1
- */
-export interface ModuleFactory<
-  Name extends string,
-  Options,
-  Data,
-  Api,
-  Deps extends string,
-  E,
-  R,
-  C extends Contribution = never
-> {
-  <const Chains extends string>(
-    options: Options & { readonly chains: ReadonlyArray<Chains> }
-  ): SetupModule<Name, Data, Api, Deps, Chains, E, R, C>
-  readonly ref: ModuleRef<Name, Data, Api>
-}
 
 interface ReusableSpec {
   readonly name: string

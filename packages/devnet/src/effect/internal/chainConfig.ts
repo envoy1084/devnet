@@ -5,10 +5,16 @@ import type { Address, Chain } from "viem"
 
 import type { AnvilOptions } from "../AnvilOptions.ts"
 import type * as Backend from "../Backend.ts"
+import type { Declaration as ChainConfig, OpL1Contracts } from "../Chain.ts"
 import * as Family from "../Family.ts"
 import * as Source from "../Source.ts"
 
-const ChainConfigTypeId = "~devnet/effect/Chain/Config"
+// The public interfaces, under the names the internal modules use; an alias here would leak into the declarations
+// consumers emit.
+export type { ChainConfig, OpL1Contracts }
+
+/** @since 0.0.1 */
+export const TypeId = "~devnet/effect/Chain/Config"
 
 /** @since 0.0.1 */
 export type FamilyName = "ethereum" | "opStack" | "base" | "tempo" | "monad" | "celo" | "custom"
@@ -32,58 +38,6 @@ export type CapabilitiesOf<F extends FamilyName> = CapabilitiesByFamily[F]
 
 /** @since 0.0.1 */
 export type OpFamily = "opStack" | "base"
-
-/**
- * One chain of a devnet declaration. The type parameters carry what the type checks need (family, chain id,
- * parent); the other fields are what `Devnet.layer` starts anvil with.
- *
- * @since 0.0.1
- */
-export interface ChainConfig<
-  F extends FamilyName = FamilyName,
-  Id extends number = number,
-  Parent extends string | undefined = string | undefined
-> {
-  readonly [ChainConfigTypeId]: typeof ChainConfigTypeId
-  readonly family: F
-  /** `undefined` until the devnet assigns one, or for a fork, which keeps the upstream chain's id. */
-  readonly chainId: Id | undefined
-  readonly parent: Parent
-  readonly definition: Family.Family.Any
-  /** A hardfork of the family, an alias, or `"mainnet"`. */
-  readonly hardfork: string
-  readonly source: Source.Source
-  readonly anvil: AnvilOptions
-  /** Seconds between block timestamps, or `"wall-clock"`. */
-  readonly timestampInterval: number | "wall-clock"
-  /** The viem chain the client starts from. */
-  readonly viemChain: Chain
-  /** What anvil does not emulate: the family's, and a preset's own. */
-  readonly caveats: ReadonlyArray<Family.Caveat>
-  /** A preset anvil cannot start from genesis: the declaration needs a fork source. */
-  readonly forkOnly: boolean
-  /** The backend that runs the chain; none runs it on the default one. */
-  readonly backend: Backend.Ref | undefined
-  /** An OP Stack chain's contracts on its parent, keyed into the viem chain's `contracts` by the parent's id. */
-  readonly l1Contracts: OpL1Contracts | undefined
-  /** Contracts the chain's genesis already holds, added to its viem chain (such as `multicall3`). */
-  readonly viemContracts: Readonly<Record<string, { readonly address: Address }>> | undefined
-}
-
-/**
- * The L1 contracts of an OP Stack chain, for viem's L1/L2 actions (`depositTransaction`, withdrawals) and the relayer.
- *
- * @since 0.0.1
- */
-export interface OpL1Contracts {
-  readonly portal: Address
-  readonly l1CrossDomainMessenger: Address
-  readonly l1StandardBridge: Address
-  readonly systemConfig: Address
-  readonly disputeGameFactory: Address
-  readonly anchorStateRegistry: Address
-  readonly ethLockbox?: Address | undefined
-}
 
 /** @since 0.0.1 */
 export type ChainRecord = { readonly [name: string]: ChainConfig }
@@ -125,7 +79,7 @@ const makeConfig = <F extends FamilyName, Id extends number, Parent extends stri
     readonly forkOnly?: boolean | undefined
   } = {}
 ): ChainConfig<F, Id, Parent> => ({
-  [ChainConfigTypeId]: ChainConfigTypeId,
+  [TypeId]: TypeId,
   family: definition.name as F,
   // An engine that always runs one chain id (the real Tempo node, Nitro) gives it to the chain.
   chainId: options.chainId ?? (options.backend?.chainId as Id | undefined),
@@ -221,5 +175,4 @@ export const preset: {
   }) as never
 
 /** @since 0.0.1 */
-export const isChainConfig = (u: unknown): u is ChainConfig =>
-  typeof u === "object" && u !== null && ChainConfigTypeId in u
+export const isChainConfig = (u: unknown): u is ChainConfig => typeof u === "object" && u !== null && TypeId in u

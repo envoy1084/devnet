@@ -14,9 +14,10 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Predicate from "effect/Predicate"
 import type * as Scope from "effect/Scope"
+import type * as Types from "effect/Types"
 
 import * as DevnetError from "./DevnetError.ts"
-import type { Capability } from "./internal/chainConfig.ts"
+import type { Capability, FamilyName } from "./internal/chainConfig.ts"
 import { listen } from "./internal/httpListen.ts"
 import * as ModuleTypes from "./internal/moduleTypes.ts"
 import * as Redaction from "./Redaction.ts"
@@ -28,14 +29,35 @@ import * as Redaction from "./Redaction.ts"
  * @category models
  * @since 0.0.1
  */
-export type Module<
-  Name extends string = string,
-  C extends ModuleTypes.Contribution = ModuleTypes.Contribution,
-  Chains extends string = string,
-  Options = unknown,
-  Caps extends Capability = never,
-  R = never
-> = ModuleTypes.ProcessModule<Name, C, Chains, Options, Caps, R>
+export interface Module<
+  out Name extends string = string,
+  out C extends Contribution = Contribution,
+  out Chains extends string = string,
+  out Options = unknown,
+  out Caps extends Capability = never,
+  out R = never
+> {
+  readonly _tag: "ProcessModule"
+  readonly [ModuleTypes.ProcessModuleTypeId]: {
+    readonly _C: Types.Covariant<C>
+    readonly _Caps: Types.Covariant<Caps>
+    readonly _R: Types.Covariant<R>
+  }
+  readonly name: Name
+  /** Its identity in errors and manifests, such as `"devnet/aa"`. */
+  readonly identifier: string
+  readonly chains: ReadonlyArray<Chains>
+  readonly options: Options
+  readonly requires: ReadonlyArray<Caps>
+  readonly dependsOn: ReadonlyArray<{ readonly name: string }>
+  readonly start: (context: StartContext) => Effect.Effect<Instance, DevnetError.DevnetError, Scope.Scope | R>
+  readonly attach:
+    | ((
+      context: StartContext,
+      entries: Readonly<Record<string, ManifestEntry>>
+    ) => Effect.Effect<Instance, DevnetError.DevnetError, Scope.Scope>)
+    | undefined
+}
 
 /**
  * What a module adds to the types of its chains' handles, as a type-level function of the devnet, the chain and the
@@ -45,7 +67,19 @@ export type Module<
  * @category models
  * @since 0.0.1
  */
-export type Contribution = ModuleTypes.Contribution
+export interface Contribution {
+  readonly DevnetId: string
+  readonly Chain: string
+  readonly Family: FamilyName
+  readonly Options: unknown
+  readonly promise: unknown
+  readonly effect: unknown
+  readonly services: unknown
+  /** Members it adds to the devnet's Effect handle itself, under a reserved name such as `relayer`. */
+  readonly devnetEffect: unknown
+  /** Members it adds to the devnet's Promise handle itself. */
+  readonly devnetPromise: unknown
+}
 
 /**
  * What a started module gives the devnet.

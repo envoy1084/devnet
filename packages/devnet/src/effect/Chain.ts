@@ -24,13 +24,17 @@ import type { SimulateAtOptions, SimulateAtResult } from "../viem/actions/simula
 import type { DevnetClient } from "../viem/client.ts"
 import type { TransportHandle } from "../viem/transport.ts"
 import type { DevnetWallet, DevnetWalletOptions } from "../viem/wallet.ts"
+import type { AnvilOptions } from "./AnvilOptions.ts"
+import type * as Backend from "./Backend.ts"
 import type * as DevnetError from "./DevnetError.ts"
+import type * as Family from "./Family.ts"
 import * as ChainConfig from "./internal/chainConfig.ts"
 import { type AnyDevnet, chain as chainService } from "./internal/declaration.ts"
 import { reservedModuleNames } from "./internal/reserved.ts"
 import type { SnapshotValue } from "./internal/snapshotStore.ts"
 import type { ChainNames, ChainServiceIds, IdOf } from "./internal/surface.ts"
 import type * as Logs from "./Logs.ts"
+import type * as Source from "./Source.ts"
 
 /**
  * A chain declaration: its family, chain id, parent, hardfork, source and anvil's options.
@@ -39,11 +43,53 @@ import type * as Logs from "./Logs.ts"
  * @category models
  * @since 0.0.1
  */
-export type Declaration<
+export interface Declaration<
   F extends ChainConfig.FamilyName = ChainConfig.FamilyName,
   Id extends number = number,
   Parent extends string | undefined = string | undefined
-> = ChainConfig.ChainConfig<F, Id, Parent>
+> {
+  readonly [ChainConfig.TypeId]: typeof ChainConfig.TypeId
+  readonly family: F
+  /** `undefined` until the devnet assigns one, or for a fork, which keeps the upstream chain's id. */
+  readonly chainId: Id | undefined
+  readonly parent: Parent
+  readonly definition: Family.Family.Any
+  /** A hardfork of the family, an alias, or `"mainnet"`. */
+  readonly hardfork: string
+  readonly source: Source.Source
+  readonly anvil: AnvilOptions
+  /** Seconds between block timestamps, or `"wall-clock"`. */
+  readonly timestampInterval: number | "wall-clock"
+  /** The viem chain the client starts from. */
+  readonly viemChain: ViemChain
+  /** What anvil does not emulate: the family's, and a preset's own. */
+  readonly caveats: ReadonlyArray<Family.Caveat>
+  /** A preset anvil cannot start from genesis: the declaration needs a fork source. */
+  readonly forkOnly: boolean
+  /** The backend that runs the chain; none runs it on the default one. */
+  readonly backend: Backend.Ref | undefined
+  /** An OP Stack chain's contracts on its parent, keyed into the viem chain's `contracts` by the parent's id. */
+  readonly l1Contracts: OpL1Contracts | undefined
+  /** Contracts the chain's genesis already holds, added to its viem chain (such as `multicall3`). */
+  readonly viemContracts: Readonly<Record<string, { readonly address: Address }>> | undefined
+}
+
+/**
+ * The L1 contracts of an OP Stack chain, for viem's L1/L2 actions (`depositTransaction`, withdrawals) and the relayer.
+ *
+ * @stability unstable
+ * @category models
+ * @since 0.0.1
+ */
+export interface OpL1Contracts {
+  readonly portal: Address
+  readonly l1CrossDomainMessenger: Address
+  readonly l1StandardBridge: Address
+  readonly systemConfig: Address
+  readonly disputeGameFactory: Address
+  readonly anchorStateRegistry: Address
+  readonly ethLockbox?: Address | undefined
+}
 
 /**
  * The options every chain declaration takes.

@@ -6,6 +6,7 @@ import * as Option from "effect/Option"
 import * as Pipeable from "effect/Pipeable"
 
 import type { AccountsOptions } from "../AnvilOptions.ts"
+import type { Devnet } from "../Devnet.ts"
 import * as DevnetError from "../DevnetError.ts"
 
 import type { ChainRecord } from "./chainConfig.ts"
@@ -22,7 +23,8 @@ import type {
 } from "./surface.ts"
 import type { CheckChains, CheckModules } from "./validation.ts"
 
-const TypeId = "~devnet/effect/Devnet"
+/** @since 0.0.1 */
+export const TypeId = "~devnet/effect/Devnet"
 
 /**
  * Which anvil a devnet runs and what every chain's dev accounts are.
@@ -45,34 +47,6 @@ export interface DevnetOptions {
    * start from a baseline of the same kind.
    */
   readonly cache?: { readonly kind?: "accounts" | "full" | undefined } | undefined
-}
-
-/** @since 0.0.1 */
-export type Merge<A, B> = {
-  readonly [K in keyof A | keyof B]: K extends keyof B ? B[K] : K extends keyof A ? A[K] : never
-}
-
-/**
- * A devnet declaration: pure data, extendable as a class. The record form (`defineDevnet`) and the
- * builder (`make(id).add(...).enable(...)`) produce the same type and an equal value.
- *
- * @since 0.0.1
- */
-export interface Devnet<Id extends string, Chains extends ChainRecord, Modules extends AnyModule>
-  extends Pipeable.Pipeable, Inspectable.Inspectable
-{
-  new(_: never): {}
-  readonly [TypeId]: typeof TypeId
-  readonly identifier: Id
-  readonly chains: Chains
-  readonly modules: ReadonlyArray<Modules>
-  readonly options: DevnetOptions
-  add<const A extends ChainRecord>(
-    chains: A & CheckChains<Merge<Chains, A>, Chains, A>
-  ): Devnet<Id, Merge<Chains, A>, Modules>
-  enable<const A extends ReadonlyArray<AnyModule>>(
-    ...modules: A & CheckModules<Chains, Modules | A[number], A, Modules>
-  ): Devnet<Id, Chains, Modules | A[number]>
 }
 
 /** @since 0.0.1 */
