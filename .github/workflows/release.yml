@@ -39,7 +39,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           ignore-scripts: "true"
-      - uses: changesets/action/select-mode@v2.1.2
+      - uses: changesets/action/select-mode@v2.2.0
         id: mode
       - name: Write the job summary
         env:
@@ -72,7 +72,7 @@ jobs:
       # commit, and GitHub refuses that to a token without the `workflows` permission (which the
       # workflow token cannot have) whenever main has workflow changes. A git push only adds the version
       # commit, which changes no workflow.
-      - uses: changesets/action/version@v2.1.2
+      - uses: changesets/action/version@v2.2.0
         with:
           push-with-git-cli: true
           script: pnpm release:version
@@ -126,7 +126,7 @@ jobs:
       - run: pnpm release:build
 
       # Packs the publish plan from the plan job; a dry run packs the versions made above.
-      - uses: changesets/action/pack@v2.1.2
+      - uses: changesets/action/pack@v2.2.0
         id: pack
         with:
           publish-plan-artifact-id: ${{ !inputs.dry-run && needs.plan.outputs.publish-plan-artifact-id || '' }}
@@ -197,7 +197,7 @@ jobs:
         with:
           ignore-scripts: "true"
       # Publishes the verified archives as they are: nothing is rebuilt.
-      - uses: changesets/action/publish@v2.1.2
+      - uses: changesets/action/publish@v2.2.0
         id: publish
         with:
           pack-dir-artifact-id: ${{ needs.prepare.outputs.pack-dir-artifact-id }}
